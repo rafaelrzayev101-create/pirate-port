@@ -1,0 +1,25 @@
+# Build output
+/build/
+*.rbxl
+*.rbxlx
+
+# Secrets
+.env
+.env.*
+*.env
+
+# Rokit / Wally
+.rokit/
+Packages/
+ServerPackages/
+DevPackages/
+wally_installed.lock
+
+# Reports (generated)
+/reports/*
+!/reports/.gitkeep
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
