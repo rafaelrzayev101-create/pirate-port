@@ -15,9 +15,11 @@ ServerPackages/
 DevPackages/
 wally_installed.lock
 
-# Reports (generated)
+# Reports (generated) -- stage1.md is tracked as proof of the stage 1
+# acceptance criteria; other auto-generated reports stay ignored.
 /reports/*
 !/reports/.gitkeep
+!/reports/stage1.md
 
 # OS / editor
 .DS_Store
