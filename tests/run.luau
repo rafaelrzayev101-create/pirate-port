@@ -1,23 +1,33 @@
--- Entry point for Lune-based tests. Each test module under tests/ should
--- return a function; add them here as the project grows.
+-- Discovers and runs every tests/*.spec.luau file, no hardcoded list.
 
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 
-local testModules = {}
+local entries = fs.readDir("tests")
+table.sort(entries)
 
-local failed = 0
+local totalPassed = 0
+local totalFailed = 0
 
-for _, path in testModules do
-	local ok, err = pcall(require, path)
-	if not ok then
-		failed += 1
-		print(`FAIL {path}: {err}`)
+for _, entry in entries do
+	local specName = entry:match("^(.*)%.spec%.luau$")
+	if specName then
+		local ok, result = pcall(require, `./{specName}.spec`)
+		if not ok then
+			totalFailed += 1
+			print(`FAIL (load) {entry}: {result}`)
+		else
+			totalPassed += result.passed
+			totalFailed += result.failed
+			for _, failure in result.failures do
+				print(`FAIL {result.name} :: {failure.description}\n    {failure.error}`)
+			end
+		end
 	end
 end
 
-if failed > 0 then
-	print(`{failed} test module(s) failed`)
+print(`{totalPassed} passed, {totalFailed} failed`)
+
+if totalFailed > 0 then
 	process.exit(1)
 end
-
-print("all tests passed (0 test modules yet)")
