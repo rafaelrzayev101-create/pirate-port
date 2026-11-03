@@ -1,0 +1,47 @@
+-- Runs every stage 1 balance simulation and writes a single combined
+-- report to reports/stage1.md. Exit code is non-zero if any invariant
+-- from CLAUDE.md's stage 1 acceptance criteria failed, so this is safe to
+-- wire into CI or a pre-commit check.
+
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+
+local openEggs = require("./OpenEggs").run()
+local mergeChains = require("./MergeChains").run()
+local gateTiming = require("./GateTiming").run()
+
+local sections = { openEggs, mergeChains, gateTiming }
+
+local allPassed = true
+for _, section in sections do
+	allPassed = allPassed and section.passed
+end
+
+local header = {
+	"# Stage 1 balance report",
+	"",
+	`Generated {os.date("%Y-%m-%d %H:%M:%S")} by \`lune run tools/sim/RunAll.luau\`.`,
+	"",
+	"Verifies the stage 1 acceptance criteria from `CLAUDE.md`: egg rarity",
+	"shares match `src/shared/data/config.luau`, the pity guarantee triggers",
+	"for approximately 10% of players, and voyage time-to-gate doubles from",
+	"sea to sea.",
+	"",
+	`Overall: **{if allPassed then "PASS" else "FAIL"}**`,
+	"",
+}
+
+local bodyParts = { table.concat(header, "\n") }
+for _, section in sections do
+	table.insert(bodyParts, section.markdown)
+end
+
+local report = table.concat(bodyParts, "\n")
+fs.writeFile("reports/stage1.md", report)
+
+print("")
+print(`RunAll: {if allPassed then "PASS" else "FAIL"} -- wrote reports/stage1.md`)
+
+if not allPassed then
+	process.exit(1)
+end
