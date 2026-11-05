@@ -15,25 +15,30 @@ local R0 = ReferenceEconomy.R0 -- same flat reference cargo rate as ReferencePla
 local SHARED_SEAS = { 1, 4, 7 }
 local SHARED_PLAYER_COUNTS = { 1, 8 }
 
--- Time (minutes) for `playerCount` symmetric players, all selling the same
--- resource into one shared market, to each individually reach the gate
--- into the next sea. No upgrades -- isolates the market-sharing effect.
+-- Time (minutes) for `playerCount` symmetric players (each running
+-- SPEC_SYSTEMS §1's reference fleet: 1 ship in sea 1, 2 staggered from sea
+-- 2), all selling into one shared market, to each individually reach the
+-- gate into the next sea. No upgrades -- isolates the market-sharing
+-- effect.
 local function timeToGateSharedMinutes(seaIndex: number, playerCount: number): number
 	local sea = config.seas[seaIndex]
 	local baseValue, voyageSeconds = sea.baseValue, sea.voyageSeconds
 	local gateCost = Voyage.gateCost(seaIndex + 1, config)
 	local K, decay = config.market.K, config.market.decayPerMinute
-	local cargoPerVoyage = math.floor(R0 * voyageSeconds / 60)
+	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
+	local tickSeconds = voyageSeconds / shipCount
+	-- R0 is the FLEET's total units/min, split evenly across shipCount ships.
+	local cargoPerTick = math.floor((R0 / shipCount) * voyageSeconds / 60)
 
 	local coins = table.create(playerCount, 0)
 	local S, elapsedSeconds, crossed = 0, 0, 0
 
 	while crossed < playerCount do
-		elapsedSeconds += voyageSeconds
-		S = Market.decaySupply(S, voyageSeconds / 60, decay)
+		elapsedSeconds += tickSeconds
+		S = Market.decaySupply(S, tickSeconds / 60, decay)
 		for i = 1, playerCount do
 			if coins[i] < gateCost then
-				local revenue, newS = Market.sell(S, cargoPerVoyage, baseValue, K)
+				local revenue, newS = Market.sell(S, cargoPerTick, baseValue, K)
 				S = newS
 				coins[i] += revenue
 				if coins[i] >= gateCost then

@@ -25,16 +25,19 @@ local function timeToGateMinutes(seaIndex: number, K: number, decayPerMinute: nu
 	local sea = config.seas[seaIndex]
 	local baseValue, voyageSeconds = sea.baseValue, sea.voyageSeconds
 	local gateCost = Voyage.gateCost(seaIndex + 1, config)
-	local cargoPerVoyage = math.floor(R0 * voyageSeconds / 60)
+	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
+	local tickSeconds = voyageSeconds / shipCount
+	-- R0 is the FLEET's total units/min, split evenly across shipCount ships.
+	local cargoPerTick = math.floor((R0 / shipCount) * voyageSeconds / 60)
 
 	local coins = table.create(SHARED_PLAYER_COUNT, 0)
 	local S, elapsedSeconds, crossed = 0, 0, 0
 	while crossed < SHARED_PLAYER_COUNT do
-		elapsedSeconds += voyageSeconds
-		S = Market.decaySupply(S, voyageSeconds / 60, decayPerMinute)
+		elapsedSeconds += tickSeconds
+		S = Market.decaySupply(S, tickSeconds / 60, decayPerMinute)
 		for i = 1, SHARED_PLAYER_COUNT do
 			if coins[i] < gateCost then
-				local revenue, newS = Market.sell(S, cargoPerVoyage, baseValue, K)
+				local revenue, newS = Market.sell(S, cargoPerTick, baseValue, K)
 				S = newS
 				coins[i] += revenue
 				if coins[i] >= gateCost then
