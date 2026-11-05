@@ -42,7 +42,7 @@ local function playedProfile()
 	data.pity.egg_s1_basic = 17
 	data.chestPity = 9
 	data.shipyard.boardsBought = 2
-	data.bosses.old_crab = true
+	data.bosses.old_crab = "defeated"
 	data.flags.onboardingStep = 9
 	data.flags.ftueBoostEnded = true
 	data.stats.playSeconds = 412

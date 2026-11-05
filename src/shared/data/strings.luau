@@ -62,6 +62,8 @@ strings.refused = {
 	board_limit = "Все корпуса уже с досками",
 	no_empty_hull = "Нет пустого корпуса",
 	already_claimed = "Уже получено",
+	not_enough_power = "Мало силы флота — надень находки",
+	already_defeated = "Этот босс уже побеждён",
 	not_enough_stock = "Столько на складе нет",
 }
 
@@ -171,6 +173,15 @@ strings.dock = {
 	building = "Причал строится · %s",
 	almost = "Причал почти готов",
 	built = "Второй причал готов — вторая лодка в деле!",
+}
+
+strings.bosses = {
+	names = { old_crab = "Старый краб" },
+	fight = "В бой",
+	power = "Сила флота %d / %d",
+	shortfall = "Не хватает %d силы — надень находки",
+	appeared = "В бухте всплыл Старый краб!",
+	won = "Старый краб повержен!",
 }
 
 strings.hud = {

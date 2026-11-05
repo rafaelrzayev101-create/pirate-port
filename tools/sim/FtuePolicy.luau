@@ -27,7 +27,7 @@ FtuePolicy.timing = {
 	sellDelaySeconds = 5, -- claim -> crates reach the warehouse -> sale
 	hintActionSeconds = 15, -- a hint appears -> the player acts on it
 	gateActionSeconds = 3, -- gate affordable -> gate opened
-	crabFightSeconds = 4, -- "В бой" -> chest (3-5 s auto-battle)
+	crabFightSeconds = config.bosses.old_crab.battleSeconds, -- "В бой" -> chest
 }
 
 -- Scenario inputs. Game values point at src/shared/data; the rest become
@@ -38,11 +38,11 @@ FtuePolicy.inputs = {
 	plankPriceShareOfFirstVoyage = 0.9, -- owner: first boards cost ~90% of the first voyage
 	hullSlotsPerBoat = config.ships.boat.slots.plank,
 	warehouseCapacity = config.warehouse.capacityPerResource, -- SPEC_SYSTEMS §6.1
-	bossAtSeconds = 300, -- SPEC_ENGAGEMENT §2: the crab at 5:00
+	bossAtSeconds = config.bosses.old_crab.availableAtSeconds, -- the crab at 5:00
 	dockNotBeforeSeconds = config.ftue.dock2.notBeforeSeconds, -- second dock at 4:00 (built from gate 2)
-	crabChestSeaMinutes = 0.5, -- owner: 0.5 M of sea 2 in coins
-	crabChestSea = 2,
-	crabChestBoards = 2,
+	crabChestSeaMinutes = config.bosses.old_crab.chest.coinsSeaMinutes, -- owner: 0.5 M of sea 2
+	crabChestSea = config.bosses.old_crab.chest.coinsSea,
+	crabChestBoards = config.bosses.old_crab.chest.items.plank_pine,
 	ftueBoostCeiling = 5, -- owner: must stay below 5 (sea 2 resource is x5)
 }
 

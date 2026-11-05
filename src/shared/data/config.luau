@@ -231,6 +231,27 @@ config.ships = {
 	},
 }
 
+-- Bosses (GAME_DESIGN §6: no losing -- with too little fleet power the
+-- fight doesn't start and the bar shows the shortfall). The Old Crab is
+-- the first-minutes boss (SPEC_ENGAGEMENT §2, 5:00): available from
+-- availableAtSeconds of play once the second dock is built, one press,
+-- an auto-battle of battleSeconds, then a scripted chest (owner
+-- decision): 2 pine boards and 0.5 minute of sea 2's reference income in
+-- coins (~833). A rolled wooden chest at V = 10 M would give 1,700-5,000
+-- coins and pull gate 3 from 9:00 to about 7:00. requiredPower 3 is below
+-- the 5 fleet power the free egg's rare find gives by then.
+config.bosses = {
+	old_crab = {
+		availableAtSeconds = 300,
+		afterSecondDock = true,
+		requiredPower = 3,
+		hp = 120,
+		volleys = 6,
+		battleSeconds = 4,
+		chest = { coinsSea = 2, coinsSeaMinutes = 0.5, items = { plank_pine = 2 } },
+	},
+}
+
 -- Shipyard goods (SPEC_SYSTEMS §9 Shipyard_Buy). The first boards cost
 -- about 90% of the first voyage's revenue, so at 0:45 the player can afford
 -- exactly them (owner decision): round(0.9 * 28 fish * ftueBoost 4.2) =

@@ -43,7 +43,7 @@ export type Profile = {
 	chestPity: number,
 	boosts: { [string]: { mult: number, expiresAt: number } },
 	shipyard: { boardsBought: number },
-	bosses: { [string]: boolean },
+	bosses: { [string]: "available" | "defeated" },
 	rewards: { [string]: "ready" | "claimed" },
 	daily: { [string]: any },
 	season: { [string]: any },

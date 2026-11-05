@@ -109,7 +109,7 @@ export type ShipClassDef = { id: string, price: number, plankSlots: number, mast
 	warehouse = { [resourceId] = { units = 0, goldUnits = 0, rainbowUnits = 0 } },
 	upgrades = { [classId] = { cargo = 0, speed = 0 } }, -- уровни класса, действуют на все его корабли (GAME_DESIGN §13)
 	shipyard = { boardsBought = 0 }, -- куплено досок; лимит — число слотов корпуса во флоте (§9)
-	bosses = { [bossId] = true },     -- побеждённые боссы
+	bosses = { [bossId] = "available" | "defeated" }, -- босс доступен для боя или побеждён
 	rewards = { [rewardKey] = "ready" | "claimed" }, -- разовые награды по сценарию (бесплатное яйцо), защита от повторной выдачи
 	pity = { [eggId] = 0 }, chestPity = 0,
 	boosts = { luck = { mult = 1, expiresAt = 0 }, coins = { mult = 1, expiresAt = 0 } },
