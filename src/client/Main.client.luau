@@ -1,9 +1,18 @@
 -- Client entry point.
 
 local Client = script.Parent
+local UI = Client:WaitForChild("UI")
 
 local State = require(Client.State)
-local DevPanel = require(Client.UI.DevPanel)
+local Hud = require(UI.Hud)
+local GoalBar = require(UI.GoalBar)
+local Juice = require(UI.Juice)
+local Goals = require(UI.Goals)
+local DevPanel = require(UI.DevPanel)
 
 State.init()
+Hud.init()
+GoalBar.init()
+Juice.init()
+Goals.init()
 DevPanel.init()

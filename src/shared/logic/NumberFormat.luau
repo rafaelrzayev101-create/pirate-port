@@ -1,0 +1,36 @@
+-- Short number display (SPEC_SYSTEMS §0): 999, 1.5K, 12.3M, 4B, 1T, 2.5Qa.
+-- No Roblox API.
+
+local NumberFormat = {}
+
+local SUFFIXES = { "K", "M", "B", "T", "Qa" }
+
+-- Below 1000 the number is shown whole (rounded down). Above it, the value
+-- is shown with up to three significant digits, rounded DOWN so a player
+-- never sees more than they have ("999.9K" stays "999K", not "1M").
+function NumberFormat.short(value: number): string
+	if value ~= value then
+		return "0"
+	end
+	local sign = if value < 0 then "-" else ""
+	local magnitude = math.abs(value)
+	if magnitude < 1000 then
+		return sign .. tostring(math.floor(magnitude))
+	end
+	local tier = 0
+	while magnitude >= 1000 and tier < #SUFFIXES do
+		magnitude /= 1000
+		tier += 1
+	end
+	local decimals = if magnitude >= 100 then 0 elseif magnitude >= 10 then 1 else 2
+	local scale = 10 ^ decimals
+	local truncated = math.floor(magnitude * scale + 1e-9) / scale
+	local text = string.format(`%.{decimals}f`, truncated)
+	if string.find(text, "%.") then
+		text = string.gsub(text, "0+$", "")
+		text = string.gsub(text, "%.$", "")
+	end
+	return sign .. text .. SUFFIXES[tier]
+end
+
+return NumberFormat

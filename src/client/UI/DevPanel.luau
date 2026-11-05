@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
+local Juice = require(script.Parent.Juice)
 
 local make = Build.make
 
@@ -22,7 +23,7 @@ function DevPanel.init()
 
 	local status = make("TextLabel", {
 		Name = "Status",
-		Size = UDim2.new(1, -150, 1, 0),
+		Size = UDim2.new(1, -300, 1, 0),
 		BackgroundTransparency = 1,
 		TextColor3 = Color3.fromRGB(255, 255, 255),
 		TextScaled = true,
@@ -42,6 +43,18 @@ function DevPanel.init()
 		Text = Strings.dev.reset,
 	}, { Build.corner(8) })
 
+	local testButton = make("TextButton", {
+		Name = "TestReward",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -146, 0, 0),
+		Size = UDim2.new(0, 140, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(60, 110, 60),
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextScaled = true,
+		Font = Enum.Font.GothamBold,
+		Text = Strings.hud.testReward,
+	}, { Build.corner(8) })
+
 	make("ScreenGui", {
 		Name = "DevPanel",
 		ResetOnSpawn = false,
@@ -51,11 +64,16 @@ function DevPanel.init()
 		make("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 4),
-			Size = UDim2.fromOffset(420, 44),
+			Size = UDim2.fromOffset(560, 44),
 			BackgroundColor3 = Color3.fromRGB(30, 30, 30),
 			BackgroundTransparency = 0.3,
-		}, { Build.corner(8), status, resetButton }),
+		}, { Build.corner(8), status, testButton, resetButton }),
 	})
+
+	-- Client-only preview of the reward feedback; changes no data.
+	testButton.Activated:Connect(function()
+		Juice.coins(math.random(20, 400))
+	end)
 
 	resetButton.Activated:Connect(function()
 		(devRemotes:WaitForChild("Dev_ResetProfile") :: RemoteEvent):FireServer()
