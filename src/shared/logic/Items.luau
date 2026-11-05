@@ -93,6 +93,72 @@ function Items.equip(data, shipId: string, slotId: string, itemId: string, varia
 	return true, { shipId = shipId, slotId = slotId, replaced = previous }
 end
 
+-- The first equipped copy of itemId/variant in dock order, if any.
+function Items.firstEquipped(data, itemId: string, variant: string, cfg): (string?, string?)
+	for _, shipId in Slots.shipOrder(data.ships) do
+		local ship = data.ships[shipId]
+		for _, slotId in Slots.ids(ship.class, cfg) do
+			local equipped = ship.equipped[slotId]
+			if equipped ~= nil and equipped.id == itemId and equipped.variant == variant then
+				return shipId, slotId
+			end
+		end
+	end
+	return nil, nil
+end
+
+-- How a merge of itemId/variant would be paid: copies from the inventory
+-- first, at most one equipped copy (SPEC_SYSTEMS §9). Returns
+-- (fromInventory, shipId, slotId) or nil when there aren't enough copies.
+function Items.mergePlan(data, itemId: string, variant: string, cfg): (number?, string?, string?)
+	local tier = Ships.VARIANT_TIER[variant]
+	local needed = if tier then cfg.merge.requirements[tier] else nil
+	if needed == nil then
+		return nil
+	end
+	local held = Items.count(data, itemId, variant)
+	if held >= needed then
+		return needed, nil, nil
+	end
+	if held == needed - 1 then
+		local shipId, slotId = Items.firstEquipped(data, itemId, variant, cfg)
+		if shipId ~= nil then
+			return held, shipId, slotId
+		end
+	end
+	return nil
+end
+
+-- Item_Merge: always succeeds when there are enough copies (no randomness,
+-- CLAUDE.md). 3 normal -> 1 gold, 5 gold -> 1 rainbow. If an equipped copy
+-- was used, the result goes into its slot; otherwise to the inventory.
+function Items.merge(data, itemId: string, variant: string, cfg, itemDefs)
+	if itemDefs[itemId] == nil then
+		return false, "unknown_item", true
+	end
+	local tier = Ships.VARIANT_TIER[variant]
+	if tier == nil or cfg.merge.requirements[tier] == nil then
+		return false, "top_tier", true
+	end
+	local fromInventory, shipId, slotId = Items.mergePlan(data, itemId, variant, cfg)
+	if fromInventory == nil then
+		return false, "not_enough_copies"
+	end
+	local result = Items.VARIANTS[tier + 1]
+	Items.remove(data, itemId, variant, fromInventory)
+	local isNew
+	if shipId ~= nil then
+		data.ships[shipId].equipped[slotId :: string] = { id = itemId, variant = result }
+		local catalog = data.catalog[itemId]
+		isNew = catalog == nil or not catalog[result]
+		Items.add(data, itemId, result, 0)
+	else
+		isNew = Items.add(data, itemId, result)
+	end
+	data.stats.merges += 1
+	return true, { itemId = itemId, from = variant, to = result, shipId = shipId, slotId = slotId, isNew = isNew }
+end
+
 -- Where "Надень" puts an item: the first empty slot of its kind in dock
 -- order, else the slot holding the weakest item of that kind if the new
 -- one is stronger. nil when no slot would improve.

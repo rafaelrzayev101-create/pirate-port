@@ -64,6 +64,7 @@ strings.refused = {
 	already_claimed = "Уже получено",
 	not_enough_power = "Мало силы флота — надень находки",
 	already_defeated = "Этот босс уже побеждён",
+	not_enough_copies = "Для слияния не хватает копий",
 	not_enough_stock = "Столько на складе нет",
 }
 
@@ -182,6 +183,12 @@ strings.bosses = {
 	shortfall = "Не хватает %d силы — надень находки",
 	appeared = "В бухте всплыл Старый краб!",
 	won = "Старый краб повержен!",
+}
+
+strings.merge = {
+	button = "Слить %d→1",
+	done = "%s — сила ×%d!",
+	doneOnShip = "%s — уже на лодке!",
 }
 
 strings.hud = {
