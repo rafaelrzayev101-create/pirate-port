@@ -15,16 +15,16 @@ t:test("config.seas[n].baseValue matches resourceValueMultiplier (5^(n-1))", fun
 	end
 end)
 
--- SPEC_SYSTEMS §1: 20s/45s/2min/5min/12min/30min/90min for seas 1-7, then
--- x2.5 per sea for 8-10.
+-- SPEC_SYSTEMS §1: 20s/45s/2min/5min/12min/30min for seas 1-6, capped at
+-- 60 minutes for seas 7-10 (uncapped x2.5/sea growth made a single voyage
+-- 50-75% of the gate's time budget by sea 9).
 t:test("voyageSeconds matches the SPEC_SYSTEMS §1 reference table", function()
-	local expectedSeconds = { 20, 45, 120, 300, 720, 1800, 5400 }
+	local expectedSeconds = { 20, 45, 120, 300, 720, 1800 }
 	for seaIndex, expected in expectedSeconds do
 		Testkit.expectClose(config.seas[seaIndex].voyageSeconds, expected, 1e-9, `sea {seaIndex}`)
 	end
-	for seaIndex = 8, 10 do
-		local ratio = config.seas[seaIndex].voyageSeconds / config.seas[seaIndex - 1].voyageSeconds
-		Testkit.expectClose(ratio, 2.5, 1e-9, `sea {seaIndex}`)
+	for seaIndex = 7, 10 do
+		Testkit.expectClose(config.seas[seaIndex].voyageSeconds, 60 * 60, 1e-9, `sea {seaIndex}`)
 	end
 end)
 

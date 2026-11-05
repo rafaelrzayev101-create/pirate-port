@@ -89,7 +89,9 @@ config.costCurve = {
 -- same number; kept here too as the SeaDef schema's own field, expressed
 -- as the formula rather than a copied-in literal). voyageSeconds is this
 -- sea's own voyage duration before any speed upgrades: 20s/45s/2min/
--- 5min/12min/30min/90min for seas 1-7, then x2.5 per sea for 8-10.
+-- 5min/12min/30min for seas 1-6, capped at 60 minutes for seas 7-10
+-- (uncapped x2.5/sea growth made a single voyage 50-75% of the whole
+-- gate's time budget by sea 9, per the reference-player simulation).
 config.seas = {
 	{ name = "QuietBay", gateCostToEnter = nil, gateTimeMinutesRef = nil, baseValue = 5 ^ 0, voyageSeconds = 20 },
 	{
@@ -126,28 +128,28 @@ config.seas = {
 		gateCostToEnter = 1e8,
 		gateTimeMinutesRef = 96,
 		baseValue = 5 ^ 6,
-		voyageSeconds = 90 * 60,
+		voyageSeconds = 60 * 60,
 	},
 	{
 		name = "VolcanicArchipelago",
 		gateCostToEnter = 1e9,
 		gateTimeMinutesRef = 192,
 		baseValue = 5 ^ 7,
-		voyageSeconds = 90 * 60 * 2.5,
+		voyageSeconds = 60 * 60,
 	},
 	{
 		name = "GhostWaters",
 		gateCostToEnter = 1e10,
 		gateTimeMinutesRef = 384,
 		baseValue = 5 ^ 8,
-		voyageSeconds = 90 * 60 * 2.5 ^ 2,
+		voyageSeconds = 60 * 60,
 	},
 	{
 		name = "KrakensDen",
 		gateCostToEnter = 1e11,
 		gateTimeMinutesRef = 768,
 		baseValue = 5 ^ 9,
-		voyageSeconds = 90 * 60 * 2.5 ^ 3,
+		voyageSeconds = 60 * 60,
 	},
 }
 
