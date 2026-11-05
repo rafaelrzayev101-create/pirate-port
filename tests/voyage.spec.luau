@@ -9,6 +9,25 @@ t:test("gateCost reads the configured value", function()
 	Testkit.expectEqual(Voyage.gateCost(10, config), 1e11)
 end)
 
+t:test("config.seas[n].baseValue matches resourceValueMultiplier (5^(n-1))", function()
+	for seaIndex = 1, #config.seas do
+		Testkit.expectEqual(config.seas[seaIndex].baseValue, Voyage.resourceValueMultiplier(seaIndex, config))
+	end
+end)
+
+-- SPEC_SYSTEMS §1: 20s/45s/2min/5min/12min/30min/90min for seas 1-7, then
+-- x2.5 per sea for 8-10.
+t:test("voyageSeconds matches the SPEC_SYSTEMS §1 reference table", function()
+	local expectedSeconds = { 20, 45, 120, 300, 720, 1800, 5400 }
+	for seaIndex, expected in expectedSeconds do
+		Testkit.expectClose(config.seas[seaIndex].voyageSeconds, expected, 1e-9, `sea {seaIndex}`)
+	end
+	for seaIndex = 8, 10 do
+		local ratio = config.seas[seaIndex].voyageSeconds / config.seas[seaIndex - 1].voyageSeconds
+		Testkit.expectClose(ratio, 2.5, 1e-9, `sea {seaIndex}`)
+	end
+end)
+
 t:test("sea 1 has no entry gate", function()
 	local ok = pcall(Voyage.gateCost, 1, config)
 	Testkit.expectEqual(ok, false)

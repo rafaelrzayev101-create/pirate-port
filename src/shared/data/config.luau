@@ -75,17 +75,72 @@ config.costCurve = {
 -- no entry gate (starting sea). gateTimeMinutesRef is the doc's own
 -- reference numbers, used only to sanity-check the simulation, not as an
 -- input to Voyage.timeToGateSeconds.
+--
+-- SPEC_SYSTEMS §1/§2: baseValue(n) = 5^(n-1) is this sea's own resource
+-- value on an empty market (Voyage.resourceValueMultiplier computes the
+-- same number; kept here too as the SeaDef schema's own field, expressed
+-- as the formula rather than a copied-in literal). voyageSeconds is this
+-- sea's own voyage duration before any speed upgrades: 20s/45s/2min/
+-- 5min/12min/30min/90min for seas 1-7, then x2.5 per sea for 8-10.
 config.seas = {
-	{ name = "QuietBay", gateCostToEnter = nil, gateTimeMinutesRef = nil },
-	{ name = "BananaIsles", gateCostToEnter = 1e3, gateTimeMinutesRef = 3 },
-	{ name = "CoralReef", gateCostToEnter = 1e4, gateTimeMinutesRef = 6 },
-	{ name = "SpiceIslands", gateCostToEnter = 1e5, gateTimeMinutesRef = 12 },
-	{ name = "IronCliffs", gateCostToEnter = 1e6, gateTimeMinutesRef = 24 },
-	{ name = "EmeraldShore", gateCostToEnter = 1e7, gateTimeMinutesRef = 48 },
-	{ name = "FrozenSea", gateCostToEnter = 1e8, gateTimeMinutesRef = 96 },
-	{ name = "VolcanicArchipelago", gateCostToEnter = 1e9, gateTimeMinutesRef = 192 },
-	{ name = "GhostWaters", gateCostToEnter = 1e10, gateTimeMinutesRef = 384 },
-	{ name = "KrakensDen", gateCostToEnter = 1e11, gateTimeMinutesRef = 768 },
+	{ name = "QuietBay", gateCostToEnter = nil, gateTimeMinutesRef = nil, baseValue = 5 ^ 0, voyageSeconds = 20 },
+	{
+		name = "BananaIsles",
+		gateCostToEnter = 1e3,
+		gateTimeMinutesRef = 3,
+		baseValue = 5 ^ 1,
+		voyageSeconds = 45,
+	},
+	{ name = "CoralReef", gateCostToEnter = 1e4, gateTimeMinutesRef = 6, baseValue = 5 ^ 2, voyageSeconds = 2 * 60 },
+	{
+		name = "SpiceIslands",
+		gateCostToEnter = 1e5,
+		gateTimeMinutesRef = 12,
+		baseValue = 5 ^ 3,
+		voyageSeconds = 5 * 60,
+	},
+	{
+		name = "IronCliffs",
+		gateCostToEnter = 1e6,
+		gateTimeMinutesRef = 24,
+		baseValue = 5 ^ 4,
+		voyageSeconds = 12 * 60,
+	},
+	{
+		name = "EmeraldShore",
+		gateCostToEnter = 1e7,
+		gateTimeMinutesRef = 48,
+		baseValue = 5 ^ 5,
+		voyageSeconds = 30 * 60,
+	},
+	{
+		name = "FrozenSea",
+		gateCostToEnter = 1e8,
+		gateTimeMinutesRef = 96,
+		baseValue = 5 ^ 6,
+		voyageSeconds = 90 * 60,
+	},
+	{
+		name = "VolcanicArchipelago",
+		gateCostToEnter = 1e9,
+		gateTimeMinutesRef = 192,
+		baseValue = 5 ^ 7,
+		voyageSeconds = 90 * 60 * 2.5,
+	},
+	{
+		name = "GhostWaters",
+		gateCostToEnter = 1e10,
+		gateTimeMinutesRef = 384,
+		baseValue = 5 ^ 8,
+		voyageSeconds = 90 * 60 * 2.5 ^ 2,
+	},
+	{
+		name = "KrakensDen",
+		gateCostToEnter = 1e11,
+		gateTimeMinutesRef = 768,
+		baseValue = 5 ^ 9,
+		voyageSeconds = 90 * 60 * 2.5 ^ 3,
+	},
 }
 
 return config
