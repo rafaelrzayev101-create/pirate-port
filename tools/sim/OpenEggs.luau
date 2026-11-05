@@ -17,11 +17,18 @@ local config = require("../../src/shared/data/config")
 local OpenEggs = {}
 
 local TIERS = { "basic", "silver", "gold" }
-local OPEN_COUNT = 200000
+local OPEN_COUNT = 1000000 -- SPEC_SYSTEMS §11 sim 1: a million opens per egg.
+local SIGMA_TOLERANCE = 4 -- 4 standard deviations, per SPEC_SYSTEMS §11 sim 1.
 local PLAYER_COUNT = 20000
-local RARITY_TOLERANCE = 0.003 -- 0.3 percentage points absolute
 local PITY_TARGET = 0.10
 local PITY_TOLERANCE = 0.02 -- "approximately 10%" per CLAUDE.md
+
+-- Binomial standard deviation for a share with true probability `p` over
+-- `n` draws, so the pass bound scales with how rare the rarity actually is
+-- instead of using one flat percentage-point cutoff for every row.
+local function binomialStdDev(p: number, n: number): number
+	return math.sqrt(p * (1 - p) / n)
+end
 
 local function makeRng(seed: number)
 	math.randomseed(seed)
@@ -81,22 +88,24 @@ function OpenEggs.run()
 
 		table.insert(lines, `### {tier} egg (N = {OPEN_COUNT})`)
 		table.insert(lines, "")
-		table.insert(lines, "| Rarity | Expected | Measured | Delta | OK |")
+		table.insert(lines, "| Rarity | Expected | Measured | Delta (4sigma bound) | OK |")
 		table.insert(lines, "| --- | --- | --- | --- | --- |")
 		for _, rarity in config.eggs.rarityOrder do
 			local expectedShare = expected[rarity]
 			local measuredShare = (counts[rarity] or 0) / OPEN_COUNT
 			local delta = measuredShare - expectedShare
-			local ok = math.abs(delta) <= RARITY_TOLERANCE
+			local bound = SIGMA_TOLERANCE * binomialStdDev(expectedShare, OPEN_COUNT)
+			local ok = math.abs(delta) <= bound
 			passed = passed and ok
 			table.insert(
 				lines,
 				string.format(
-					"| %s | %.3f%% | %.3f%% | %+.3f pp | %s |",
+					"| %s | %.3f%% | %.3f%% | %+.3f pp (4sigma=%.3fpp) | %s |",
 					rarity,
 					expectedShare * 100,
 					measuredShare * 100,
 					delta * 100,
+					bound * 100,
 					if ok then "PASS" else "FAIL"
 				)
 			)
@@ -111,7 +120,8 @@ function OpenEggs.run()
 				secretShare * 100
 			)
 		)
-		local goldenOk = math.abs(goldenShare - config.eggs.goldenItemChance) <= RARITY_TOLERANCE
+		local goldenBound = SIGMA_TOLERANCE * binomialStdDev(config.eggs.goldenItemChance, OPEN_COUNT)
+		local goldenOk = math.abs(goldenShare - config.eggs.goldenItemChance) <= goldenBound
 		passed = passed and goldenOk
 		table.insert(
 			lines,
