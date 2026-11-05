@@ -212,6 +212,9 @@ config.ftue = {
 	-- until this sea is open, so the first minutes show one goal and the
 	-- ftueBoost calibration holds (owner decision, stage 2 plan).
 	upgradesUnlockSea = 2,
+	-- 1:30 free egg with a guaranteed rare find (SPEC_ENGAGEMENT §2).
+	freeEggAtSeconds = 90,
+	freeEgg = { eggId = "egg_s1_basic", rarity = "rare" },
 }
 
 -- Ship classes. Slot counts per item kind (GAME_DESIGN §4); the stage 2

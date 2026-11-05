@@ -1,0 +1,298 @@
+-- The egg opening ceremony (SPEC_ENGAGEMENT §6.1-6.2): the egg wobbles,
+-- cracks in a flash of the rarity colour, then the find is revealed with
+-- what it does and "NEW" if the catalog didn't have it. About 1.5 s in
+-- total; "Пропустить" jumps straight to the find. Rarity cues: sound,
+-- flash, camera zoom (rare+), shake (epic+); "Меньше вспышек" drops the
+-- flash and the shake. Eggs opened in a row play one after another.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Items = require(Shared.logic.Items)
+local config = require(Shared.data.config)
+local items = require(Shared.data.items)
+local Strings = require(Shared.data.strings)
+local State = require(script.Parent.Parent.State)
+local Build = require(script.Parent.Build)
+local Theme = require(script.Parent.Theme)
+local Hud = require(script.Parent.Hud)
+local Juice = require(script.Parent.Juice)
+local ItemView = require(script.Parent.ItemView)
+
+local make = Build.make
+
+local EggWindow = {}
+
+local WOBBLE_SECONDS = 0.8
+local CRACK_SECONDS = 0.4
+
+local overlay: Frame
+local egg: Frame
+local cardFrame: Frame
+local cardTitle: TextLabel
+local cardRarity: TextLabel
+local cardEffect: TextLabel
+local newBadge: TextLabel
+local equipButton: TextButton
+local okButton: TextButton
+local skipButton: TextButton
+local queue: { { [string]: any } } = {}
+local playing = false
+local skipRequested = false
+local doneListeners: { (event: { [string]: any }) -> () } = {}
+local current: { [string]: any }? = nil
+
+local RARITY_CUES = {
+	common = { sound = "click", pitch = 1, flash = 0.15, zoom = 0, shake = false },
+	uncommon = { sound = "click", pitch = 1.25, flash = 0.2, zoom = 0, shake = false },
+	rare = { sound = "chime", pitch = 1, flash = 0.3, zoom = 6, shake = false },
+	epic = { sound = "chord", pitch = 1, flash = 0.4, zoom = 8, shake = true },
+	legendary = { sound = "fanfare", pitch = 1, flash = 0.5, zoom = 10, shake = true },
+	mythic = { sound = "fanfare", pitch = 0.85, flash = 0.6, zoom = 12, shake = true },
+	secret = { sound = "fanfare", pitch = 1.1, flash = 0.7, zoom = 14, shake = true },
+}
+
+local function reduceFlash(): boolean
+	local data = State.data
+	return data ~= nil and data.settings ~= nil and data.settings.reduceFlash == true
+end
+
+local function cameraCue(cue)
+	local camera = workspace.CurrentCamera
+	if camera == nil or cue.zoom == 0 then
+		return
+	end
+	local fov = camera.FieldOfView
+	local zoomIn = TweenService:Create(camera, TweenInfo.new(0.15), { FieldOfView = fov - cue.zoom })
+	zoomIn:Play()
+	task.delay(0.45, function()
+		TweenService:Create(camera, TweenInfo.new(0.35), { FieldOfView = fov }):Play()
+	end)
+	if cue.shake and not reduceFlash() then
+		task.spawn(function()
+			local start = os.clock()
+			while os.clock() - start < 0.1 do
+				camera.CFrame *= CFrame.new((math.random() - 0.5) * 0.3, (math.random() - 0.5) * 0.3, 0)
+				task.wait()
+			end
+		end)
+	end
+end
+
+-- Waits `seconds` unless the player pressed "Пропустить".
+local function waitUnlessSkipped(seconds: number)
+	local start = os.clock()
+	while os.clock() - start < seconds and not skipRequested do
+		task.wait()
+	end
+end
+
+local function reveal(event: { [string]: any })
+	local def = items[event.itemId]
+	local cue = RARITY_CUES[event.rarity] or RARITY_CUES.common
+	local color = Theme.rarity[event.rarity] or Theme.text
+	egg.Visible = false
+	skipButton.Visible = false
+	cardFrame.Visible = true
+	cardFrame.BackgroundColor3 = color:Lerp(Theme.panel, 0.55)
+	cardTitle.Text = ItemView.title(event.itemId, event.variant)
+	cardRarity.Text = ItemView.rarityName(event.rarity)
+	cardRarity.TextColor3 = color
+	cardEffect.Text = ItemView.effect(event.itemId, event.variant)
+	newBadge.Visible = event.isNew == true
+	local data = State.data
+	local shipId = nil
+	if data ~= nil and def ~= nil then
+		shipId = Items.bestSlot(data, event.itemId, event.variant, config, items)
+	end
+	equipButton.Visible = shipId ~= nil
+	Juice.play(cue.sound, cue.pitch)
+	Juice.flash(color, cue.flash)
+	cameraCue(cue)
+	cardFrame.Size = UDim2.fromOffset(300, 300)
+	TweenService:Create(cardFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(340, 340) })
+		:Play()
+end
+
+local function play(event: { [string]: any })
+	playing = true
+	current = event
+	skipRequested = false
+	overlay.Visible = true
+	cardFrame.Visible = false
+	egg.Visible = true
+	egg.Rotation = 0
+	egg.Size = UDim2.fromOffset(150, 190)
+	egg.BackgroundColor3 = if event.eggId and string.find(event.eggId, "gold")
+		then Theme.gold
+		elseif event.eggId and string.find(event.eggId, "silver") then Color3.fromRGB(200, 205, 215)
+		else Color3.fromRGB(246, 238, 220)
+	skipButton.Visible = true
+
+	-- 1. Wobble.
+	for step = 1, 4 do
+		if skipRequested then
+			break
+		end
+		TweenService:Create(egg, TweenInfo.new(WOBBLE_SECONDS / 4), { Rotation = if step % 2 == 1 then 14 else -14 })
+			:Play()
+		Juice.play("pop", 0.9 + step * 0.08)
+		waitUnlessSkipped(WOBBLE_SECONDS / 4)
+	end
+	-- 2. Crack: the egg swells and bursts in the rarity colour.
+	if not skipRequested then
+		TweenService:Create(egg, TweenInfo.new(CRACK_SECONDS), { Size = UDim2.fromOffset(210, 260), Rotation = 0 })
+			:Play()
+		waitUnlessSkipped(CRACK_SECONDS)
+	end
+	-- 3. Reveal.
+	reveal(event)
+end
+
+local function finish()
+	overlay.Visible = false
+	local event = current
+	current = nil
+	playing = false
+	if event ~= nil then
+		for _, listener in doneListeners do
+			task.spawn(listener, event)
+		end
+	end
+	local nextEvent = table.remove(queue, 1)
+	if nextEvent ~= nil then
+		task.spawn(play, nextEvent)
+	end
+end
+
+-- Called after a ceremony closes (the egg shop reopens itself).
+function EggWindow.onDone(listener: (event: { [string]: any }) -> ())
+	table.insert(doneListeners, listener)
+end
+
+function EggWindow.isPlaying(): boolean
+	return playing
+end
+
+function EggWindow.init()
+	local label = function(props)
+		local base = {
+			BackgroundTransparency = 1,
+			Font = Theme.font,
+			TextScaled = true,
+			TextColor3 = Theme.text,
+		}
+		for key, value in props do
+			base[key] = value
+		end
+		return make("TextLabel", base)
+	end
+	egg = make("Frame", {
+		Name = "Egg",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		Size = UDim2.fromOffset(150, 190),
+		BackgroundColor3 = Color3.fromRGB(246, 238, 220),
+	}, {
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		make("UIStroke", { Thickness = 4, Color = Color3.fromRGB(120, 100, 80) }),
+	})
+	cardTitle = label({ Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 56) })
+	cardRarity = label({ Position = UDim2.fromOffset(16, 20), Size = UDim2.new(1, -32, 0, 40) })
+	cardEffect = label({
+		Position = UDim2.fromOffset(16, 136),
+		Size = UDim2.new(1, -32, 0, 40),
+		Font = Theme.fontBody,
+		TextColor3 = Theme.gold,
+	})
+	newBadge = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 10, 0, -10),
+		Size = UDim2.fromOffset(70, 34),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Theme.red,
+		Text = Strings.eggs.new,
+	})
+	Build.corner(8).Parent = newBadge
+	equipButton = Hud.button({
+		Name = "Equip",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 16, 1, -16),
+		Size = UDim2.new(0.5, -24, 0, 56),
+		BackgroundColor3 = Theme.green,
+		Text = Strings.eggs.equip,
+	})
+	okButton = Hud.button({
+		Name = "Ok",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -16),
+		Size = UDim2.new(0.5, -24, 0, 56),
+		BackgroundColor3 = Theme.blue,
+		Text = Strings.eggs.ok,
+	})
+	cardFrame = make("Frame", {
+		Name = "Card",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		Size = UDim2.fromOffset(340, 340),
+		BackgroundColor3 = Theme.panel,
+		Visible = false,
+	}, {
+		Build.corner(18),
+		make("UIStroke", { Thickness = 4, Color = Theme.gold }),
+		cardRarity,
+		cardTitle,
+		cardEffect,
+		newBadge,
+		equipButton,
+		okButton,
+	})
+	skipButton = Hud.button({
+		Name = "Skip",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -90),
+		Size = UDim2.fromOffset(200, 52),
+		BackgroundColor3 = Theme.panelLight,
+		Text = Strings.eggs.skip,
+	})
+	overlay = make("Frame", {
+		Name = "EggWindow",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.35,
+		Visible = false,
+		Active = true,
+		ZIndex = 40,
+		Parent = Hud.gui,
+	}, { egg, cardFrame, skipButton })
+
+	skipButton.Activated:Connect(function()
+		skipRequested = true
+	end)
+	okButton.Activated:Connect(finish)
+	equipButton.Activated:Connect(function()
+		local event = current
+		local data = State.data
+		if event ~= nil and data ~= nil then
+			local shipId, slotId = Items.bestSlot(data, event.itemId, event.variant, config, items)
+			if shipId ~= nil then
+				State.send("Ship_Equip", shipId, slotId, event.itemId, event.variant)
+			end
+		end
+		finish()
+	end)
+
+	State.onEvent(function(event)
+		if event.kind ~= "egg" then
+			return
+		end
+		if playing then
+			table.insert(queue, event)
+		else
+			task.spawn(play, event)
+		end
+	end)
+end
+
+return EggWindow

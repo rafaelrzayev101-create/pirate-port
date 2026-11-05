@@ -1,0 +1,128 @@
+-- Inventory, catalog, equipment and fleet power, no Roblox API.
+-- Inventory counts are per variant (normal/gold/rainbow, SPEC_SYSTEMS §3).
+-- An equipped item is not in the inventory: equipping moves one copy into
+-- the slot and returns the replaced one.
+-- Actions return (true, result) or (false, reason, invalid).
+
+local Slots = require("./Slots")
+local Ships = require("./Ships")
+
+local Items = {}
+
+Items.VARIANTS = { "normal", "gold", "rainbow" }
+
+local function entryFor(data, itemId: string)
+	local entry = data.inventory[itemId]
+	if entry == nil then
+		entry = { normal = 0, gold = 0, rainbow = 0 }
+		data.inventory[itemId] = entry
+	end
+	return entry
+end
+
+function Items.count(data, itemId: string, variant: string): number
+	local entry = data.inventory[itemId]
+	return if entry then entry[variant] or 0 else 0
+end
+
+-- Adds copies and marks the catalog; true if this item/variant is new.
+function Items.add(data, itemId: string, variant: string, n: number?): boolean
+	local entry = entryFor(data, itemId)
+	entry[variant] += n or 1
+	local catalog = data.catalog[itemId]
+	if catalog == nil then
+		catalog = { normal = false, gold = false, rainbow = false }
+		data.catalog[itemId] = catalog
+	end
+	local isNew = not catalog[variant]
+	catalog[variant] = true
+	return isNew
+end
+
+function Items.remove(data, itemId: string, variant: string, n: number?): boolean
+	local amount = n or 1
+	local entry = data.inventory[itemId]
+	if entry == nil or (entry[variant] or 0) < amount then
+		return false
+	end
+	entry[variant] -= amount
+	return true
+end
+
+-- Item power at its variant's tier (normal x1, gold x3, rainbow x20).
+function Items.power(def, variant: string, cfg): number
+	return Ships.variantPower(def, variant, cfg)
+end
+
+-- Sum of fleetPower over every equipped item of every ship. Boards
+-- (effect "cargo") add nothing here.
+function Items.fleetPower(data, itemDefs, cfg): number
+	local total = 0
+	for _, ship in data.ships do
+		for _, equipped in ship.equipped do
+			local def = itemDefs[equipped.id]
+			if def ~= nil and def.effect == "fleetPower" then
+				total += Items.power(def, equipped.variant, cfg)
+			end
+		end
+	end
+	return total
+end
+
+function Items.equip(data, shipId: string, slotId: string, itemId: string, variant: string, cfg, itemDefs)
+	local ship = data.ships[shipId]
+	if ship == nil then
+		return false, "no_ship", true
+	end
+	local def = itemDefs[itemId]
+	if def == nil then
+		return false, "unknown_item", true
+	end
+	local slotKind = Slots.kindOf(ship.class, slotId, cfg)
+	if slotKind == nil or slotKind ~= def.kind then
+		return false, "wrong_slot", true
+	end
+	if not Items.remove(data, itemId, variant) then
+		return false, "not_owned", true
+	end
+	local previous = ship.equipped[slotId]
+	if previous ~= nil then
+		entryFor(data, previous.id)[previous.variant] += 1
+	end
+	ship.equipped[slotId] = { id = itemId, variant = variant }
+	return true, { shipId = shipId, slotId = slotId, replaced = previous }
+end
+
+-- Where "Надень" puts an item: the first empty slot of its kind in dock
+-- order, else the slot holding the weakest item of that kind if the new
+-- one is stronger. nil when no slot would improve.
+function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
+	local def = itemDefs[itemId]
+	if def == nil then
+		return nil, nil
+	end
+	local newPower = Items.power(def, variant, cfg)
+	local weakestShip, weakestSlot, weakestPower = nil, nil, math.huge
+	for _, shipId in Slots.shipOrder(data.ships) do
+		local ship = data.ships[shipId]
+		for _, slotId in Slots.ids(ship.class, cfg) do
+			if Slots.kindOf(ship.class, slotId, cfg) == def.kind then
+				local current = ship.equipped[slotId]
+				if current == nil then
+					return shipId, slotId
+				end
+				local currentDef = itemDefs[current.id]
+				local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
+				if power < weakestPower then
+					weakestShip, weakestSlot, weakestPower = shipId, slotId, power
+				end
+			end
+		end
+	end
+	if weakestSlot ~= nil and newPower > weakestPower then
+		return weakestShip, weakestSlot
+	end
+	return nil, nil
+end
+
+return Items

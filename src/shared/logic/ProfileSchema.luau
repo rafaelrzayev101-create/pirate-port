@@ -44,6 +44,7 @@ export type Profile = {
 	boosts: { [string]: { mult: number, expiresAt: number } },
 	shipyard: { boardsBought: number },
 	bosses: { [string]: boolean },
+	rewards: { [string]: "ready" | "claimed" },
 	daily: { [string]: any },
 	season: { [string]: any },
 	offers: { [string]: any },
@@ -89,6 +90,8 @@ function ProfileSchema.template(): Profile
 		-- regardless of slot state (SPEC_SYSTEMS §9).
 		shipyard = { boardsBought = 0 },
 		bosses = {},
+		-- Scripted one-off rewards: absent -> "ready" -> "claimed".
+		rewards = {},
 		daily = { dayKey = 0, playSeconds = 0, claimedGifts = {}, loginStreak = 0, lastLoginDay = 0, quests = {} },
 		season = { id = 0, xp = 0, claimedFree = {}, claimedPremium = {} },
 		offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },

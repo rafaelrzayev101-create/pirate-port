@@ -63,7 +63,8 @@ export type ItemDef = {
 	name: string,
 	rarity: Rarity,
 	seaId: number,                 -- море происхождения 1..10
-	power: number,                 -- вклад в силу корабля (для captain/pet — 0, бонусы в perks)
+	effect: "cargo" | "fleetPower", -- что даёт power: доски — груз (+power×100 %, §6.2), остальные — силу флота (целая на всех тирах слияния)
+	power: number,                 -- величина эффекта (для captain/pet — 0, бонусы в perks)
 	perks: { [string]: number }?,  -- например goldBonus = 0.3, bossDamage = 2
 }
 
@@ -109,6 +110,7 @@ export type ShipClassDef = { id: string, price: number, plankSlots: number, mast
 	upgrades = { [classId] = { cargo = 0, speed = 0 } }, -- уровни класса, действуют на все его корабли (GAME_DESIGN §13)
 	shipyard = { boardsBought = 0 }, -- куплено досок; лимит — число слотов корпуса во флоте (§9)
 	bosses = { [bossId] = true },     -- побеждённые боссы
+	rewards = { [rewardKey] = "ready" | "claimed" }, -- разовые награды по сценарию (бесплатное яйцо), защита от повторной выдачи
 	pity = { [eggId] = 0 }, chestPity = 0,
 	boosts = { luck = { mult = 1, expiresAt = 0 }, coins = { mult = 1, expiresAt = 0 } },
 	daily = { dayKey = 0, playSeconds = 0, claimedGifts = {}, loginStreak = 0, lastLoginDay = 0, quests = {} },

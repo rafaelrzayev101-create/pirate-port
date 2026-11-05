@@ -1,0 +1,87 @@
+-- Opening eggs from a player's point of view, no Roblox API: price, the
+-- rarity roll (Eggs.open, with luck and the per-egg pity counter), the
+-- pick from the egg's pool, inventory and catalog. RNG is injected.
+-- Actions return (true, result) or (false, reason, invalid).
+--
+-- Stage 2 opens one egg at a time: 3 and 10 need passes (SPEC_SYSTEMS §9,
+-- SPEC_ENGAGEMENT §5.2), which arrive in stage 5.
+
+local Eggs = require("./Eggs")
+local Economy = require("./Economy")
+local Items = require("./Items")
+
+local EggShop = {}
+
+export type RNGLike = { NextNumber: (self: RNGLike) -> number }
+
+EggShop.ALLOWED_COUNTS = { [1] = true }
+EggShop.MAX_LUCK = 10 -- SPEC_SYSTEMS §4: luck sources are capped at x10
+
+function EggShop.price(egg, cfg): number
+	return math.floor(Economy.eggPrice(egg.seaId, egg.tier, cfg) + 0.5)
+end
+
+function EggShop.luck(data, now: number): number
+	local boost = data.boosts.luck
+	if boost ~= nil and boost.expiresAt > now then
+		return math.min(boost.mult, EggShop.MAX_LUCK)
+	end
+	return 1
+end
+
+-- A uniform pick among the pool items of `rarity`.
+function EggShop.pick(egg, rarity: string, rng: RNGLike): string
+	local list = egg.pool[rarity]
+	assert(list ~= nil and #list > 0, `egg {egg.id} has no {rarity} items`)
+	local index = math.clamp(math.floor(rng:NextNumber() * #list) + 1, 1, #list)
+	return list[index]
+end
+
+local function grant(data, egg, rarity: string, variant: string, rng: RNGLike, extra)
+	local itemId = EggShop.pick(egg, rarity, rng)
+	local isNew = Items.add(data, itemId, variant)
+	data.stats.eggsOpened += 1
+	local result = { eggId = egg.id, itemId = itemId, rarity = rarity, variant = variant, isNew = isNew }
+	for key, value in extra or {} do
+		result[key] = value
+	end
+	return result
+end
+
+-- A real roll: luck, pity, secret and golden bonus (Eggs.open), no cost.
+-- Used by bought eggs and by eggs from chests.
+function EggShop.roll(data, egg, rng: RNGLike, cfg, now: number)
+	local pity = data.pity[egg.id] or 0
+	local rolled = Eggs.open(egg.tier, rng, pity, cfg, EggShop.luck(data, now))
+	data.pity[egg.id] = rolled.pityCountNext
+	local variant = if rolled.isGolden then "gold" else "normal"
+	return grant(data, egg, rolled.rarity, variant, rng, { pityTriggered = rolled.pityTriggered })
+end
+
+function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggDefs, now: number)
+	local egg = eggDefs[eggId]
+	if egg == nil or not egg.inShop then
+		return false, "unknown_egg", true
+	end
+	if not EggShop.ALLOWED_COUNTS[count] then
+		return false, "count_not_available", true
+	end
+	local price = EggShop.price(egg, cfg)
+	if data.coins < price then
+		return false, "not_enough_coins"
+	end
+	data.coins -= price
+	local result = EggShop.roll(data, egg, rng, cfg, now)
+	result.price = price
+	return true, result
+end
+
+-- A scripted open with a fixed rarity (the first-minutes free egg): no
+-- cost, no pity change, a normal variant.
+function EggShop.openForced(data, eggId: string, rarity: string, rng: RNGLike, eggDefs)
+	local egg = eggDefs[eggId]
+	assert(egg ~= nil, `unknown egg {eggId}`)
+	return grant(data, egg, rarity, "normal", rng, { forced = true })
+end
+
+return EggShop

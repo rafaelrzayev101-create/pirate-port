@@ -19,20 +19,7 @@ local Shipyard = {}
 
 local HULL = "plank"
 
-local function shipOrder(ships): { string }
-	local ids = {}
-	for shipId in ships do
-		table.insert(ids, shipId)
-	end
-	table.sort(ids, function(a, b)
-		local na, nb = tonumber(string.match(a, "%d+$")), tonumber(string.match(b, "%d+$"))
-		if na and nb and na ~= nb then
-			return na < nb
-		end
-		return a < b
-	end)
-	return ids
-end
+local shipOrder = Slots.shipOrder
 Shipyard.shipOrder = shipOrder
 
 -- First (shipId, slotId) with an empty hull slot, in dock order.

@@ -39,6 +39,22 @@ function Slots.kindOf(class: string, slotId: string, cfg): string?
 	return kind
 end
 
+-- Ship ids in dock order: ship_1, ship_2, ... (by the trailing number).
+function Slots.shipOrder(ships: { [string]: any }): { string }
+	local ids = {}
+	for shipId in ships do
+		table.insert(ids, shipId)
+	end
+	table.sort(ids, function(a, b)
+		local na, nb = tonumber(string.match(a, "%d+$")), tonumber(string.match(b, "%d+$"))
+		if na and nb and na ~= nb then
+			return na < nb
+		end
+		return a < b
+	end)
+	return ids
+end
+
 -- Total slots of `kind` across the player's fleet.
 function Slots.fleetCount(data, kind: string, cfg): number
 	local total = 0

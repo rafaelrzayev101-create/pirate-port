@@ -61,6 +61,7 @@ strings.refused = {
 	not_enough_coins = "Не хватает монет",
 	board_limit = "Все корпуса уже с досками",
 	no_empty_hull = "Нет пустого корпуса",
+	already_claimed = "Уже получено",
 	not_enough_stock = "Столько на складе нет",
 }
 
@@ -79,6 +80,61 @@ strings.shipyard = {
 	milestoneIn = "до вехи ×2: %d ур.",
 	boughtBoard = "Доска на лодке — следующий рейс привезёт больше",
 	upgraded = "Уровень повышен",
+}
+
+strings.rarity = {
+	common = "Обычный",
+	uncommon = "Необычный",
+	rare = "Редкий",
+	epic = "Эпический",
+	legendary = "Легендарный",
+	mythic = "Мифический",
+	secret = "Секретный",
+}
+
+-- Shown after the item name, so no adjective has to agree with it.
+strings.variant = {
+	normal = "",
+	gold = "золотая версия",
+	rainbow = "радужная версия",
+}
+
+strings.items = {
+	fleetPower = "+%d к силе флота",
+	cargo = "+%d%% груза",
+}
+
+strings.eggs = {
+	title = "Яйца",
+	close = "Закрыть",
+	names = {
+		egg_s1_basic = "Простое яйцо",
+		egg_s1_silver = "Серебряное яйцо",
+		egg_s1_gold = "Золотое яйцо",
+	},
+	shopLine = "Мачты, паруса, пушки и экипаж",
+	pity = "Легендарный гарантирован через %d",
+	odds = "Шансы",
+	oddsSoon = "Окно шансов скоро появится",
+	free = "Бесплатное яйцо!",
+	freeLine = "Внутри точно редкая находка",
+	skip = "Пропустить",
+	equip = "Надеть",
+	ok = "Отлично",
+	new = "NEW",
+	equipped = "Надето · сила флота %d",
+}
+
+strings.inventory = {
+	title = "Инвентарь",
+	close = "Закрыть",
+	fleetPower = "Сила флота: %d",
+	onShips = "На кораблях",
+	inHold = "В трюме",
+	empty = "Пока пусто — открой яйцо",
+	equip = "Надеть",
+	count = "×%d",
+	shipName = "Лодка %d",
 }
 
 strings.hud = {
