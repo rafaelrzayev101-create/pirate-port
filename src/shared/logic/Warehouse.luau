@@ -1,0 +1,111 @@
+-- Selling warehouse stock on the server market (SPEC_SYSTEMS §7), no
+-- Roblox API. The caller (MarketService) owns S per resource and passes
+-- it in already decayed to now; sell() returns the new S.
+--
+-- Within one resource, plain units sell first, then golden (x5 value),
+-- then rainbow (x20), each through the market integral, so a big batch
+-- moves the price exactly as selling it piece by piece would.
+-- ftueBoost multiplies fish revenue until the first sale of sea-2 cargo
+-- (SPEC_ENGAGEMENT §2); the coins boost multiplies any sale while active.
+-- Coins stay whole: the fraction carries in coinRemainder (§0).
+
+local Market = require("./Market")
+local Numbers = require("./Numbers")
+
+local Warehouse = {}
+
+local BATCHES = {
+	{ field = "units", mutation = nil },
+	{ field = "goldUnits", mutation = "golden_mutation" },
+	{ field = "rainbowUnits", mutation = "rainbow_mutation" },
+}
+
+-- Sea index of a resource, or nil if it isn't one.
+function Warehouse.seaOf(resourceId: string, cfg): number?
+	for seaId, sea in cfg.seas do
+		if sea.resourceId == resourceId then
+			return seaId
+		end
+	end
+	return nil
+end
+
+function Warehouse.stock(data, resourceId: string): number
+	local entry = data.warehouse[resourceId]
+	if entry == nil then
+		return 0
+	end
+	return entry.units + entry.goldUnits + entry.rainbowUnits
+end
+
+-- Revenue multiplier for this sale apart from mutations.
+function Warehouse.saleMultiplier(data, seaId: number, now: number, cfg): number
+	local multiplier = 1
+	if seaId == 1 and not data.flags.ftueBoostEnded then
+		multiplier *= cfg.ftue.boost
+	end
+	local coinsBoost = data.boosts.coins
+	if coinsBoost ~= nil and coinsBoost.expiresAt > now then
+		multiplier *= coinsBoost.mult
+	end
+	return multiplier
+end
+
+-- Sells `amount` units (or "all") of `resourceId`. `S` is that resource's
+-- recent supply, decayed to `now` by the caller. Returns
+-- (true, { coins, units, revenue, newS }) or (false, reason, invalid).
+function Warehouse.sell(
+	data,
+	S: number,
+	resourceId: string,
+	amount: number | string,
+	now: number,
+	cfg
+): (boolean, any, boolean?)
+	local seaId = Warehouse.seaOf(resourceId, cfg)
+	if seaId == nil then
+		return false, "unknown_resource", true
+	end
+	if amount ~= "all" and not Numbers.isPositiveFiniteInteger(amount) then
+		return false, "bad_amount", true
+	end
+	local held = Warehouse.stock(data, resourceId)
+	if held == 0 then
+		return false, "nothing_to_sell"
+	end
+	local toSell = if amount == "all" then held else amount :: number
+	if toSell > held then
+		return false, "not_enough_stock"
+	end
+
+	local entry = data.warehouse[resourceId]
+	local base = cfg.seas[seaId].baseValue
+	local K = cfg.market.K
+	local revenue = 0
+	local left = toSell
+	for _, batch in BATCHES do
+		local available = entry[batch.field]
+		local q = math.min(available, left)
+		if q > 0 then
+			local value = Market.revenueForSale(S, q, base, K) :: number
+			local mutation = if batch.mutation then cfg.voyage.mutationMultiplier[batch.mutation] else 1
+			revenue += value * mutation
+			S += q
+			entry[batch.field] = available - q
+			left -= q
+		end
+	end
+
+	revenue *= Warehouse.saleMultiplier(data, seaId, now, cfg)
+	if seaId >= 2 and not data.flags.ftueBoostEnded then
+		data.flags.ftueBoostEnded = true
+	end
+	local coins, remainder = Market.applyRevenue(data.coinRemainder, revenue)
+	data.coinRemainder = remainder
+	data.coins += coins
+	data.totalEarned += coins
+	data.stats.sales += 1
+	return true, { coins = coins, units = toSell, revenue = revenue, newS = S, resourceId = resourceId }
+end
+
+return Warehouse

@@ -8,11 +8,13 @@ local PlayerData = require(Services.PlayerData)
 local DevService = require(Services.DevService)
 local PlotService = require(World.PlotService)
 local VoyageService = require(Services.VoyageService)
+local SellService = require(Services.SellService)
 
 Remotes.init()
 PlayerData.init()
 PlotService.init()
 VoyageService.init()
+SellService.init()
 DevService.init()
 
 print("[PiratePort] server ready")

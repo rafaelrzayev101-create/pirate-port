@@ -51,11 +51,14 @@ strings.voyage = {
 	cargoPopup = "+%d %s",
 	warehouse = "Склад",
 	warehouseLine = "%s: %d / %d",
+	sellAll = "Продать всё",
 }
 
 strings.refused = {
 	warehouse_full = "Склад полон — продай груз",
 	not_ready = "Лодка ещё в море",
+	nothing_to_sell = "Склад пуст",
+	not_enough_stock = "Столько на складе нет",
 }
 
 strings.hud = {

@@ -50,7 +50,7 @@ export type Profile = {
 	purchases: { receipts: { string }, passes: { [string]: boolean } },
 	flags: { onboardingStep: number, ftueBoostEnded: boolean },
 	settings: { reduceFlash: boolean, musicVolume: number, sfxVolume: number },
-	stats: { eggsOpened: number, voyages: number, merges: number, playSeconds: number },
+	stats: { eggsOpened: number, voyages: number, merges: number, sales: number, playSeconds: number },
 }
 
 ProfileSchema.FIRST_SHIP_ID = "ship_1"
@@ -95,7 +95,7 @@ function ProfileSchema.template(): Profile
 		purchases = { receipts = {}, passes = {} },
 		flags = { onboardingStep = 0, ftueBoostEnded = false },
 		settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
-		stats = { eggsOpened = 0, voyages = 0, merges = 0, playSeconds = 0 },
+		stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0 },
 	}
 end
 

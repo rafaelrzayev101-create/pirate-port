@@ -10,6 +10,7 @@ local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
+local Juice = require(script.Parent.Juice)
 
 local make = Build.make
 
@@ -19,6 +20,7 @@ local LINE_HEIGHT = 24
 
 local frame: Frame
 local list: Frame
+local sellButton: TextButton
 
 local function total(entry): number
 	return (entry.units or 0) + (entry.goldUnits or 0) + (entry.rainbowUnits or 0)
@@ -33,9 +35,11 @@ local function refresh(data: { [string]: any })
 	local warehouse = data.warehouse or {}
 	local capacity = config.warehouse.capacityPerResource
 	local lines = 0
+	local anyStock = false
 	for seaId, sea in config.seas do
 		local entry = warehouse[sea.resourceId]
 		local held = if entry then total(entry) else 0
+		anyStock = anyStock or held > 0
 		if held > 0 or seaId == data.seaUnlocked then
 			lines += 1
 			local name = Strings.resources[sea.resourceId] or sea.resourceId
@@ -54,6 +58,23 @@ local function refresh(data: { [string]: any })
 		end
 	end
 	frame.Size = UDim2.fromOffset(210, 34 + lines * LINE_HEIGHT)
+	sellButton.Visible = anyStock
+end
+
+-- "Продать всё": every resource, in sea order (fish first), so fish
+-- brought before the gate still sells with ftueBoost.
+local function sellAll()
+	local data = State.data
+	if data == nil then
+		return
+	end
+	for _, sea in config.seas do
+		local entry = (data.warehouse or {})[sea.resourceId]
+		if entry ~= nil and total(entry) > 0 then
+			State.send("Warehouse_Sell", sea.resourceId, "all")
+		end
+	end
+	Juice.play("click")
 end
 
 function WarehousePanel.init()
@@ -88,6 +109,9 @@ function WarehousePanel.init()
 		list,
 	})
 	WarehousePanel.frame = frame
+	sellButton = Hud.addAction("SellAll", Strings.voyage.sellAll, 3, sellAll)
+	sellButton.BackgroundColor3 = Theme.blue
+	sellButton.Visible = false
 	State.onChanged(function(data, keys, full)
 		if full or keys.warehouse or keys.seaUnlocked then
 			refresh(data)

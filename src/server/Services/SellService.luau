@@ -1,0 +1,76 @@
+-- Warehouse_Sell (SPEC_SYSTEMS §9) over the pure Warehouse module, and the
+-- automatic first sale of the first minutes (SPEC_ENGAGEMENT §2, 0:30).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Warehouse = require(Shared.logic.Warehouse)
+local config = require(Shared.data.config)
+local Remotes = require(script.Parent.Remotes)
+local PlayerData = require(script.Parent.PlayerData)
+local MarketService = require(script.Parent.MarketService)
+local VoyageService = require(script.Parent.VoyageService)
+
+local SellService = {}
+
+type Listener = (player: Player, result: { [string]: any }) -> ()
+
+local soldListeners: { Listener } = {}
+
+function SellService.onSold(listener: Listener)
+	table.insert(soldListeners, listener)
+end
+
+local function sell(player: Player, resourceId: string, amount: number | string, automatic: boolean)
+	if Warehouse.seaOf(resourceId, config) == nil then
+		return false, "unknown_resource", true
+	end
+	local S = MarketService.supply(resourceId)
+	local ok, result, invalid = PlayerData.update(player, function(data)
+		return Warehouse.sell(data, S, resourceId, amount, os.time(), config)
+	end)
+	if ok == nil then
+		return false, "not_loaded"
+	end
+	if not ok then
+		if not invalid and not automatic then
+			PlayerData.pushEvent(player, { kind = "refused", reason = result })
+		end
+		return false, result, invalid
+	end
+	MarketService.setSupply(resourceId, result.newS)
+	PlayerData.pushEvent(player, {
+		kind = "coins",
+		amount = result.coins,
+		source = if automatic then "auto_sale" else "sale",
+		resourceId = resourceId,
+		units = result.units,
+	})
+	for _, listener in soldListeners do
+		task.spawn(listener, player, result)
+	end
+	return true
+end
+
+function SellService.init()
+	Remotes.handle("Warehouse_Sell", function(player, resourceId, amount)
+		return sell(player, resourceId, amount, false)
+	end)
+
+	-- The very first unload sells itself once the crates reach the
+	-- warehouse; every later sale is the player's.
+	VoyageService.onClaimed(function(player, result)
+		local data = PlayerData.get(player)
+		if data == nil or data.stats.sales > 0 then
+			return
+		end
+		task.delay(config.ftue.autoSellDelaySeconds, function()
+			local current = PlayerData.get(player)
+			if current ~= nil and current.stats.sales == 0 then
+				sell(player, result.resourceId, "all", true)
+			end
+		end)
+	end)
+end
+
+return SellService

@@ -199,6 +199,17 @@ config.seas = {
 	},
 }
 
+-- SPEC_ENGAGEMENT §2, first minutes. `boost` is ftueBoost: it multiplies
+-- revenue from fish (sea 1's resource) until the first sale of sea-2 cargo
+-- and must stay below 5. PROVISIONAL: 4.2 is the early estimate's median
+-- fit (reports/stage1.md, FtueEstimate); the scenario simulation retunes
+-- it. The first sale happens by itself autoSellDelaySeconds after the
+-- first unload (the conveyor ride, 0:25 -> 0:30 in §2).
+config.ftue = {
+	boost = 4.2,
+	autoSellDelaySeconds = 5,
+}
+
 -- SPEC_SYSTEMS §6.1: warehouse capacity per resource (all mutation
 -- variants together). Cargo that doesn't fit waits on the ship.
 config.warehouse = {

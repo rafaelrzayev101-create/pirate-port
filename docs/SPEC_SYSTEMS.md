@@ -117,7 +117,7 @@ export type ShipClassDef = { id: string, price: number, plankSlots: number, mast
 	purchases = { receipts = {}, passes = {} },  -- receipts: кольцевой список последних 100 id
 	flags = { onboardingStep = 0, ftueBoostEnded = false }, -- ftueBoostEnded: первая продажа груза из моря 2 (SPEC_ENGAGEMENT §2)
 	settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
-	stats = { eggsOpened = 0, voyages = 0, merges = 0, playSeconds = 0 }, -- playSeconds: время в игре, по нему идёт сценарий первых минут
+	stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0 }, -- sales: число продаж (первая автоматическая); playSeconds: время в игре, по нему идёт сценарий первых минут
 }
 ```
 
