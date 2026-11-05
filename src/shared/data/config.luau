@@ -43,6 +43,23 @@ config.merge = {
 	powerMultiplier = { 1, 3, 20 },
 }
 
+-- SPEC_SYSTEMS §5: item sell value = sellFrac(rarity) * eggPrice(seaId,
+-- basic tier) * the variant's sell multiplier. Rainbow sells at x15 (not
+-- merge's x20 power multiplier): 5 gold (x3 each = x15) and 1 rainbow
+-- (x15) must cash out identically, or merging would create or destroy
+-- money.
+config.items = {
+	sellFrac = {
+		common = 0.10,
+		uncommon = 0.25,
+		rare = 0.60,
+		epic = 2.00,
+		legendary = 10.00,
+		mythic = 50.00,
+	},
+	sellVariantMultiplier = { normal = 1, gold = 3, rainbow = 15 },
+}
+
 -- Section 13: cost(L) = 100 * 1.15^L; milestone x2 every 25 levels;
 -- time(L) = base / (1 + 0.1*L).
 config.costCurve = {
