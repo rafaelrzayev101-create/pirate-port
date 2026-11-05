@@ -160,6 +160,19 @@ strings.boosts = {
 	coins = "Монеты ×%d · %s",
 }
 
+strings.gates = {
+	open = "Открыть",
+	opened = "Открыто море: %s!",
+	resourceLine = "Новый товар: %s, ценнее в 5 раз",
+	upgradesUnlocked = "На верфи открылись уровни груза и скорости",
+}
+
+strings.dock = {
+	building = "Причал строится · %s",
+	almost = "Причал почти готов",
+	built = "Второй причал готов — вторая лодка в деле!",
+}
+
 strings.hud = {
 	gateGoal = "Ворота: %s",
 	testReward = "Тест награды",

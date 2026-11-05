@@ -24,11 +24,16 @@ function Goals.refresh()
 		return
 	end
 	local price = sea.gateCostToEnter
+	local affordable = (data.coins or 0) >= price
 	GoalBar.set({
 		id = `gate_{nextSea}`,
 		text = string.format(Strings.hud.gateGoal, Strings.seaNames[nextSea]),
 		progress = (data.coins or 0) / price,
 		valueText = `{NumberFormat.short(data.coins or 0)} / {NumberFormat.short(price)}`,
+		actionText = if affordable then Strings.gates.open else nil,
+		onAction = function()
+			State.send("Gate_Unlock", nextSea)
+		end,
 	})
 end
 

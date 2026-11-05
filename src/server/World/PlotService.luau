@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PortBuilder = require(script.Parent.PortBuilder)
+local Gates = require(ReplicatedStorage:WaitForChild("Shared").logic.Gates)
+local config = require(ReplicatedStorage:WaitForChild("Shared").data.config)
 local BoatBuilder = require(script.Parent.BoatBuilder)
 local PlayerData = require(script.Parent.Parent.Services.PlayerData)
 local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
@@ -53,6 +55,13 @@ function PlotService.syncPlot(player: Player)
 		return
 	end
 	PortBuilder.setDock2(plot, data.docks >= 2)
+	local dockStatus = Gates.dock2Status(data, config)
+	PortBuilder.setDock2Construction(
+		plot,
+		if dockStatus == "building" or dockStatus == "ready"
+			then os.time() + Gates.dock2SecondsLeft(data, config)
+			else nil
+	)
 
 	local wanted = {}
 	for index, shipId in PlotService.shipOrder(data.ships) do
@@ -139,6 +148,7 @@ local function release(player: Player)
 	end
 	plot.boats:ClearAllChildren()
 	PortBuilder.setDock2(plot, false)
+	PortBuilder.setDock2Construction(plot, nil)
 	PortBuilder.setOwnerName(plot, nil)
 	plot.folder:SetAttribute("OwnerUserId", 0)
 end

@@ -349,6 +349,81 @@ function PortBuilder.setDock2(plot: Plot, built: boolean)
 	end
 end
 
+-- The second dock's building site, shown from its gate until it is done.
+-- `readyAt` (os.time) drives the countdown every client draws on it.
+function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)
+	local existing = plot.folder:FindFirstChild("Dock2Construction") :: Model?
+	if readyAt == nil then
+		if existing ~= nil then
+			existing:Destroy()
+		end
+		return
+	end
+	if existing ~= nil then
+		existing:SetAttribute("ReadyAt", readyAt)
+		return
+	end
+	local site = Instance.new("Model")
+	site.Name = "Dock2Construction"
+	local base = plot.anchors.Dock2Site.CFrame
+	for index, z in { -5, 0, 5 } do
+		part({
+			Name = "Beam",
+			Size = Vector3.new(5, 0.4, 0.6),
+			CFrame = base * CFrame.new(0, 0.3, z),
+			Color = if index % 2 == 1 then Color3.fromRGB(240, 196, 40) else Color3.fromRGB(40, 40, 40),
+			Material = Enum.Material.WoodPlanks,
+		}, site)
+	end
+	for _, offset in
+		{ Vector3.new(-2.2, 2, -5.5), Vector3.new(2.2, 2, -5.5), Vector3.new(-2.2, 2, 5.5), Vector3.new(2.2, 2, 5.5) }
+	do
+		part({
+			Name = "Post",
+			Size = Vector3.new(0.5, 4, 0.5),
+			CFrame = base * CFrame.new(offset),
+			Color = Color3.fromRGB(240, 196, 40),
+			Material = Enum.Material.Wood,
+		}, site)
+	end
+	part({
+		Name = "Planks",
+		Size = Vector3.new(2, 0.8, 3),
+		CFrame = base * CFrame.new(0, 0.8, 0),
+		Color = PLANKS,
+		Material = Enum.Material.WoodPlanks,
+	}, site)
+	local label = part({
+		Name = "Label",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = base * CFrame.new(0, 6, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+	}, site)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Countdown"
+	gui.Size = UDim2.fromOffset(220, 50)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 250
+	gui.Parent = label
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextScaled = true
+	text.Font = Enum.Font.FredokaOne
+	text.TextColor3 = Color3.fromRGB(255, 220, 90)
+	text.Text = ""
+	text.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Parent = text
+	site:SetAttribute("ReadyAt", readyAt)
+	site.Parent = plot.folder
+end
+
 function PortBuilder.setOwnerName(plot: Plot, name: string?)
 	local nameSign = plot.folder:FindFirstChild("NameSign") :: BasePart
 	local label = (nameSign:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui):FindFirstChild("Text") :: TextLabel

@@ -215,6 +215,11 @@ config.ftue = {
 	-- 1:30 free egg with a guaranteed rare find (SPEC_ENGAGEMENT §2).
 	freeEggAtSeconds = 90,
 	freeEgg = { eggId = "egg_s1_basic", rarity = "rare" },
+	-- The second dock: free, opened by the gate into `sea`, built on the
+	-- plot from that gate until notBeforeSeconds of play (4:00, SPEC_ENGAGEMENT
+	-- §2; owner decision after the stage 2 early estimate), then it comes
+	-- with a second boat.
+	dock2 = { sea = 2, notBeforeSeconds = 240 },
 }
 
 -- Ship classes. Slot counts per item kind (GAME_DESIGN §4); the stage 2

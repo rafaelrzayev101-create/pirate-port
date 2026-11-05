@@ -1,0 +1,64 @@
+local Testkit = require("./testkit")
+local Gates = require("../src/shared/logic/Gates")
+local ProfileSchema = require("../src/shared/logic/ProfileSchema")
+local config = require("../src/shared/data/config")
+
+local t = Testkit.new("Gates")
+
+local function withCoins(coins: number)
+	local data = ProfileSchema.template()
+	data.coins = coins
+	return data
+end
+
+t:test("the gate into sea 2 costs 1000 and opens it", function()
+	local data = withCoins(1200)
+	local ok, result = Gates.unlock(data, 2, config)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectEqual(result.price, 1000)
+	Testkit.expectEqual(data.coins, 200)
+	Testkit.expectEqual(data.seaUnlocked, 2)
+end)
+
+t:test("not enough coins is a refusal; any sea but the next one is invalid", function()
+	local poor = withCoins(999)
+	local ok, reason, invalid = Gates.unlock(poor, 2, config)
+	Testkit.expectEqual(ok, false)
+	Testkit.expectEqual(reason, "not_enough_coins")
+	Testkit.expectTrue(not invalid)
+	for _, seaId in { 1, 3, 11, 0, 2.5, 0 / 0 } do
+		local data = withCoins(1e12)
+		local ok2, _, invalid2 = Gates.unlock(data, seaId, config)
+		Testkit.expectEqual(ok2, false, `sea {seaId}`)
+		Testkit.expectTrue(invalid2 == true)
+		Testkit.expectEqual(data.seaUnlocked, 1)
+	end
+end)
+
+t:test("the second dock: locked, building until 4:00 of play, then ready", function()
+	local data = ProfileSchema.template()
+	Testkit.expectEqual(Gates.dock2Status(data, config), "locked")
+	data.seaUnlocked = 2
+	data.stats.playSeconds = 181
+	Testkit.expectEqual(Gates.dock2Status(data, config), "building")
+	Testkit.expectEqual(Gates.dock2SecondsLeft(data, config), config.ftue.dock2.notBeforeSeconds - 181)
+	local early = Gates.completeDock2(data, config)
+	Testkit.expectEqual(early, false)
+	data.stats.playSeconds = config.ftue.dock2.notBeforeSeconds
+	Testkit.expectEqual(Gates.dock2Status(data, config), "ready")
+end)
+
+t:test("completing the dock adds a second boat once", function()
+	local data = ProfileSchema.template()
+	data.seaUnlocked = 2
+	data.stats.playSeconds = 300
+	local ok, result = Gates.completeDock2(data, config)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(result.shipId, "ship_2")
+	Testkit.expectEqual(data.docks, 2)
+	Testkit.expectEqual(data.ships.ship_2.class, "boat")
+	Testkit.expectEqual(Gates.dock2Status(data, config), "built")
+	Testkit.expectEqual(Gates.completeDock2(data, config), false)
+end)
+
+return t
