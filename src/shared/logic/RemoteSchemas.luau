@@ -1,0 +1,21 @@
+-- The exact arguments of every client -> server Remote (SPEC_SYSTEMS §9),
+-- shared by the server's Remotes service and the property test, so both
+-- reject the same garbage.
+
+local RemoteGuard = require("./RemoteGuard")
+
+local G = RemoteGuard
+
+return {
+	Voyage_Send = { G.id }, -- shipId
+	Voyage_Claim = { G.id }, -- shipId
+	Warehouse_Sell = { G.id, G.oneOf(G.positiveInteger, G.literal("all")) }, -- resourceId, amount | "all"
+	Egg_Open = { G.id, G.positiveInteger }, -- eggId, count
+	Item_Merge = { G.id, G.variant }, -- itemId, variant
+	Ship_Equip = { G.id, G.id, G.id, G.variant }, -- shipId, slot, itemId, variant
+	Gate_Unlock = { G.positiveInteger }, -- seaId
+	Shipyard_Buy = { G.id }, -- buildingId | classId | goodsId
+	Ship_Upgrade = { G.id, G.enum({ "cargo", "speed" }) }, -- shipId, track
+	Boss_Fight = { G.id }, -- bossId
+	Reward_Claim = { G.id, G.id }, -- kind, id
+} :: { [string]: { RemoteGuard.Validator } }

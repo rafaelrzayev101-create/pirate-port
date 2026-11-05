@@ -12,28 +12,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RemoteGuard = require(Shared.logic.RemoteGuard)
+local RemoteSchemas = require(Shared.logic.RemoteSchemas)
 local config = require(Shared.data.config)
-
-local G = RemoteGuard
 
 local Remotes = {}
 
 export type Handler = (player: Player, ...any) -> (boolean, string?, boolean?)
 
 -- Client -> server intents and the exact arguments each one takes.
-Remotes.SCHEMAS = {
-	Voyage_Send = { G.id }, -- shipId
-	Voyage_Claim = { G.id }, -- shipId
-	Warehouse_Sell = { G.id, G.oneOf(G.positiveInteger, G.literal("all")) }, -- resourceId, amount | "all"
-	Egg_Open = { G.id, G.positiveInteger }, -- eggId, count
-	Item_Merge = { G.id, G.variant }, -- itemId, variant
-	Ship_Equip = { G.id, G.id, G.id, G.variant }, -- shipId, slot, itemId, variant
-	Gate_Unlock = { G.positiveInteger }, -- seaId
-	Shipyard_Buy = { G.id }, -- buildingId | classId | goodsId
-	Ship_Upgrade = { G.id, G.enum({ "cargo", "speed" }) }, -- shipId, track
-	Boss_Fight = { G.id }, -- bossId
-	Reward_Claim = { G.id, G.id }, -- kind, id
-} :: { [string]: { RemoteGuard.Validator } }
+Remotes.SCHEMAS = RemoteSchemas
 
 -- Server -> client.
 Remotes.SERVER_TO_CLIENT = { "State_Sync" }

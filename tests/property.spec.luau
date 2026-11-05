@@ -1,0 +1,320 @@
+-- SPEC_SYSTEMS §11 test 6, property test: random sequences of player
+-- requests -- garbage arguments included (0, negatives, fractions, NaN,
+-- math.huge, unknown ids, foreign ships) -- go through the same argument
+-- check as the server (RemoteSchemas) and the same pure logic as the
+-- services, with time passing and the server's timers ticking (free egg,
+-- second dock, crab, funnel). After every step:
+--   1. coins are whole and never negative; coinRemainder stays in [0, 1);
+--   2. boards in the profile (normal-equivalents: gold = 3, rainbow = 15)
+--      never exceed those bought plus those given by rewards, and
+--      purchases never exceed the fleet's hull slots;
+--   3. ftueBoost multiplies fish only, and only before flags.ftueBoostEnded
+--      (checked against an independent revenue computation), and the flag
+--      never goes back;
+-- plus: inventory counts are whole and non-negative, warehouse stock stays
+-- within capacity.
+
+local Testkit = require("./testkit")
+local RemoteGuard = require("../src/shared/logic/RemoteGuard")
+local RemoteSchemas = require("../src/shared/logic/RemoteSchemas")
+local ProfileSchema = require("../src/shared/logic/ProfileSchema")
+local Ships = require("../src/shared/logic/Ships")
+local Warehouse = require("../src/shared/logic/Warehouse")
+local Shipyard = require("../src/shared/logic/Shipyard")
+local EggShop = require("../src/shared/logic/EggShop")
+local Items = require("../src/shared/logic/Items")
+local Gates = require("../src/shared/logic/Gates")
+local Boss = require("../src/shared/logic/Boss")
+local Rewards = require("../src/shared/logic/Rewards")
+local Onboarding = require("../src/shared/logic/Onboarding")
+local Slots = require("../src/shared/logic/Slots")
+local Market = require("../src/shared/logic/Market")
+local config = require("../src/shared/data/config")
+local items = require("../src/shared/data/items")
+local eggs = require("../src/shared/data/eggs")
+
+local t = Testkit.new("Property")
+
+local SEQUENCES = 120
+local STEPS = 250
+local T0 = 1_800_000_000
+
+local GARBAGE: { any } =
+	{ 0, -1, 1.5, -0.5, 0 / 0, math.huge, -math.huge, 1e308, "", "ship 1", "../x", "ALL", true, {} }
+local SHIP_IDS = { "ship_1", "ship_2", "ship_3", "ship_9" }
+local RESOURCES = { "fish", "fish", "banana", "pearl", "gold_bars" }
+local ITEM_IDS = { "plank_pine", "plank_pine", "mast_spruce", "cannon_bronze_carved", "crew_sailor", "nope_item" }
+local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "sail_1", "mast_9" }
+local VARIANTS = { "normal", "normal", "gold", "rainbow", "golden" }
+local EGG_IDS = { "egg_s1_basic", "egg_s1_basic", "egg_s1_gold", "egg_s9_basic" }
+local REMOTES = {
+	"Voyage_Send",
+	"Voyage_Send",
+	"Voyage_Claim",
+	"Voyage_Claim",
+	"Warehouse_Sell",
+	"Warehouse_Sell",
+	"Egg_Open",
+	"Item_Merge",
+	"Ship_Equip",
+	"Gate_Unlock",
+	"Shipyard_Buy",
+	"Ship_Upgrade",
+	"Boss_Fight",
+	"Reward_Claim",
+}
+
+local rng = {
+	NextNumber = function(_self)
+		return math.random()
+	end,
+}
+
+local function pick<T>(list: { T }): T
+	return list[math.random(1, #list)]
+end
+
+-- A valid-looking value most of the time, garbage sometimes.
+local function maybe(valid: any): any
+	if math.random() < 0.15 then
+		return pick(GARBAGE)
+	end
+	return valid
+end
+
+local function randomCall(): (string, { n: number, [number]: any })
+	local name = pick(REMOTES)
+	local args
+	if name == "Voyage_Send" or name == "Voyage_Claim" then
+		args = table.pack(maybe(pick(SHIP_IDS)))
+	elseif name == "Warehouse_Sell" then
+		args = table.pack(maybe(pick(RESOURCES)), maybe(if math.random() < 0.5 then "all" else math.random(1, 250)))
+	elseif name == "Egg_Open" then
+		args = table.pack(maybe(pick(EGG_IDS)), maybe(pick({ 1, 1, 1, 3, 10 })))
+	elseif name == "Item_Merge" then
+		args = table.pack(maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
+	elseif name == "Ship_Equip" then
+		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)), maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
+	elseif name == "Gate_Unlock" then
+		args = table.pack(maybe(math.random(1, 4)))
+	elseif name == "Shipyard_Buy" then
+		args = table.pack(maybe(pick({ "plank_pine", "plank_pine", "dock_2", "plank_oak" })))
+	elseif name == "Ship_Upgrade" then
+		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick({ "cargo", "speed", "luck" })))
+	elseif name == "Boss_Fight" then
+		args = table.pack(maybe(pick({ "old_crab", "old_crab", "kraken" })))
+	else
+		args = table.pack(maybe("ftue"), maybe(pick({ "free_egg", "free_egg", "gold_rush" })))
+	end
+	if math.random() < 0.05 then
+		args.n += 1 -- an extra argument
+		args[args.n] = 1
+	end
+	return name, args
+end
+
+local function boardEquivalents(data): number
+	local weight = { normal = 1, gold = 3, rainbow = 15 }
+	local total = 0
+	local entry = data.inventory.plank_pine
+	if entry ~= nil then
+		total += entry.normal + 3 * entry.gold + 15 * entry.rainbow
+	end
+	for _, ship in data.ships do
+		for _, equipped in ship.equipped do
+			if equipped.id == "plank_pine" then
+				total += weight[equipped.variant]
+			end
+		end
+	end
+	return total
+end
+
+-- Expected sale revenue, computed independently of Warehouse.sell.
+local function expectedRevenue(entry, S: number, resourceId: string, amount, boostEnded: boolean, data, now: number)
+	local seaId = Warehouse.seaOf(resourceId, config) :: number
+	local base, K = config.seas[seaId].baseValue, config.market.K
+	local held = entry.units + entry.goldUnits + entry.rainbowUnits
+	local left = if amount == "all" then held else amount
+	local revenue = 0
+	for _, batch in { { entry.units, 1 }, { entry.goldUnits, 5 }, { entry.rainbowUnits, 20 } } do
+		local q = math.min(batch[1], left)
+		if q > 0 then
+			revenue += base * K * math.log((K + S + q) / (K + S)) * batch[2]
+			S += q
+			left -= q
+		end
+	end
+	if resourceId == "fish" and not boostEnded then
+		revenue *= config.ftue.boost
+	end
+	if data.boosts.coins.expiresAt > now then
+		revenue *= data.boosts.coins.mult
+	end
+	return revenue
+end
+
+local function runSequence(seed: number)
+	math.randomseed(seed)
+	local data = ProfileSchema.template()
+	local now = T0
+	local market = {}
+	local boardsGranted = 0
+	local boostEndedSeen = false
+
+	local function ctx()
+		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = data.seaUnlocked }
+	end
+
+	local function grant(reward)
+		local ok, parts = Rewards.grant(data, reward, ctx())
+		if ok then
+			for _, part in parts do
+				if part.kind == "item" and part.itemId == "plank_pine" then
+					boardsGranted += part.count
+				end
+			end
+		end
+	end
+
+	local function supply(resourceId: string): number
+		local entry = market[resourceId]
+		if entry == nil then
+			return 0
+		end
+		return Market.decaySupply(entry.S, (now - entry.at) / 60, config.market.decayPerMinute)
+	end
+
+	local function check(context: string)
+		local where = `seed {seed}, {context}`
+		Testkit.expectTrue(data.coins == data.coins and data.coins % 1 == 0, `{where}: coins {data.coins} not whole`)
+		Testkit.expectTrue(data.coins >= 0 and data.coins < math.huge, `{where}: coins {data.coins} out of range`)
+		Testkit.expectTrue(data.coinRemainder >= 0 and data.coinRemainder < 1, `{where}: remainder`)
+		Testkit.expectTrue(
+			boardEquivalents(data) <= data.shipyard.boardsBought + boardsGranted,
+			`{where}: {boardEquivalents(data)} boards > bought {data.shipyard.boardsBought} + granted {boardsGranted}`
+		)
+		Testkit.expectTrue(data.shipyard.boardsBought <= Slots.fleetCount(data, "plank", config), `{where}: over cap`)
+		if boostEndedSeen then
+			Testkit.expectTrue(data.flags.ftueBoostEnded, `{where}: ftueBoostEnded went back`)
+		end
+		boostEndedSeen = data.flags.ftueBoostEnded
+		for itemId, entry in data.inventory do
+			for _, variant in Items.VARIANTS do
+				local count = entry[variant]
+				Testkit.expectTrue(count >= 0 and count % 1 == 0, `{where}: {itemId} {variant} = {count}`)
+			end
+		end
+		for resourceId, entry in data.warehouse do
+			Testkit.expectTrue(
+				Ships.warehouseTotal(entry) <= config.warehouse.capacityPerResource,
+				`{where}: warehouse {resourceId} over capacity`
+			)
+		end
+	end
+
+	for step = 1, STEPS do
+		-- Time passes; the server's timers tick (PlayerData, EggService,
+		-- ProgressService, BossService, OnboardingService).
+		local dt = math.random(0, 30)
+		now += dt
+		data.stats.playSeconds += dt
+		if data.rewards.free_egg == nil and data.stats.playSeconds >= config.ftue.freeEggAtSeconds then
+			data.rewards.free_egg = "ready"
+		end
+		if Gates.dock2Status(data, config) == "ready" then
+			Gates.completeDock2(data, config)
+		end
+		for bossId, def in config.bosses do
+			if Boss.status(data, bossId) == "locked" and Boss.shouldOpen(data, def) then
+				data.bosses[bossId] = "available"
+			end
+		end
+		Onboarding.advance(data, items)
+		-- Now and then a legitimate windfall, to reach upgrades and gates.
+		if math.random() < 0.03 then
+			grant({ kind = "coins", amount = math.random() * 20000 })
+		end
+
+		local name, args = randomCall()
+		if RemoteGuard.validate(RemoteSchemas[name], args) then
+			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
+			if name == "Voyage_Send" then
+				Ships.send(data, a1, now, rng, config, items)
+			elseif name == "Voyage_Claim" then
+				local ok, result = Ships.claim(data, a1, now, config)
+				if ok and result.firstUnload and config.voyage.chestContents[result.event] ~= nil then
+					local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
+					grant(Rewards.fromChest(result.event, V, rng, config))
+				end
+			elseif name == "Warehouse_Sell" then
+				if Warehouse.seaOf(a1, config) ~= nil then
+					local S = supply(a1)
+					local entry = data.warehouse[a1]
+					local snapshot = if entry then table.clone(entry) else nil
+					local boostEnded = data.flags.ftueBoostEnded
+					local ok, result = Warehouse.sell(data, S, a1, a2, now, config)
+					if ok then
+						market[a1] = { S = result.newS, at = now }
+						local expected = expectedRevenue(snapshot, S, a1, a2, boostEnded, data, now)
+						Testkit.expectClose(
+							result.revenue,
+							expected,
+							1e-6 * math.max(1, expected),
+							`seed {seed} step {step}: {a1} revenue`
+						)
+						if a1 ~= "fish" then
+							Testkit.expectTrue(
+								data.flags.ftueBoostEnded,
+								`seed {seed}: non-fish sale left the boost on`
+							)
+						end
+					end
+				end
+			elseif name == "Egg_Open" then
+				EggShop.buy(data, a1, a2, rng, config, eggs, now)
+			elseif name == "Item_Merge" then
+				Items.merge(data, a1, a2, config, items)
+			elseif name == "Ship_Equip" then
+				Items.equip(data, a1, a2, a3, a4, config, items)
+			elseif name == "Gate_Unlock" then
+				Gates.unlock(data, a1, config)
+			elseif name == "Shipyard_Buy" then
+				if config.shipyard.goods[a1] ~= nil then
+					Shipyard.buyGoods(data, a1, config, items)
+				end
+			elseif name == "Ship_Upgrade" then
+				Shipyard.upgrade(data, a1, a2, config)
+			elseif name == "Boss_Fight" then
+				local ok, result = Boss.fight(data, a1, config, items)
+				if ok then
+					grant(result.reward)
+				end
+			elseif name == "Reward_Claim" then
+				if a1 == "ftue" and a2 == "free_egg" and data.rewards.free_egg == "ready" then
+					data.rewards.free_egg = "claimed"
+					local free = config.ftue.freeEgg
+					EggShop.openForced(data, free.eggId, free.rarity, rng, eggs)
+				end
+			end
+		end
+		check(`step {step} ({name})`)
+	end
+	return data
+end
+
+t:test("random request sequences keep coins, boards and ftueBoost invariants", function()
+	local reachedSea2, defeatedCrab, merged = 0, 0, 0
+	for seed = 1, SEQUENCES do
+		local data = runSequence(seed)
+		reachedSea2 += if data.seaUnlocked >= 2 then 1 else 0
+		defeatedCrab += if data.bosses.old_crab == "defeated" then 1 else 0
+		merged += if data.stats.merges > 0 then 1 else 0
+	end
+	-- The sequences must actually reach the interesting states.
+	Testkit.expectTrue(reachedSea2 > SEQUENCES / 4, `only {reachedSea2} sequences opened sea 2`)
+	Testkit.expectTrue(defeatedCrab > 0, "no sequence beat the crab")
+	Testkit.expectTrue(merged > 0, "no sequence merged")
+end)
+
+return t
