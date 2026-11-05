@@ -19,6 +19,19 @@ export type EggResult = {
 
 local Eggs = {}
 
+-- SPEC_SYSTEMS §0: common=1, uncommon=2, rare=3, epic=4, legendary=5,
+-- mythic=6, secret=7. Used only to compare a rolled rarity against
+-- legendary for the pity override below.
+local RARITY_RANK = {
+	common = 1,
+	uncommon = 2,
+	rare = 3,
+	epic = 4,
+	legendary = 5,
+	mythic = 6,
+	secret = 7,
+}
+
 -- Picks a rarity from a cumulative distribution over `order`. `roll` must
 -- be in [0, 1). The last rarity in `order` is returned as a fallback for
 -- floating point rounding at the very top of the range.
@@ -37,6 +50,11 @@ end
 -- calls, in this order: secret roll, rarity roll, golden-item bonus roll.
 -- A fixed call count keeps opens deterministic to test against a queue of
 -- pre-seeded numbers, regardless of which branch (pity / secret) is taken.
+--
+-- SPEC_SYSTEMS §4: the guarantee fires on the pityN-th open in a row without
+-- legendary-or-rarer (profile.pity >= pityN - 1), and only replaces a roll
+-- that came out BELOW legendary -- a natural mythic or secret on that same
+-- open is left alone, never downgraded to legendary.
 function Eggs.open(tier: string, rng: RNGLike, pityCount: number, config): EggResult
 	local eggsConfig = config.eggs
 	local chances = eggsConfig.chances[tier]
@@ -47,23 +65,12 @@ function Eggs.open(tier: string, rng: RNGLike, pityCount: number, config): EggRe
 	local secretRoll = rng:NextNumber()
 	local isSecret = secretRoll < eggsConfig.secretChance
 
-	local pityTriggered = pityCount >= pityConfig.guaranteeAfter
-
 	local rarityRoll = rng:NextNumber()
-	local rarity: string
-	if pityTriggered then
-		-- Guarantee at least legendary, but keep mythic's relative share
-		-- instead of flattening every pity hit to legendary.
-		local legendaryWeight = chances.legendary
-		local mythicWeight = chances.mythic
-		local total = legendaryWeight + mythicWeight
-		if rarityRoll < legendaryWeight / total then
-			rarity = "legendary"
-		else
-			rarity = "mythic"
-		end
-	else
-		rarity = Eggs.rollRarity(eggsConfig.rarityOrder, chances, rarityRoll)
+	local rarity = Eggs.rollRarity(eggsConfig.rarityOrder, chances, rarityRoll)
+
+	local pityTriggered = pityCount >= pityConfig.guaranteeAfter - 1
+	if pityTriggered and RARITY_RANK[rarity] < RARITY_RANK.legendary then
+		rarity = "legendary"
 	end
 
 	local goldenRoll = rng:NextNumber()

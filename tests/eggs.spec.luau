@@ -74,25 +74,47 @@ t:test("golden bonus is independent of rarity", function()
 	Testkit.expectEqual(result.isGolden, true)
 end)
 
-t:test("pity triggers exactly at guaranteeAfter and guarantees legendary or mythic", function()
+t:test("pity triggers at guaranteeAfter - 1 and forces legendary on a sub-legendary roll", function()
 	local pityConfig = config.eggs.pity.basic
-	local rng = queueRng({ 0.5, 0.0, 0.5 }) -- rarityRoll=0.0 -> legendary branch (below the legendary/mythic split)
-	local result = Eggs.open("basic", rng, pityConfig.guaranteeAfter, config)
+	local rng = queueRng({ 0.5, 0.0, 0.5 }) -- rarityRoll=0.0 -> natural "common", below legendary
+	local result = Eggs.open("basic", rng, pityConfig.guaranteeAfter - 1, config)
 	Testkit.expectEqual(result.pityTriggered, true)
-	Testkit.expectTrue(result.rarity == "legendary" or result.rarity == "mythic")
+	Testkit.expectEqual(result.rarity, "legendary")
+	Testkit.expectEqual(result.pityCountNext, 0)
 end)
 
-t:test("pity does not trigger one count below guaranteeAfter", function()
+t:test("pity does not trigger one count below guaranteeAfter - 1", function()
 	local pityConfig = config.eggs.pity.basic
 	local rng = queueRng({ 0.5, 0.0, 0.5 })
-	local result = Eggs.open("basic", rng, pityConfig.guaranteeAfter - 1, config)
+	local result = Eggs.open("basic", rng, pityConfig.guaranteeAfter - 2, config)
 	Testkit.expectEqual(result.pityTriggered, false)
 end)
 
-t:test("pity split favors legendary but can still yield mythic", function()
-	local rng = queueRng({ 0.5, 0.9, 0.5 }) -- rarityRoll above legendary/(legendary+mythic) share
-	local result = Eggs.open("basic", rng, config.eggs.pity.basic.guaranteeAfter, config)
+t:test("pity never downgrades a natural mythic or secret roll", function()
+	local pityConfig = config.eggs.pity.basic
+	-- rarityRoll=0.9999 -> natural "mythic" (rank above legendary); pity is
+	-- eligible but must not force it down to legendary.
+	local rng = queueRng({ 0.5, 0.9999, 0.5 })
+	local result = Eggs.open("basic", rng, pityConfig.guaranteeAfter - 1, config)
+	Testkit.expectEqual(result.pityTriggered, true)
 	Testkit.expectEqual(result.rarity, "mythic")
+	Testkit.expectEqual(result.pityCountNext, 0)
+end)
+
+t:test("a generator that never rolls legendary+ hits the guarantee exactly on the pityN-th open", function()
+	local pityConfig = config.eggs.pity.basic
+	local pityCount = 0
+	for openIndex = 1, pityConfig.guaranteeAfter do
+		local rng = queueRng({ 0.5, 0.0, 0.5 }) -- always rolls "common" naturally
+		local result = Eggs.open("basic", rng, pityCount, config)
+		if openIndex < pityConfig.guaranteeAfter then
+			Testkit.expectEqual(result.rarity, "common", `open {openIndex} should not be forced yet`)
+		else
+			Testkit.expectEqual(result.rarity, "legendary", `open {openIndex} (pityN) should be forced to legendary`)
+			Testkit.expectEqual(result.pityCountNext, 0)
+		end
+		pityCount = result.pityCountNext
+	end
 end)
 
 return t
