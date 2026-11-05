@@ -1,0 +1,163 @@
+-- Gives each player one of the port's plots once their profile has loaded,
+-- keeps the plot's boats and docks in step with the profile, and puts the
+-- character at the plot on every spawn.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local PortBuilder = require(script.Parent.PortBuilder)
+local BoatBuilder = require(script.Parent.BoatBuilder)
+local PlayerData = require(script.Parent.Parent.Services.PlayerData)
+local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
+
+local PlotService = {}
+
+local plots: { PortBuilder.Plot } = {}
+local owners: { [Player]: PortBuilder.Plot } = {}
+local characterConnections: { [Player]: RBXScriptConnection } = {}
+
+-- Ship ids in dock order: ship_1 -> dock 1, ship_2 -> dock 2, ...
+function PlotService.shipOrder(ships: { [string]: any }): { string }
+	local ids = {}
+	for shipId in ships do
+		table.insert(ids, shipId)
+	end
+	table.sort(ids, function(a, b)
+		local na, nb = tonumber(string.match(a, "%d+$")), tonumber(string.match(b, "%d+$"))
+		if na and nb and na ~= nb then
+			return na < nb
+		end
+		return a < b
+	end)
+	return ids
+end
+
+function PlotService.getPlot(player: Player): PortBuilder.Plot?
+	return owners[player]
+end
+
+function PlotService.boatModel(player: Player, shipId: string): Model?
+	local plot = owners[player]
+	if plot == nil then
+		return nil
+	end
+	return plot.boats:FindFirstChild(shipId) :: Model?
+end
+
+-- Rebuilds what the plot shows from the profile: dock 2 arm, one boat per
+-- ship at its dock, hull colour from the equipped board.
+function PlotService.syncPlot(player: Player)
+	local plot = owners[player]
+	local data = PlayerData.get(player)
+	if plot == nil or data == nil then
+		return
+	end
+	PortBuilder.setDock2(plot, data.docks >= 2)
+
+	local wanted = {}
+	for index, shipId in PlotService.shipOrder(data.ships) do
+		wanted[shipId] = true
+		local dock = plot.anchors[`Dock{index}`]
+		local model = plot.boats:FindFirstChild(shipId) :: Model?
+		if model == nil and dock ~= nil then
+			local built = BoatBuilder.build(shipId, dock.CFrame)
+			built:SetAttribute("ShipId", shipId)
+			built:SetAttribute("OwnerUserId", player.UserId)
+			built:SetAttribute("DockCFrame", dock.CFrame)
+			built.Parent = plot.boats
+			model = built
+		end
+		if model ~= nil then
+			local hull = data.ships[shipId].equipped.hull
+			BoatBuilder.setHull(model, if hull then hull.variant else nil)
+		end
+	end
+	for _, child in plot.boats:GetChildren() do
+		if not wanted[child.Name] then
+			child:Destroy()
+		end
+	end
+end
+
+local function placeCharacter(player: Player, character: Model)
+	local plot = owners[player]
+	if plot == nil then
+		return
+	end
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if root ~= nil and character.Parent ~= nil then
+		task.defer(function()
+			character:PivotTo(plot.anchors.Spawn.CFrame)
+		end)
+	end
+end
+
+local function assign(player: Player)
+	if owners[player] ~= nil then
+		return
+	end
+	local free = nil
+	for _, plot in plots do
+		if plot.folder:GetAttribute("OwnerUserId") == 0 then
+			free = plot
+			break
+		end
+	end
+	if free == nil then
+		player:Kick(Strings.kick.serverFull)
+		return
+	end
+	owners[player] = free
+	free.folder:SetAttribute("OwnerUserId", player.UserId)
+	PortBuilder.setOwnerName(free, player.DisplayName)
+	PlotService.syncPlot(player)
+
+	characterConnections[player] = player.CharacterAdded:Connect(function(character)
+		placeCharacter(player, character)
+	end)
+	if player.Character ~= nil then
+		placeCharacter(player, player.Character)
+	end
+end
+
+local function release(player: Player)
+	local plot = owners[player]
+	owners[player] = nil
+	local connection = characterConnections[player]
+	characterConnections[player] = nil
+	if connection ~= nil then
+		connection:Disconnect()
+	end
+	if plot == nil then
+		return
+	end
+	plot.boats:ClearAllChildren()
+	PortBuilder.setDock2(plot, false)
+	PortBuilder.setOwnerName(plot, nil)
+	plot.folder:SetAttribute("OwnerUserId", 0)
+end
+
+function PlotService.init()
+	plots = PortBuilder.build()
+
+	PlayerData.onLoaded(function(player)
+		assign(player)
+	end)
+	PlayerData.onReset(function(player)
+		local plot = owners[player]
+		if plot == nil then
+			return
+		end
+		plot.boats:ClearAllChildren()
+		task.defer(function()
+			PlotService.syncPlot(player)
+			if player.Character ~= nil then
+				placeCharacter(player, player.Character)
+			end
+		end)
+	end)
+	PlayerData.onUnloading(release)
+	Players.PlayerRemoving:Connect(release)
+end
+
+return PlotService
