@@ -3,19 +3,20 @@
 
 local Economy = {}
 
--- income(n) = 333.3 * 5^(n-1) coins/minute for a reference player at sea n.
+-- income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1) coins/minute for a
+-- reference player at sea n.
 function Economy.incomePerMinute(seaIndex: number, config): number
 	assert(config.seas[seaIndex] ~= nil, "sea index out of range")
-	return 333.3 * 5 ^ (seaIndex - 1)
+	return config.economy.referenceIncomePerMinuteAtSea1 * 5 ^ (seaIndex - 1)
 end
 
--- eggPrice(n, tier) = income(n) * 20/60 (a basic egg costs 20 seconds of
--- reference income), scaled by the tier's price multiplier (silver x3,
--- gold x10).
+-- eggPrice(n, tier) = income(n) * simpleEggEffortSeconds/60 (a basic egg
+-- costs that many seconds of reference income), scaled by the tier's
+-- price multiplier (silver x3, gold x10).
 function Economy.eggPrice(seaIndex: number, tier: string, config): number
 	local multiplier = config.eggs.tierPriceMultiplier[tier]
 	assert(multiplier, `unknown egg tier: {tier}`)
-	return Economy.incomePerMinute(seaIndex, config) * 20 / 60 * multiplier
+	return Economy.incomePerMinute(seaIndex, config) * config.economy.simpleEggEffortSeconds / 60 * multiplier
 end
 
 -- Sell value of one item: sellFrac(rarity) * eggPrice(seaId, basic tier) *

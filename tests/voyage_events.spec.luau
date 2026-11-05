@@ -86,6 +86,16 @@ t:test("pity never downgrades a natural gold or cursed chest", function()
 	Testkit.expectEqual(result.outcome, "gold_chest")
 end)
 
+t:test("pity overrides a natural batch mutation (not a chest) with silver chest", function()
+	-- cumulative: ... cursed_chest 0.977, golden_mutation 0.996, rainbow_mutation 1.000.
+	local guaranteeAfter = config.voyage.chestGuaranteeAfter
+	local rng = queueRng({ 0.999 }) -- "rainbow_mutation" naturally
+	local result = VoyageEvents.roll(rng, guaranteeAfter - 1, config)
+	Testkit.expectEqual(result.pityTriggered, true)
+	Testkit.expectEqual(result.outcome, "silver_chest")
+	Testkit.expectEqual(result.chestPityNext, 0)
+end)
+
 t:test("a generator that never rolls silver+ hits the guarantee exactly on the 30th voyage", function()
 	local guaranteeAfter = config.voyage.chestGuaranteeAfter
 	local chestPity = 0

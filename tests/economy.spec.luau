@@ -34,14 +34,15 @@ end)
 -- 3 normal -> 1 gold and 5 gold -> 1 rainbow must cash out identically
 -- before and after.
 t:test("merging to gold or rainbow does not change total sell value", function()
+	local normalToGold, goldToRainbow = config.merge.requirements[1], config.merge.requirements[2]
 	for _, rarity in config.eggs.rarityOrder do
 		local normalValue = Economy.sellValue(rarity, "normal", 3, config)
 		local goldValue = Economy.sellValue(rarity, "gold", 3, config)
 		local rainbowValue = Economy.sellValue(rarity, "rainbow", 3, config)
 
-		Testkit.expectClose(normalValue * 3, goldValue, 1e-6, rarity)
-		Testkit.expectClose(goldValue * 5, rainbowValue, 1e-6, rarity)
-		Testkit.expectClose(normalValue * 15, rainbowValue, 1e-6, rarity)
+		Testkit.expectClose(normalValue * normalToGold, goldValue, 1e-6, rarity)
+		Testkit.expectClose(goldValue * goldToRainbow, rainbowValue, 1e-6, rarity)
+		Testkit.expectClose(normalValue * normalToGold * goldToRainbow, rainbowValue, 1e-6, rarity)
 	end
 end)
 

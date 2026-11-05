@@ -7,10 +7,11 @@
 local Market = require("../../src/shared/logic/Market")
 local Voyage = require("../../src/shared/logic/Voyage")
 local config = require("../../src/shared/data/config")
+local ReferenceEconomy = require("./ReferenceEconomy")
 
 local Sensitivity = {}
 
-local R0 = 333 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
+local R0 = ReferenceEconomy.R0 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
 local SAMPLE_SEAS = { 1, 4, 7 }
 -- A solo reference player barely dents a K=50000 market by design (SPEC_SYSTEMS
 -- §1), so +/-20% to K or decay is invisible to them. 8 players sharing one

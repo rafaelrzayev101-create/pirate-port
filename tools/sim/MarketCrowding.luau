@@ -7,10 +7,11 @@
 local Market = require("../../src/shared/logic/Market")
 local Voyage = require("../../src/shared/logic/Voyage")
 local config = require("../../src/shared/data/config")
+local ReferenceEconomy = require("./ReferenceEconomy")
 
 local MarketCrowding = {}
 
-local R0 = 333 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
+local R0 = ReferenceEconomy.R0 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
 local SHARED_SEAS = { 1, 4, 7 }
 local SHARED_PLAYER_COUNTS = { 1, 8 }
 

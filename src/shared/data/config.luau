@@ -13,6 +13,14 @@ config.market = {
 	decayPerMinute = 0.95, -- 5% decay per minute, half-life ~13.5 min
 }
 
+-- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);
+-- eggPrice(n, simple) = income(n) * (simpleEggEffortSeconds / 60) -- a
+-- simple egg costs 20 seconds of reference income. Used by Economy.luau.
+config.economy = {
+	referenceIncomePerMinuteAtSea1 = 333.3,
+	simpleEggEffortSeconds = 20,
+}
+
 -- Section 3: rarity chances per egg tier (must each sum to 1.0).
 config.eggs = {
 	tierPriceMultiplier = { basic = 1, silver = 3, gold = 10 },

@@ -43,6 +43,7 @@ local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Chests = require("../../src/shared/logic/Chests")
 local Economy = require("../../src/shared/logic/Economy")
 local config = require("../../src/shared/data/config")
+local ReferenceEconomy = require("./ReferenceEconomy")
 
 local ReferencePlayer = {}
 
@@ -53,7 +54,7 @@ local CARGO_MILESTONE_FACTOR = 2
 
 -- Calibrated against seas 1-2 only (see ReferencePlayer.run's seas-1-2
 -- summary in the report); seas 3-9 are held out, not tuned against.
-local R0 = 333 -- reference units/min at cargo level 0
+local R0 = ReferenceEconomy.R0 -- reference units/min at cargo level 0
 local C0 = 100 -- base upgrade cost at level 0, before the x10^(n-1) sea scaling
 
 local function makeRng(seed: number)
