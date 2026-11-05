@@ -137,9 +137,33 @@ strings.inventory = {
 	shipName = "Лодка %d",
 }
 
+strings.chests = {
+	names = {
+		wooden_chest = "Деревянный сундук!",
+		silver_chest = "Серебряный сундук!",
+		gold_chest = "Золотой сундук!",
+		cursed_chest = "Проклятый сундук!",
+		old_crab_chest = "Сундук Старого краба!",
+	},
+	coins = "+%s монет",
+	egg = "Яйцо: %s",
+	item = "Предмет: %s",
+	items = "%s ×%d",
+	luck = "Удача ×%d на %d мин",
+	coinsBoost = "Монеты ×%d на %d мин",
+	golden = "Золотой улов! Ценность ×5",
+	rainbow = "Радужный улов! Ценность ×20",
+}
+
+strings.boosts = {
+	luck = "Удача ×%d · %s",
+	coins = "Монеты ×%d · %s",
+}
+
 strings.hud = {
 	gateGoal = "Ворота: %s",
 	testReward = "Тест награды",
+	forceEvent = "След. рейс: %s",
 }
 
 return strings

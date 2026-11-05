@@ -41,33 +41,10 @@ end
 
 -- Announces an opened egg to the client (ceremony) and to listeners.
 function EggService.announce(player: Player, result: { [string]: any }, source: string)
-	PlayerData.pushEvent(player, {
-		kind = "egg",
-		source = source,
-		eggId = result.eggId,
-		itemId = result.itemId,
-		rarity = result.rarity,
-		variant = result.variant,
-		isNew = result.isNew,
-	})
+	PlayerData.pushEvent(player, RewardService.eggEvent(result, source))
 	for _, listener in openedListeners do
 		task.spawn(listener, player, result)
 	end
-end
-
--- Opens a real-roll egg for free (eggs from chests). Returns the result.
-function EggService.openFree(player: Player, eggId: string, source: string): { [string]: any }?
-	local egg = eggs[eggId]
-	if egg == nil then
-		return nil
-	end
-	local result = PlayerData.update(player, function(data)
-		return EggShop.roll(data, egg, rng, config, os.time())
-	end)
-	if result ~= nil then
-		EggService.announce(player, result, source)
-	end
-	return result
 end
 
 local function open(player: Player, eggId: string, count: number)

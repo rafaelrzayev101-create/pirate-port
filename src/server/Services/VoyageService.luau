@@ -6,10 +6,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
+local Rewards = require(Shared.logic.Rewards)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Remotes = require(script.Parent.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
+local RewardService = require(script.Parent.RewardService)
 local PlotService = require(script.Parent.Parent.World.PlotService)
 
 local VoyageService = {}
@@ -82,6 +84,16 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 		units = result.moved,
 		mutation = result.mutation,
 	})
+	-- A chest opens with the first unload; the client shows it after the
+	-- crates (SPEC_ENGAGEMENT §6.4, peak-end).
+	if result.firstUnload and config.voyage.chestContents[result.event] ~= nil then
+		local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
+		local reward = Rewards.fromChest(result.event, V, rng, config)
+		local grantedOk, parts = RewardService.grant(player, reward, "chest", result.seaId)
+		if grantedOk then
+			PlayerData.pushEvent(player, { kind = "chest", chest = result.event, parts = RewardService.summary(parts) })
+		end
+	end
 	for _, listener in claimedListeners do
 		task.spawn(listener, player, result)
 	end

@@ -25,6 +25,7 @@ local make = Build.make
 local EggWindow = {}
 
 local WOBBLE_SECONDS = 0.8
+local CHEST_EGG_DELAY = 5.5 -- after ChestReveal's card
 local CRACK_SECONDS = 0.4
 
 local overlay: Frame
@@ -283,14 +284,22 @@ function EggWindow.init()
 		finish()
 	end)
 
-	State.onEvent(function(event)
-		if event.kind ~= "egg" then
-			return
-		end
+	local function enqueue(event)
 		if playing then
 			table.insert(queue, event)
 		else
 			task.spawn(play, event)
+		end
+	end
+	State.onEvent(function(event)
+		if event.kind ~= "egg" then
+			return
+		end
+		-- Eggs from a voyage chest open after the chest card.
+		if event.source == "chest" then
+			task.delay(CHEST_EGG_DELAY, enqueue, event)
+		else
+			enqueue(event)
 		end
 	end)
 end

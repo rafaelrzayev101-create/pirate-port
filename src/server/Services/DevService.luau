@@ -4,9 +4,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local VoyageEvents = require(Shared.logic.VoyageEvents)
 local PlayerData = require(script.Parent.PlayerData)
+local VoyageService = require(script.Parent.VoyageService)
 
 local DevService = {}
+
+local function remote(folder: Folder, name: string, handler: (player: Player, ...any) -> ())
+	local event = Instance.new("RemoteEvent")
+	event.Name = name
+	event.OnServerEvent:Connect(handler)
+	event.Parent = folder
+end
 
 function DevService.init()
 	if not RunService:IsStudio() then
@@ -15,13 +25,18 @@ function DevService.init()
 	local folder = Instance.new("Folder")
 	folder.Name = "DevRemotes"
 
-	local reset = Instance.new("RemoteEvent")
-	reset.Name = "Dev_ResetProfile"
-	reset.OnServerEvent:Connect(function(player)
+	remote(folder, "Dev_ResetProfile", function(player)
 		PlayerData.resetForStudio(player)
 		print(`[Dev] profile of {player.Name} reset to a new player`)
 	end)
-	reset.Parent = folder
+
+	-- The next departure gets this outcome (chests and mutations are rare).
+	remote(folder, "Dev_ForceEvent", function(player, outcome)
+		if typeof(outcome) == "string" and table.find(VoyageEvents.OUTCOMES, outcome) ~= nil then
+			VoyageService.forceNextEvent(player, outcome)
+			print(`[Dev] next voyage of {player.Name}: {outcome}`)
+		end
+	end)
 
 	folder.Parent = ReplicatedStorage
 end
