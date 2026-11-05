@@ -12,8 +12,9 @@ local gateTiming = require("./GateTiming").run()
 local chestPity = require("./ChestPity").run()
 local referencePlayer = require("./ReferencePlayer").run()
 local marketCrowding = require("./MarketCrowding").run()
+local sensitivity = require("./Sensitivity").run()
 
-local sections = { openEggs, mergeChains, gateTiming, chestPity, referencePlayer, marketCrowding }
+local sections = { openEggs, mergeChains, gateTiming, chestPity, referencePlayer, marketCrowding, sensitivity }
 
 local allPassed = true
 for _, section in sections do
