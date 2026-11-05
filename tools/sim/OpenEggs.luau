@@ -19,7 +19,7 @@ local OpenEggs = {}
 local TIERS = { "basic", "silver", "gold" }
 local OPEN_COUNT = 1000000 -- SPEC_SYSTEMS §11 sim 1: a million opens per egg.
 local SIGMA_TOLERANCE = 4 -- 4 standard deviations, per SPEC_SYSTEMS §11 sim 1.
-local PLAYER_COUNT = 20000
+local PLAYER_COUNT = 100000 -- SPEC_SYSTEMS §11 sim 2: a hundred thousand players.
 local PITY_TARGET = 0.10
 local PITY_TOLERANCE = 0.02 -- "approximately 10%" per CLAUDE.md
 
@@ -57,6 +57,12 @@ local function simulateRarityDistribution(tier: string, seed: number)
 	return counts, goldenCount
 end
 
+-- Pity now fires at pityCount >= guaranteeAfter - 1 (Eggs.open, per
+-- SPEC_SYSTEMS §4), so it is the guaranteeAfter-th open itself that gets
+-- forced. Rolling only guaranteeAfter - 1 NATURAL opens keeps pity from
+-- triggering inside this loop; whoever never lands legendary-or-rarer in
+-- those opens is exactly who the guarantee would catch on their very next
+-- (the guaranteeAfter-th) open.
 local function simulatePityHitRate(tier: string, seed: number)
 	local rng = makeRng(seed)
 	local guaranteeAfter = config.eggs.pity[tier].guaranteeAfter
@@ -64,7 +70,7 @@ local function simulatePityHitRate(tier: string, seed: number)
 	for _ = 1, PLAYER_COUNT do
 		local pityCount = 0
 		local hitTop = false
-		for _ = 1, guaranteeAfter do
+		for _ = 1, guaranteeAfter - 1 do
 			local result = Eggs.open(tier, rng, pityCount, config)
 			pityCount = result.pityCountNext
 			if isLegendaryOrRarer(result.rarity) then
