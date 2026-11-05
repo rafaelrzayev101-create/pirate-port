@@ -1,0 +1,10 @@
+[package]
+name = "rafael/pirate-port"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+# ProfileStore is server-only (CLAUDE.md, architecture rule 4).
+[server-dependencies]
+ProfileStore = "lm-loleris/profilestore@1.0.3"

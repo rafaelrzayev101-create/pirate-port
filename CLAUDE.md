@@ -17,7 +17,7 @@
 
 ## Команды
 
-- Инструменты: `rokit install` (rojo, lune, stylua, selene).
+- Инструменты: `rokit install` (rojo, lune, stylua, selene, wally), затем `wally install` — ProfileStore ставится в `ServerPackages/` (папка не в git).
 - Проверка перед каждым коммитом: `stylua --check src tests tools`, `selene src tests tools`, `lune run tests/run.luau`.
 - Сервер для Studio: `rojo serve`. Сборка: `rojo build default.project.json -o build/pirate-port.rbxl`.
 - Если раннера тестов или конфигов линтера ещё нет, создай их, а не пропускай проверку.
