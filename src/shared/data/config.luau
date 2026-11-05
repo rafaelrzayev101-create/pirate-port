@@ -175,6 +175,19 @@ config.seas = {
 	},
 }
 
+-- SPEC_SYSTEMS §9: a token bucket per player and Remote (capacity 10,
+-- refill 5/s; calls over it are dropped without a strike). Strikes come
+-- only from garbage or foreign arguments; strikesToBlock of them within
+-- strikeWindowSeconds block that Remote for the player for blockSeconds.
+-- The strike/block numbers are stage 2 choices, not from the docs.
+config.remotes = {
+	bucketCapacity = 10,
+	refillPerSecond = 5,
+	strikesToBlock = 20,
+	strikeWindowSeconds = 10,
+	blockSeconds = 30,
+}
+
 -- SPEC_SYSTEMS §6.3: the 7-outcome roll made at voyage departure, plus the
 -- chest pity (guarantee) counter and what each chest tier's single content
 -- roll can give. Chest coin rewards are `min`..`max` x V, where V is this
