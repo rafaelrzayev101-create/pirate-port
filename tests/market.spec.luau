@@ -26,14 +26,48 @@ t:test("revenueForSale matches the design doc worked example", function()
 	Testkit.expectClose(revenue, 5493.06, 1)
 end)
 
-t:test("revenueForSale of zero is zero", function()
-	Testkit.expectEqual(Market.revenueForSale(0, 0, 10, 500), 0)
+t:test("revenueForSale rejects q = 0 without changing state", function()
+	Testkit.expectEqual(Market.revenueForSale(0, 0, 10, 500), nil)
 end)
 
 t:test("sell returns revenue and the increased supply", function()
 	local revenue, newS = Market.sell(0, 1000, 10, 500)
 	Testkit.expectClose(revenue, 5493.06, 1)
 	Testkit.expectEqual(newS, 1000)
+end)
+
+-- SPEC_SYSTEMS §0/§7, §11 invariant 4: q must be a finite positive integer;
+-- anything else is refused and S stays untouched.
+t:test("revenueForSale and sell reject invalid q without changing S", function()
+	local invalidQs = { -1, 0, 0.5, 0 / 0, math.huge, -math.huge }
+	for _, q in invalidQs do
+		Testkit.expectEqual(Market.revenueForSale(100, q, 10, 500), nil, `q={q}`)
+		local revenue, newS = Market.sell(100, q, 10, 500)
+		Testkit.expectEqual(revenue, nil, `q={q}`)
+		Testkit.expectEqual(newS, 100, `q={q}`)
+	end
+end)
+
+t:test("revenue for a batch never exceeds base * q (price only falls as S rises)", function()
+	local cases = {
+		{ S = 0, q = 1, base = 10, K = 500 },
+		{ S = 0, q = 1000, base = 10, K = 500 },
+		{ S = 2000, q = 500, base = 10, K = 500 },
+		{ S = 0, q = 50000, base = 7, K = 50000 },
+	}
+	for _, case in cases do
+		local revenue = Market.revenueForSale(case.S, case.q, case.base, case.K)
+		Testkit.expectTrue(revenue ~= nil and revenue <= case.base * case.q + 1e-9)
+	end
+end)
+
+t:test("price never increases as S rises", function()
+	local previous = Market.price(0, 10, 500)
+	for _, S in { 1, 10, 100, 1000, 10000, 100000 } do
+		local current = Market.price(S, 10, 500)
+		Testkit.expectTrue(current <= previous, `S={S}`)
+		previous = current
+	end
 end)
 
 t:test("revenue is additive: one big batch equals the sum of smaller chunks", function()
