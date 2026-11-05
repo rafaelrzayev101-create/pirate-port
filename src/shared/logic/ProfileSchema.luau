@@ -1,0 +1,165 @@
+-- Player profile schema (SPEC_SYSTEMS §3): the version 1 template, the
+-- migration chain and reconciliation of missing fields. No Roblox API;
+-- PlayerData calls migrate() on every loaded profile before use.
+--
+-- Changing the schema means bumping VERSION and adding MIGRATIONS[n], which
+-- upgrades a version-n profile to n+1 in place. Fields that only gain a
+-- default can rely on reconcile() instead of a migration.
+
+local ProfileSchema = {}
+
+ProfileSchema.VERSION = 1
+
+export type Variant = "normal" | "gold" | "rainbow"
+export type EquippedItem = { id: string, variant: Variant }
+export type Voyage = {
+	seaId: number,
+	departedAt: number,
+	duration: number,
+	cargo: number,
+	event: string,
+}
+export type Ship = {
+	class: string,
+	equipped: { [string]: EquippedItem },
+	crew: { EquippedItem },
+	voyage: Voyage?,
+	onboard: number?,
+}
+export type Profile = {
+	version: number,
+	coins: number,
+	coinRemainder: number,
+	totalEarned: number,
+	rebirths: number,
+	seaUnlocked: number,
+	docks: number,
+	ships: { [string]: Ship },
+	upgrades: { [string]: { cargo: number, speed: number } },
+	inventory: { [string]: { normal: number, gold: number, rainbow: number } },
+	catalog: { [string]: { normal: boolean, gold: boolean, rainbow: boolean } },
+	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
+	pity: { [string]: number },
+	chestPity: number,
+	boosts: { [string]: { mult: number, expiresAt: number } },
+	shipyard: { boardsBought: number },
+	bosses: { [string]: boolean },
+	daily: { [string]: any },
+	season: { [string]: any },
+	offers: { [string]: any },
+	purchases: { receipts: { string }, passes: { [string]: boolean } },
+	flags: { onboardingStep: number, ftueBoostEnded: boolean },
+	settings: { reduceFlash: boolean, musicVolume: number, sfxVolume: number },
+	stats: { eggsOpened: number, voyages: number, merges: number, playSeconds: number },
+}
+
+ProfileSchema.FIRST_SHIP_ID = "ship_1"
+ProfileSchema.FIRST_SHIP_CLASS = "boat"
+
+-- A fresh new-player profile. Every call returns new tables.
+function ProfileSchema.template(): Profile
+	return {
+		version = ProfileSchema.VERSION,
+		coins = 0,
+		coinRemainder = 0,
+		totalEarned = 0,
+		rebirths = 0,
+		seaUnlocked = 1,
+		docks = 1,
+		ships = {
+			[ProfileSchema.FIRST_SHIP_ID] = {
+				class = ProfileSchema.FIRST_SHIP_CLASS,
+				equipped = {},
+				crew = {},
+			},
+		},
+		-- Cargo/speed levels belong to the ship class and apply to all of
+		-- its ships (GAME_DESIGN §13).
+		upgrades = { [ProfileSchema.FIRST_SHIP_CLASS] = { cargo = 0, speed = 0 } },
+		inventory = {},
+		catalog = {},
+		warehouse = {},
+		pity = {},
+		chestPity = 0,
+		boosts = {
+			luck = { mult = 1, expiresAt = 0 },
+			coins = { mult = 1, expiresAt = 0 },
+		},
+		-- Boards bought at the shipyard; capped by the fleet's hull slots
+		-- regardless of slot state (SPEC_SYSTEMS §9).
+		shipyard = { boardsBought = 0 },
+		bosses = {},
+		daily = { dayKey = 0, playSeconds = 0, claimedGifts = {}, loginStreak = 0, lastLoginDay = 0, quests = {} },
+		season = { id = 0, xp = 0, claimedFree = {}, claimedPremium = {} },
+		offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },
+		purchases = { receipts = {}, passes = {} },
+		flags = { onboardingStep = 0, ftueBoostEnded = false },
+		settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
+		stats = { eggsOpened = 0, voyages = 0, merges = 0, playSeconds = 0 },
+	}
+end
+
+-- Fills every key the template has and `data` lacks, recursing into
+-- nested tables. Never overwrites or removes an existing value, so
+-- reconciling twice is the same as once.
+function ProfileSchema.reconcile(data: { [any]: any }, template: { [any]: any })
+	for key, defaultValue in template do
+		local current = data[key]
+		if current == nil then
+			data[key] = if type(defaultValue) == "table" then ProfileSchema.deepCopy(defaultValue) else defaultValue
+		elseif type(current) == "table" and type(defaultValue) == "table" then
+			ProfileSchema.reconcile(current, defaultValue)
+		end
+	end
+end
+
+function ProfileSchema.deepCopy<T>(value: T): T
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, inner in value :: any do
+		copy[key] = ProfileSchema.deepCopy(inner)
+	end
+	return copy :: any
+end
+
+-- MIGRATIONS[n] upgrades a version-n profile to version n+1 in place.
+-- Version 1 is the first released schema, so the chain is empty for now.
+ProfileSchema.MIGRATIONS = {} :: { [number]: (data: { [string]: any }) -> () }
+
+-- Upgrades `data` to `targetVersion` through `migrations`, then reconciles
+-- it against the template. Returns (true, data) or (false, reason) for a
+-- profile written by a newer game version: such a profile must not be
+-- loaded, or this server would save it back with fields it doesn't know.
+-- `migrations`/`targetVersion` default to the live ones; tests pass their
+-- own to exercise a real chain.
+function ProfileSchema.migrate(
+	data: { [string]: any },
+	migrations: { [number]: (data: { [string]: any }) -> () }?,
+	targetVersion: number?
+): (boolean, any)
+	local chain = migrations or ProfileSchema.MIGRATIONS
+	local target = targetVersion or ProfileSchema.VERSION
+	local version = data.version
+	if type(version) ~= "number" or version % 1 ~= 0 or version < 1 then
+		return false, "profile has no valid version"
+	end
+	if version > target then
+		return false, `profile version {version} is newer than this server ({target})`
+	end
+	while version < target do
+		local step = chain[version]
+		if step == nil then
+			return false, `no migration from version {version}`
+		end
+		step(data)
+		version += 1
+		data.version = version
+	end
+	ProfileSchema.reconcile(data, ProfileSchema.template())
+	data.version = target
+	return true, data
+end
+
+return ProfileSchema

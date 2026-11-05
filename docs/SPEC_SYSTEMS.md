@@ -106,15 +106,18 @@ export type ShipClassDef = { id: string, price: number, plankSlots: number, mast
 	inventory = { [itemId] = { normal = 0, gold = 0, rainbow = 0 } },
 	catalog = { [itemId] = { normal = true, gold = false, rainbow = false } },
 	warehouse = { [resourceId] = { units = 0, goldUnits = 0, rainbowUnits = 0 } },
+	upgrades = { [classId] = { cargo = 0, speed = 0 } }, -- уровни класса, действуют на все его корабли (GAME_DESIGN §13)
+	shipyard = { boardsBought = 0 }, -- куплено досок; лимит — число слотов корпуса во флоте (§9)
+	bosses = { [bossId] = true },     -- побеждённые боссы
 	pity = { [eggId] = 0 }, chestPity = 0,
 	boosts = { luck = { mult = 1, expiresAt = 0 }, coins = { mult = 1, expiresAt = 0 } },
 	daily = { dayKey = 0, playSeconds = 0, claimedGifts = {}, loginStreak = 0, lastLoginDay = 0, quests = {} },
 	season = { id = 0, xp = 0, claimedFree = {}, claimedPremium = {} },
 	offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },
 	purchases = { receipts = {}, passes = {} },  -- receipts: кольцевой список последних 100 id
-	flags = { onboardingStep = 0 },
+	flags = { onboardingStep = 0, ftueBoostEnded = false }, -- ftueBoostEnded: первая продажа груза из моря 2 (SPEC_ENGAGEMENT §2)
 	settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
-	stats = { eggsOpened = 0, voyages = 0, merges = 0 },
+	stats = { eggsOpened = 0, voyages = 0, merges = 0, playSeconds = 0 }, -- playSeconds: время в игре, по нему идёт сценарий первых минут
 }
 ```
 

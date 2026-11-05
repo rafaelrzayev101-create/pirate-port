@@ -1,0 +1,154 @@
+local Testkit = require("./testkit")
+local ProfileSchema = require("../src/shared/logic/ProfileSchema")
+
+local t = Testkit.new("ProfileSchema")
+
+local function deepEqual(a: any, b: any): boolean
+	if type(a) ~= type(b) then
+		return false
+	end
+	if type(a) ~= "table" then
+		return a == b
+	end
+	for key, value in a do
+		if not deepEqual(value, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+-- A version-1 profile that has been played: every section holds non-default data.
+local function playedProfile()
+	local data = ProfileSchema.template()
+	data.coins = 12345
+	data.coinRemainder = 0.75
+	data.totalEarned = 99999
+	data.seaUnlocked = 2
+	data.docks = 2
+	data.ships.ship_1.equipped.hull = { id = "plank_pine", variant = "gold" }
+	data.ships.ship_1.voyage =
+		{ seaId = 2, departedAt = 1_800_000_000, duration = 45, cargo = 63, event = "golden_mutation" }
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	data.upgrades.boat = { cargo = 3, speed = 7 }
+	data.inventory.mast_spruce = { normal = 2, gold = 1, rainbow = 0 }
+	data.catalog.mast_spruce = { normal = true, gold = true, rainbow = false }
+	data.warehouse.fish = { units = 40, goldUnits = 3, rainbowUnits = 0 }
+	data.pity.egg_s1_basic = 17
+	data.chestPity = 9
+	data.shipyard.boardsBought = 2
+	data.bosses.old_crab = true
+	data.flags.onboardingStep = 9
+	data.flags.ftueBoostEnded = true
+	data.stats.playSeconds = 412
+	return data
+end
+
+t:test("template is version VERSION with one boat and the stage 2 fields", function()
+	local data = ProfileSchema.template()
+	Testkit.expectEqual(data.version, ProfileSchema.VERSION)
+	Testkit.expectEqual(data.coins, 0)
+	Testkit.expectEqual(data.ships.ship_1.class, "boat")
+	Testkit.expectEqual(data.upgrades.boat.cargo, 0)
+	Testkit.expectEqual(data.upgrades.boat.speed, 0)
+	Testkit.expectEqual(data.shipyard.boardsBought, 0)
+	Testkit.expectEqual(data.flags.ftueBoostEnded, false)
+	Testkit.expectEqual(data.stats.playSeconds, 0)
+	Testkit.expectTrue(next(data.bosses) == nil, "no bosses defeated")
+end)
+
+t:test("template returns independent tables", function()
+	local a = ProfileSchema.template()
+	local b = ProfileSchema.template()
+	a.ships.ship_1.equipped.hull = { id = "plank_pine", variant = "normal" }
+	a.boosts.luck.mult = 2
+	Testkit.expectTrue(b.ships.ship_1.equipped.hull == nil)
+	Testkit.expectEqual(b.boosts.luck.mult, 1)
+end)
+
+t:test("migrating a played version-1 profile loses nothing", function()
+	local data = playedProfile()
+	local before = ProfileSchema.deepCopy(data)
+	local ok, result = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectTrue(deepEqual(result, before), "profile changed during migration")
+end)
+
+t:test("missing fields are filled from the template without overwriting existing ones", function()
+	local data = playedProfile()
+	data.stats.playSeconds = nil
+	data.shipyard = nil
+	data.flags.ftueBoostEnded = nil
+	local ok = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(data.stats.playSeconds, 0)
+	Testkit.expectEqual(data.shipyard.boardsBought, 0)
+	Testkit.expectEqual(data.flags.ftueBoostEnded, false)
+	Testkit.expectEqual(data.coins, 12345)
+	Testkit.expectEqual(data.flags.onboardingStep, 9)
+	Testkit.expectEqual(data.stats.voyages, 0)
+end)
+
+t:test("migrate is idempotent", function()
+	local data = playedProfile()
+	ProfileSchema.migrate(data)
+	local once = ProfileSchema.deepCopy(data)
+	ProfileSchema.migrate(data)
+	Testkit.expectTrue(deepEqual(data, once))
+end)
+
+t:test("a profile from a newer game version is refused and left untouched", function()
+	local data = playedProfile()
+	data.version = ProfileSchema.VERSION + 1
+	local before = ProfileSchema.deepCopy(data)
+	local ok = ProfileSchema.migrate(data)
+	Testkit.expectEqual(ok, false)
+	Testkit.expectTrue(deepEqual(data, before))
+end)
+
+t:test("a profile without a valid version is refused", function()
+	local missing = playedProfile()
+	missing.version = nil
+	Testkit.expectEqual(ProfileSchema.migrate(missing), false, "version nil")
+	for _, version in { 0, -1, 1.5, "1", 0 / 0, false } :: { any } do
+		local data = playedProfile()
+		data.version = version
+		local ok = ProfileSchema.migrate(data)
+		Testkit.expectEqual(ok, false, `version {version}`)
+	end
+end)
+
+t:test("a version-N profile goes through the whole chain to the target without losses", function()
+	local migrations = {
+		[1] = function(data)
+			data.renamedField = data.oldField
+			data.oldField = nil
+		end,
+		[2] = function(data)
+			data.coins *= 2
+		end,
+	}
+	local data = playedProfile()
+	data.oldField = "kept"
+	local ok, result = ProfileSchema.migrate(data, migrations, 3)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectEqual(result.version, 3)
+	Testkit.expectEqual(result.renamedField, "kept")
+	Testkit.expectEqual(result.oldField, nil)
+	Testkit.expectEqual(result.coins, 24690)
+	Testkit.expectEqual(result.inventory.mast_spruce.gold, 1)
+	Testkit.expectEqual(result.ships.ship_1.voyage.departedAt, 1_800_000_000)
+end)
+
+t:test("a missing step in the chain is refused", function()
+	local data = playedProfile()
+	local ok = ProfileSchema.migrate(data, {}, 2)
+	Testkit.expectEqual(ok, false)
+end)
+
+return t
