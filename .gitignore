@@ -20,6 +20,7 @@ wally_installed.lock
 /reports/*
 !/reports/.gitkeep
 !/reports/stage1.md
+!/reports/stage2_ftue.md
 
 # OS / editor
 .DS_Store
