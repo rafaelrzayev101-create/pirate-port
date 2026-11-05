@@ -117,4 +117,63 @@ t:test("a generator that never rolls legendary+ hits the guarantee exactly on th
 	end
 end)
 
+-- SPEC_SYSTEMS §11 invariant 1: for any luck from 1 to 10, probabilities sum
+-- to 1, and P(rare and above) does not decrease as luck grows.
+t:test("rarityProbabilities sums to 1 for any luck from 1 to 10", function()
+	for luck = 1, 10 do
+		local probabilities = Eggs.rarityProbabilities(basicChances, luck, order)
+		local total = 0
+		for _, rarity in order do
+			total += probabilities[rarity]
+		end
+		Testkit.expectClose(total, 1, 1e-9, `luck={luck}`)
+	end
+end)
+
+t:test("P(rare and above) does not decrease as luck increases from 1 to 10", function()
+	local function rareOrAboveShare(luck: number): number
+		local probabilities = Eggs.rarityProbabilities(basicChances, luck, order)
+		return probabilities.rare + probabilities.epic + probabilities.legendary + probabilities.mythic
+	end
+	local previous = rareOrAboveShare(1)
+	for luck = 2, 10 do
+		local share = rareOrAboveShare(luck)
+		Testkit.expectTrue(
+			share >= previous - 1e-9,
+			`luck {luck}: share {share} fell below luck {luck - 1}'s {previous}`
+		)
+		previous = share
+	end
+end)
+
+t:test("luck=1 leaves the base distribution unchanged", function()
+	local probabilities = Eggs.rarityProbabilities(basicChances, 1, order)
+	for _, rarity in order do
+		Testkit.expectClose(probabilities[rarity], basicChances[rarity], 1e-12)
+	end
+end)
+
+t:test("a seeded rng reproduces the identical sequence of opens", function()
+	local function seededRng(seed: number)
+		math.randomseed(seed)
+		return {
+			NextNumber = function(_self)
+				return math.random()
+			end,
+		}
+	end
+	local function runOpens(seed: number): string
+		local rng = seededRng(seed)
+		local pityCount = 0
+		local rarities = {}
+		for _ = 1, 20 do
+			local result = Eggs.open("basic", rng, pityCount, config, 2)
+			pityCount = result.pityCountNext
+			table.insert(rarities, result.rarity)
+		end
+		return table.concat(rarities, ",")
+	end
+	Testkit.expectEqual(runOpens(12345), runOpens(12345))
+end)
+
 return t

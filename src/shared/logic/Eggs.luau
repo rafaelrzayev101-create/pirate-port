@@ -32,6 +32,30 @@ local RARITY_RANK = {
 	secret = 7,
 }
 
+-- SPEC_SYSTEMS §4: luck multiplies the weight of every rarity ranked rare or
+-- above, then everything is renormalized so the result always sums to 1.
+-- The same function builds both the actual roll distribution and the
+-- player-facing odds window, so the displayed percentages can never drift
+-- from what the roll actually uses. `luck` is the caller's already-combined
+-- and already-capped (<=10) product of luck sources (§4); this function
+-- does not clamp it.
+function Eggs.rarityProbabilities(weights: { [string]: number }, luck: number, order: { string }): { [string]: number }
+	assert(luck > 0, "luck must be positive")
+	local weighted = {}
+	local total = 0
+	for _, rarity in order do
+		local boosted = RARITY_RANK[rarity] >= RARITY_RANK.rare
+		local w = weights[rarity] * (if boosted then luck else 1)
+		weighted[rarity] = w
+		total += w
+	end
+	local probabilities = {}
+	for _, rarity in order do
+		probabilities[rarity] = weighted[rarity] / total
+	end
+	return probabilities
+end
+
 -- Picks a rarity from a cumulative distribution over `order`. `roll` must
 -- be in [0, 1). The last rarity in `order` is returned as a fallback for
 -- floating point rounding at the very top of the range.
@@ -55,7 +79,7 @@ end
 -- legendary-or-rarer (profile.pity >= pityN - 1), and only replaces a roll
 -- that came out BELOW legendary -- a natural mythic or secret on that same
 -- open is left alone, never downgraded to legendary.
-function Eggs.open(tier: string, rng: RNGLike, pityCount: number, config): EggResult
+function Eggs.open(tier: string, rng: RNGLike, pityCount: number, config, luck: number?): EggResult
 	local eggsConfig = config.eggs
 	local chances = eggsConfig.chances[tier]
 	assert(chances, `unknown egg tier: {tier}`)
@@ -65,8 +89,9 @@ function Eggs.open(tier: string, rng: RNGLike, pityCount: number, config): EggRe
 	local secretRoll = rng:NextNumber()
 	local isSecret = secretRoll < eggsConfig.secretChance
 
+	local probabilities = Eggs.rarityProbabilities(chances, luck or 1, eggsConfig.rarityOrder)
 	local rarityRoll = rng:NextNumber()
-	local rarity = Eggs.rollRarity(eggsConfig.rarityOrder, chances, rarityRoll)
+	local rarity = Eggs.rollRarity(eggsConfig.rarityOrder, probabilities, rarityRoll)
 
 	local pityTriggered = pityCount >= pityConfig.guaranteeAfter - 1
 	if pityTriggered and RARITY_RANK[rarity] < RARITY_RANK.legendary then
