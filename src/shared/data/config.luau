@@ -109,23 +109,41 @@ config.disprovenFlatCost = {
 -- SPEC_SYSTEMS §1/§2: baseValue(n) = 5^(n-1) is this sea's own resource
 -- value on an empty market (Voyage.resourceValueMultiplier computes the
 -- same number; kept here too as the SeaDef schema's own field, expressed
--- as the formula rather than a copied-in literal). voyageSeconds is this
+-- as the formula rather than a copied-in literal). resourceId is the
+-- sea's one resource for now (GAME_DESIGN §6 lists two; the second is an
+-- open question for stage 4, SPEC_SYSTEMS §7). voyageSeconds is this
 -- sea's own voyage duration before any speed upgrades: 20s/45s/2min/
 -- 5min/12min/30min for seas 1-6, capped at 60 minutes for seas 7-10
 -- (uncapped x2.5/sea growth made a single voyage 50-75% of the whole
 -- gate's time budget by sea 9, per the reference-player simulation).
 config.seas = {
-	{ name = "QuietBay", gateCostToEnter = nil, gateTimeMinutesRef = nil, baseValue = 5 ^ 0, voyageSeconds = 20 },
+	{
+		name = "QuietBay",
+		resourceId = "fish",
+		gateCostToEnter = nil,
+		gateTimeMinutesRef = nil,
+		baseValue = 5 ^ 0,
+		voyageSeconds = 20,
+	},
 	{
 		name = "BananaIsles",
+		resourceId = "banana",
 		gateCostToEnter = 1e3,
 		gateTimeMinutesRef = 3,
 		baseValue = 5 ^ 1,
 		voyageSeconds = 45,
 	},
-	{ name = "CoralReef", gateCostToEnter = 1e4, gateTimeMinutesRef = 6, baseValue = 5 ^ 2, voyageSeconds = 2 * 60 },
+	{
+		name = "CoralReef",
+		resourceId = "pearl",
+		gateCostToEnter = 1e4,
+		gateTimeMinutesRef = 6,
+		baseValue = 5 ^ 2,
+		voyageSeconds = 2 * 60,
+	},
 	{
 		name = "SpiceIslands",
+		resourceId = "pepper",
 		gateCostToEnter = 1e5,
 		gateTimeMinutesRef = 12,
 		baseValue = 5 ^ 3,
@@ -133,6 +151,7 @@ config.seas = {
 	},
 	{
 		name = "IronCliffs",
+		resourceId = "iron",
 		gateCostToEnter = 1e6,
 		gateTimeMinutesRef = 24,
 		baseValue = 5 ^ 4,
@@ -140,6 +159,7 @@ config.seas = {
 	},
 	{
 		name = "EmeraldShore",
+		resourceId = "emerald",
 		gateCostToEnter = 1e7,
 		gateTimeMinutesRef = 48,
 		baseValue = 5 ^ 5,
@@ -147,6 +167,7 @@ config.seas = {
 	},
 	{
 		name = "FrozenSea",
+		resourceId = "fur",
 		gateCostToEnter = 1e8,
 		gateTimeMinutesRef = 96,
 		baseValue = 5 ^ 6,
@@ -154,6 +175,7 @@ config.seas = {
 	},
 	{
 		name = "VolcanicArchipelago",
+		resourceId = "obsidian",
 		gateCostToEnter = 1e9,
 		gateTimeMinutesRef = 192,
 		baseValue = 5 ^ 7,
@@ -161,6 +183,7 @@ config.seas = {
 	},
 	{
 		name = "GhostWaters",
+		resourceId = "ectoplasm",
 		gateCostToEnter = 1e10,
 		gateTimeMinutesRef = 384,
 		baseValue = 5 ^ 8,
@@ -168,11 +191,18 @@ config.seas = {
 	},
 	{
 		name = "KrakensDen",
+		resourceId = "black_pearl",
 		gateCostToEnter = 1e11,
 		gateTimeMinutesRef = 768,
 		baseValue = 5 ^ 9,
 		voyageSeconds = 60 * 60,
 	},
+}
+
+-- SPEC_SYSTEMS §6.1: warehouse capacity per resource (all mutation
+-- variants together). Cargo that doesn't fit waits on the ship.
+config.warehouse = {
+	capacityPerResource = 200,
 }
 
 -- SPEC_SYSTEMS §9: a token bucket per player and Remote (capacity 10,

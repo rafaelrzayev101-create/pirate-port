@@ -14,17 +14,17 @@ export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
 export type Voyage = {
 	seaId: number,
-	departedAt: number,
-	duration: number,
-	cargo: number,
-	event: string,
+	departedAt: number, -- os.time() at departure
+	duration: number, -- seconds
+	cargo: number, -- units still on board
+	event: string, -- departure roll (SPEC_SYSTEMS §6.3)
+	unloadStarted: boolean?,
 }
 export type Ship = {
 	class: string,
 	equipped: { [string]: EquippedItem },
 	crew: { EquippedItem },
 	voyage: Voyage?,
-	onboard: number?,
 }
 export type Profile = {
 	version: number,

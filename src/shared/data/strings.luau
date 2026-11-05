@@ -29,6 +29,35 @@ strings.seaNames = {
 	"Логово кракена",
 }
 
+-- One resource per sea for now (config.seas[n].resourceId).
+strings.resources = {
+	fish = "рыба",
+	banana = "бананы",
+	pearl = "жемчуг",
+	pepper = "перец",
+	iron = "железо",
+	emerald = "изумруды",
+	fur = "меха",
+	obsidian = "обсидиан",
+	ectoplasm = "эктоплазма",
+	black_pearl = "чёрный жемчуг",
+}
+
+strings.voyage = {
+	send = "Отправить",
+	claim = "Забрать груз",
+	atSea = "В море · %d с",
+	ready = "Груз!",
+	cargoPopup = "+%d %s",
+	warehouse = "Склад",
+	warehouseLine = "%s: %d / %d",
+}
+
+strings.refused = {
+	warehouse_full = "Склад полон — продай груз",
+	not_ready = "Лодка ещё в море",
+}
+
 strings.hud = {
 	gateGoal = "Ворота: %s",
 	testReward = "Тест награды",

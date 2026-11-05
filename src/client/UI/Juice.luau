@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local NumberFormat = require(Shared.logic.NumberFormat)
 local sounds = require(Shared.data.sounds)
+local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
@@ -29,6 +30,8 @@ local seriesStep = 0
 local lastSeriesAt = -math.huge
 local flashFrame: Frame
 local popupLayer: Frame
+local toastLabel: TextLabel
+local toastToken = 0
 
 local function settings(): { [string]: any }
 	local data = State.data
@@ -113,10 +116,29 @@ function Juice.coins(amount: number)
 	Juice.flash(Theme.gold, if big then 0.45 else 0.2)
 end
 
--- Server events (PlayerData.pushEvent) that are rewards.
+-- A short message at the top of the screen (game refusals, hints).
+function Juice.toast(text: string)
+	toastToken += 1
+	local token = toastToken
+	toastLabel.Text = text
+	toastLabel.Visible = true
+	toastLabel.TextTransparency = 0
+	task.delay(2.2, function()
+		if token == toastToken then
+			TweenService:Create(toastLabel, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Server events (PlayerData.pushEvent) that are rewards or refusals.
 local function onEvent(event: { [string]: any })
 	if event.kind == "coins" then
 		Juice.coins(event.amount)
+	elseif event.kind == "refused" then
+		local text = Strings.refused[event.reason]
+		if text ~= nil then
+			Juice.toast(text)
+		end
 	end
 end
 
@@ -148,6 +170,19 @@ function Juice.init()
 		Active = false,
 		Parent = gui,
 	})
+	toastLabel = make("TextLabel", {
+		Name = "Toast",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 64),
+		Size = UDim2.fromOffset(420, 40),
+		BackgroundTransparency = 1,
+		Font = Theme.font,
+		TextScaled = true,
+		TextColor3 = Theme.text,
+		Visible = false,
+		ZIndex = 70,
+		Parent = gui,
+	}, { make("UIStroke", { Thickness = 2, Transparency = 0.1 }) })
 	State.onEvent(onEvent)
 end
 

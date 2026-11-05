@@ -1,0 +1,190 @@
+-- Ships and voyages (SPEC_SYSTEMS §6), no Roblox API. Acts on a profile
+-- (ProfileSchema shape); `now` is always passed in (os.time() on the
+-- server), so a voyage started before logout resolves the same at login.
+--
+-- States (§6.1): Idle (no voyage) -> AtSea (before departedAt + duration)
+-- -> Ready (arrived, cargo on board) -> Idle once all cargo is unloaded.
+-- Cargo is fixed at departure (§6.2, rule until stage 3):
+--   floor(r * voyageSeconds(sea) / 60 * (1 + board bonus) * 2^(L/25))
+-- where L is the class cargo level; the speed level only shortens the
+-- voyage. The departure event is rolled at send (§6.3).
+--
+-- Actions return (true, result) or (false, reason, invalid). `invalid`
+-- marks a foreign or impossible request (strike); without it the refusal
+-- is an ordinary game one ("ship at sea", "warehouse full").
+
+local CostCurve = require("./CostCurve")
+local Voyage = require("./Voyage")
+local VoyageEvents = require("./VoyageEvents")
+
+local Ships = {}
+
+export type RNGLike = {
+	NextNumber: (self: RNGLike) -> number,
+}
+
+export type ItemDef = {
+	id: string,
+	effect: "cargo" | "fleetPower",
+	power: number,
+	[string]: any,
+}
+
+Ships.VARIANT_TIER = { normal = 1, gold = 2, rainbow = 3 }
+
+function Ships.arrivalTime(voyage: { departedAt: number, duration: number }): number
+	return voyage.departedAt + voyage.duration
+end
+
+function Ships.state(ship: { voyage: any }, now: number): "Idle" | "AtSea" | "Ready"
+	local voyage = ship.voyage
+	if voyage == nil then
+		return "Idle"
+	end
+	if now < Ships.arrivalTime(voyage) then
+		return "AtSea"
+	end
+	return "Ready"
+end
+
+-- Item power at a merge tier: normal x1, gold x3, rainbow x20.
+function Ships.variantPower(def: ItemDef, variant: string, cfg): number
+	local tier = Ships.VARIANT_TIER[variant]
+	assert(tier ~= nil, `unknown variant {variant}`)
+	return def.power * cfg.merge.powerMultiplier[tier]
+end
+
+-- Sum of the cargo bonuses of the ship's equipped items (boards).
+function Ships.boardBonus(ship, itemDefs: { [string]: ItemDef }, cfg): number
+	local bonus = 0
+	for _, equipped in ship.equipped do
+		local def = itemDefs[equipped.id]
+		if def ~= nil and def.effect == "cargo" then
+			bonus += Ships.variantPower(def, equipped.variant, cfg)
+		end
+	end
+	return bonus
+end
+
+function Ships.levels(data, ship): { cargo: number, speed: number }
+	return data.upgrades[ship.class] or { cargo = 0, speed = 0 }
+end
+
+function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: ItemDef }): number
+	local costCurve = cfg.costCurve
+	local base = cfg.economy.shipUnitsPerMinute * cfg.seas[seaId].voyageSeconds / 60
+	local levelMultiplier = CostCurve.smoothMilestoneMultiplier(
+		Ships.levels(data, ship).cargo,
+		costCurve.milestoneInterval,
+		costCurve.milestoneFactor
+	)
+	return math.floor(base * (1 + Ships.boardBonus(ship, itemDefs, cfg)) * levelMultiplier + 1e-9)
+end
+
+function Ships.duration(data, ship, seaId: number, cfg): number
+	return Voyage.duration(cfg.seas[seaId].voyageSeconds, Ships.levels(data, ship).speed, cfg.costCurve.timeDecay)
+end
+
+-- Departs `shipId` to the furthest open sea. `forcedEvent` (Studio test
+-- tool only) replaces the rolled outcome without touching chest pity.
+function Ships.send(
+	data,
+	shipId: string,
+	now: number,
+	rng: RNGLike,
+	cfg,
+	itemDefs: { [string]: ItemDef },
+	forcedEvent: string?
+): (boolean, any, boolean?)
+	local ship = data.ships[shipId]
+	if ship == nil then
+		return false, "no_ship", true
+	end
+	if Ships.state(ship, now) ~= "Idle" then
+		return false, "not_idle"
+	end
+	local seaId = data.seaUnlocked
+	local event
+	if forcedEvent ~= nil then
+		event = forcedEvent
+	else
+		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg)
+		data.chestPity = rolled.chestPityNext
+		event = rolled.outcome
+	end
+	local voyage = {
+		seaId = seaId,
+		departedAt = now,
+		duration = Ships.duration(data, ship, seaId, cfg),
+		cargo = Ships.cargoUnits(data, ship, seaId, cfg, itemDefs),
+		event = event,
+	}
+	ship.voyage = voyage
+	data.stats.voyages += 1
+	return true, { shipId = shipId, seaId = seaId, duration = voyage.duration, cargo = voyage.cargo }
+end
+
+function Ships.warehouseEntry(data, resourceId: string)
+	local entry = data.warehouse[resourceId]
+	if entry == nil then
+		entry = { units = 0, goldUnits = 0, rainbowUnits = 0 }
+		data.warehouse[resourceId] = entry
+	end
+	return entry
+end
+
+function Ships.warehouseTotal(entry: { units: number, goldUnits: number, rainbowUnits: number }): number
+	return entry.units + entry.goldUnits + entry.rainbowUnits
+end
+
+-- Unloads as much of an arrived ship's cargo as fits in the warehouse.
+-- Golden and rainbow batches go to their own counters (§6.2). The ship is
+-- Idle again only when nothing is left on board.
+function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boolean?)
+	local ship = data.ships[shipId]
+	if ship == nil then
+		return false, "no_ship", true
+	end
+	if Ships.state(ship, now) ~= "Ready" then
+		return false, "not_ready"
+	end
+	local voyage = ship.voyage
+	local resourceId = cfg.seas[voyage.seaId].resourceId
+	local entry = Ships.warehouseEntry(data, resourceId)
+	local free = cfg.warehouse.capacityPerResource - Ships.warehouseTotal(entry)
+	if free <= 0 then
+		return false, "warehouse_full"
+	end
+	local moved = math.min(voyage.cargo, free)
+	local mutation = nil
+	if voyage.event == "golden_mutation" then
+		entry.goldUnits += moved
+		mutation = "gold"
+	elseif voyage.event == "rainbow_mutation" then
+		entry.rainbowUnits += moved
+		mutation = "rainbow"
+	else
+		entry.units += moved
+	end
+	voyage.cargo -= moved
+	local firstUnload = voyage.unloadStarted ~= true
+	voyage.unloadStarted = true
+	local event = voyage.event
+	local seaId = voyage.seaId
+	if voyage.cargo == 0 then
+		ship.voyage = nil
+	end
+	return true,
+		{
+			shipId = shipId,
+			seaId = seaId,
+			resourceId = resourceId,
+			moved = moved,
+			remaining = voyage.cargo,
+			mutation = mutation,
+			event = event,
+			firstUnload = firstUnload,
+		}
+end
+
+return Ships

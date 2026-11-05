@@ -68,8 +68,14 @@ function PlotService.syncPlot(player: Player)
 			model = built
 		end
 		if model ~= nil then
-			local hull = data.ships[shipId].equipped.hull
+			local ship = data.ships[shipId]
+			local hull = ship.equipped.hull
 			BoatBuilder.setHull(model, if hull then hull.variant else nil)
+			-- Clients animate boats from these (VoyageView).
+			local voyage = ship.voyage
+			model:SetAttribute("DepartedAt", if voyage then voyage.departedAt else nil)
+			model:SetAttribute("Duration", if voyage then voyage.duration else nil)
+			model:SetAttribute("SeaId", if voyage then voyage.seaId else nil)
 		end
 	end
 	for _, child in plot.boats:GetChildren() do

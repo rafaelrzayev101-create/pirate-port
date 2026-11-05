@@ -101,7 +101,7 @@ export type ShipClassDef = { id: string, price: number, plankSlots: number, mast
 		class = "boat",
 		equipped = { [slotName] = { id = "plank_pine", variant = "normal" } },
 		captain = nil, crew = {},
-		voyage = nil, -- { seaId, departedAt, duration, event, claimed }
+		voyage = nil, -- { seaId, departedAt, duration, cargo, event, unloadStarted }: груз фиксируется при отправке; что не влезло на склад, ждёт на борту
 	} },
 	inventory = { [itemId] = { normal = 0, gold = 0, rainbow = 0 } },
 	catalog = { [itemId] = { normal = true, gold = false, rainbow = false } },
