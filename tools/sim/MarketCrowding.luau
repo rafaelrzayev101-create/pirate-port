@@ -11,7 +11,7 @@ local ReferenceEconomy = require("./ReferenceEconomy")
 
 local MarketCrowding = {}
 
-local R0 = ReferenceEconomy.R0 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
+local r = config.economy.shipUnitsPerMinute -- one ship at level 0 (SPEC_SYSTEMS §1), no upgrades
 local SHARED_SEAS = { 1, 4, 7 }
 local SHARED_PLAYER_COUNTS = { 1, 8 }
 
@@ -27,8 +27,9 @@ local function timeToGateSharedMinutes(seaIndex: number, playerCount: number): n
 	local K, decay = config.market.K, config.market.decayPerMinute
 	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
 	local tickSeconds = voyageSeconds / shipCount
-	-- R0 is the FLEET's total units/min, split evenly across shipCount ships.
-	local cargoPerTick = math.floor((R0 / shipCount) * voyageSeconds / 60)
+	-- The fleet is the sum of its ships: each departure carries one full
+	-- ship's cargo (r units/min).
+	local cargoPerTick = math.floor(r * voyageSeconds / 60)
 
 	local coins = table.create(playerCount, 0)
 	local S, elapsedSeconds, crossed = 0, 0, 0

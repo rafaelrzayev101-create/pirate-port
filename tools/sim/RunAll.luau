@@ -13,8 +13,10 @@ local chestPity = require("./ChestPity").run()
 local referencePlayer = require("./ReferencePlayer").run()
 local marketCrowding = require("./MarketCrowding").run()
 local sensitivity = require("./Sensitivity").run()
+local ftueEstimate = require("./FtueEstimate").run()
 
-local sections = { openEggs, mergeChains, gateTiming, chestPity, referencePlayer, marketCrowding, sensitivity }
+local sections =
+	{ openEggs, mergeChains, gateTiming, chestPity, referencePlayer, marketCrowding, sensitivity, ftueEstimate }
 
 local allPassed = true
 for _, section in sections do
@@ -31,9 +33,10 @@ local header = {
 	"time doubling (GateTiming), the chest pity guarantee (ChestPity), a",
 	"reference player's time to each gate (ReferencePlayer), market",
 	"crowding and resource-switching (MarketCrowding), and K/decay",
-	"sensitivity (Sensitivity). ReferencePlayer's model (reference fleet,",
-	"cargo/speed level curves) is a temporary stand-in pending stage 3",
-	"ship/item content -- see its own section for what it approximates.",
+	"sensitivity (Sensitivity), and an early estimate of the stage 2",
+	"first-minutes window (FtueEstimate). ReferencePlayer's model (fleet as",
+	"a sum of ships at r units/min, cargo/speed level curves) is a stand-in",
+	"pending stage 3 ship/item content -- see its own section.",
 	"",
 	`Overall: **{if allPassed then "PASS" else "FAIL"}**`,
 	"",

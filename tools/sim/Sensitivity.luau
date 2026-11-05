@@ -11,7 +11,7 @@ local ReferenceEconomy = require("./ReferenceEconomy")
 
 local Sensitivity = {}
 
-local R0 = ReferenceEconomy.R0 -- same flat reference cargo rate as ReferencePlayer.luau, no upgrades
+local r = config.economy.shipUnitsPerMinute -- one ship at level 0 (SPEC_SYSTEMS §1), no upgrades
 local SAMPLE_SEAS = { 1, 4, 7 }
 -- A solo reference player barely dents a K=50000 market by design (SPEC_SYSTEMS
 -- §1), so +/-20% to K or decay is invisible to them. 8 players sharing one
@@ -27,8 +27,9 @@ local function timeToGateMinutes(seaIndex: number, K: number, decayPerMinute: nu
 	local gateCost = Voyage.gateCost(seaIndex + 1, config)
 	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
 	local tickSeconds = voyageSeconds / shipCount
-	-- R0 is the FLEET's total units/min, split evenly across shipCount ships.
-	local cargoPerTick = math.floor((R0 / shipCount) * voyageSeconds / 60)
+	-- The fleet is the sum of its ships: each departure carries one full
+	-- ship's cargo (r units/min).
+	local cargoPerTick = math.floor(r * voyageSeconds / 60)
 
 	local coins = table.create(SHARED_PLAYER_COUNT, 0)
 	local S, elapsedSeconds, crossed = 0, 0, 0

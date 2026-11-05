@@ -1,0 +1,74 @@
+-- The scripted first-minutes player's policy, shared by the early estimate
+-- (FtueEstimate.luau, stage 2 commit 2) and the scenario simulation (stage 2
+-- commit 19), so both answer the same question. See the "Политика покупок
+-- сценария" section of the stage 2 plan and SPEC_SYSTEMS §11 sim 9.
+--
+-- Sea 1: the first sale is automatic; the board for boat 1 is bought as
+-- soon as it is affordable (after the hint delay); level buttons are
+-- hidden, so no levels; no coin eggs; gate 2 as soon as affordable.
+-- Sea 2: the free second dock is built from gate 2 and ready at 4:00 of
+-- play. Level buttons unlock with gate 2, so `sea2Purchases` start right
+-- at the gate, strictly in order, each bought as soon as it is affordable;
+-- "board_boat2" waits until the dock (and boat 2) is ready. Gate 3 has
+-- priority over any purchase. Scripted: the crab not before bossAtSeconds,
+-- then the merge of 3 boards (2 from inventory + boat 1's equipped one) onto boat 1.
+
+local FtuePolicy = {}
+
+-- Player reaction times. Taken from the SPEC_ENGAGEMENT §2 timeline where it
+-- gives them (first action within 5 s; return at 0:25 -> sale at 0:30;
+-- sale at 0:30 -> boards at 0:45); the rest are scenario assumptions.
+FtuePolicy.timing = {
+	firstSendSeconds = 5,
+	claimDelaySeconds = 1, -- boat returns -> claim and resend
+	sellDelaySeconds = 5, -- claim -> crates reach the warehouse -> sale
+	hintActionSeconds = 15, -- a hint appears -> the player acts on it
+	gateActionSeconds = 3, -- gate affordable -> gate opened
+	crabFightSeconds = 4, -- "В бой" -> chest (3-5 s auto-battle)
+}
+
+-- Scenario inputs that become game config in later stage 2 commits
+-- (shipyard goods, items, FTUE script, bosses). Until then they live here;
+-- each later commit moves its value into src/shared/data and points this
+-- table at it.
+FtuePolicy.inputs = {
+	plankCargoBonus = 0.25, -- owner: boards pay back in about a minute (+25% cargo)
+	plankPriceShareOfFirstVoyage = 0.9, -- owner: first boards cost ~90% of the first voyage
+	hullSlotsPerBoat = 1,
+	warehouseCapacity = 200, -- SPEC_SYSTEMS §6.1
+	bossAtSeconds = 300, -- SPEC_ENGAGEMENT §2: the crab at 5:00
+	dockNotBeforeSeconds = 240, -- SPEC_ENGAGEMENT §2: second dock at 4:00 (built from gate 2, timer to 4:00)
+	crabChestSeaMinutes = 0.5, -- owner: 0.5 M of sea 2 in coins
+	crabChestSea = 2,
+	crabChestBoards = 2,
+	ftueBoostCeiling = 5, -- owner: must stay below 5 (sea 2 resource is x5)
+}
+
+-- Frozen sea 2 purchase list. Derived ONCE by the SPEC_SYSTEMS §1
+-- reference rule (buy only if the gate comes sooner; pick the biggest time
+-- gain) on the deterministic early estimate, then written here verbatim.
+-- FtueEstimate re-derives it on every run and reports a mismatch as policy
+-- drift: if the mechanics change, regenerate it here and rerun both reports.
+-- Entries: "board_boat2", "cargo", "speed".
+FtuePolicy.sea2Purchases = {
+	"speed",
+	"board_boat2",
+	"speed",
+	"speed",
+	"speed",
+	"speed",
+	"speed",
+	"speed",
+	"speed",
+	"cargo",
+	"cargo",
+	"speed",
+	"speed",
+	"cargo",
+	"cargo",
+	"cargo",
+	"cargo",
+	"speed",
+}
+
+return FtuePolicy

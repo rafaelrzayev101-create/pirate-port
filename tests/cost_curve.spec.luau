@@ -27,6 +27,21 @@ t:test("upgradeCost matches c0 * 1.15^L * 10^(m-1) at a sample point", function(
 	Testkit.expectClose(CostCurve.upgradeCost(10, 3, params), 10 * 1.15 ^ 10 * 100, 1e-6)
 end)
 
+t:test("upgradePrice is upgradeCost rounded up to a whole coin", function()
+	Testkit.expectEqual(CostCurve.upgradePrice(0, 1, params), 10)
+	Testkit.expectEqual(CostCurve.upgradePrice(1, 1, params), 12) -- 11.5
+	Testkit.expectEqual(CostCurve.upgradePrice(2, 1, params), 14) -- 13.225
+	Testkit.expectEqual(CostCurve.upgradePrice(0, 3, params), 1000)
+	for level = 0, 60 do
+		for sea = 1, 10 do
+			local price = CostCurve.upgradePrice(level, sea, params)
+			local exact = CostCurve.upgradeCost(level, sea, params)
+			Testkit.expectTrue(price % 1 == 0, `integer at L={level} m={sea}`)
+			Testkit.expectTrue(price >= exact * (1 - 1e-9) and price < exact + 1, `ceil at L={level} m={sea}`)
+		end
+	end
+end)
+
 t:test("config.costCurve is a valid upgradeCost parameter set", function()
 	local config = require("../src/shared/data/config")
 	Testkit.expectEqual(CostCurve.upgradeCost(0, 1, config.costCurve), config.costCurve.c0)

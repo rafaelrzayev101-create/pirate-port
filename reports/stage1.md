@@ -1,15 +1,16 @@
 # Stage 1 balance report
 
-Generated 2026-11-05 22:45:03 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-06 02:01:58 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
 time doubling (GateTiming), the chest pity guarantee (ChestPity), a
 reference player's time to each gate (ReferencePlayer), market
 crowding and resource-switching (MarketCrowding), and K/decay
-sensitivity (Sensitivity). ReferencePlayer's model (reference fleet,
-cargo/speed level curves) is a temporary stand-in pending stage 3
-ship/item content -- see its own section for what it approximates.
+sensitivity (Sensitivity), and an early estimate of the stage 2
+first-minutes window (FtueEstimate). ReferencePlayer's model (fleet as
+a sum of ships at r units/min, cargo/speed level curves) is a stand-in
+pending stage 3 ship/item content -- see its own section.
 
 Overall: **PASS**
 
@@ -140,71 +141,70 @@ Sequences reaching voyage 30 without a natural silver-or-better chest (N = 10000
 Each row is the mean of 200 independent trajectories (a single seed
 is dominated by chest-luck noise, especially in cheap early seas).
 Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class
-rule (CostCurve.upgradeCost: cost scales x10 per furthest sea, levels
-reset each sea) -- this is the run SPEC_SYSTEMS §11's +/-20% criterion
-is checked against; (c) comparison only, never tuned -- the disproven
-flat variant (100 * 1.15^L) with levels carried across seas.
+rule (CostCurve.upgradePrice: cost scales x10 per furthest sea, rounded
+up to a whole coin, levels reset each sea) -- this is the run
+SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas 2-9; sea 1
+is checked by the first-minutes scenario with ftueBoost (§11 sim 9) and
+is info only here; (c) comparison only, never tuned -- the disproven flat
+variant (100 * 1.15^L) with levels carried across seas.
 
-R0=170 (fleet's level-0 units/min, split across the reference fleet --
-1 ship in sea 1, 2 staggered from sea 2, SPEC_SYSTEMS §1) and c0=10
-were calibrated together against seas 1-2 ONLY, on two joint targets:
-run (b) matches seas 1-2 of the T(n) table, AND run (b) cuts time by
-~30-40% vs run (a)'s no-purchases baseline at every sea (a property of
-the purchase model, checked everywhere, not just 1-2). Seas 3-9 are
-the held-out check on the first target only.
-
-Result: run (b) lands within +/-20% at all 9 gates and the cumulative-
-to-sea-7 criterion (both the held-out seas 3-9 and the calibrated 1-2),
-and cuts time by 33.1%-38.9% vs run (a) at every sea -- inside the
-requested 30-40% band everywhere except sea 8 (33.1%, 0.9pp short).
-The cargo model (R0, smoothed milestones) is still a temporary stand-in
-pending stage 3 ship/plank/power content, which should replace R0 with
-real data.
+Fleet = sum of ships: r=84 units/min per ship at level 0, one ship
+in sea 1, two staggered from sea 2 (SPEC_SYSTEMS §1). r and
+c0=10 were calibrated on seas 2-3 (tools/sim/CalibrateReference.luau):
+run (b) matches T(2) and T(3), and its upgrades cut time by 30-40% vs
+run (a). Seas 4-9 are the held-out check. The closest fit on seas 2-3,
+r=80 (-3.2% / +2.7%), put held-out sea 7 at +21.6%; the owner chose
+r=84 (-7.0% / -0.4%), which keeps every sea inside +/-20%. The drift
+of ~23 points from sea 2 to sea 7 at any r is an open question for
+stage 3 (SPEC_SYSTEMS §11).
+Upgrades cut time by 33.9%-39.0% vs run (a) over seas 2-9.
+The cargo model (r, smoothed milestones) stays a stand-in until stage 3
+ship/plank/power content replaces it with real data.
 
 ### (a) No purchases
 
 | Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 4.8 | +59.6% | 0.0 | 0.0 | 168 | 15.1% | info |
-| 2 -> 3 | 6 | 8.6 | +43.3% | 0.0 | 0.0 | 168 | 23.6% | info |
-| 3 -> 4 | 12 | 19.3 | +60.5% | 0.0 | 0.0 | 170 | 16.0% | info |
-| 4 -> 5 | 24 | 39.6 | +65.1% | 0.0 | 0.0 | 170 | 14.4% | info |
-| 5 -> 6 | 48 | 82.2 | +71.2% | 0.0 | 0.0 | 170 | 12.7% | info |
-| 6 -> 7 | 96 | 170.6 | +77.7% | 0.0 | 0.0 | 170 | 11.8% | info |
-| 7 -> 8 | 192 | 353.6 | +84.1% | 0.0 | 0.0 | 170 | 10.9% | info |
-| 8 -> 9 | 384 | 631.6 | +64.5% | 0.0 | 0.0 | 170 | 14.7% | info |
-| 9 -> 10 | 768 | 1258.8 | +63.9% | 0.0 | 0.0 | 170 | 12.8% | info |
-Cumulative time to sea 7: 325.1 min (target ~189 min) (info)
+| 1 -> 2 | 3 | 8.4 | +179.1% | 0.0 | 0.0 | 84 | 27.9% | info |
+| 2 -> 3 | 6 | 9.1 | +51.4% | 0.0 | 0.0 | 168 | 21.3% | info |
+| 3 -> 4 | 12 | 18.9 | +57.5% | 0.0 | 0.0 | 168 | 15.7% | info |
+| 4 -> 5 | 24 | 39.3 | +63.8% | 0.0 | 0.0 | 168 | 14.2% | info |
+| 5 -> 6 | 48 | 85.1 | +77.4% | 0.0 | 0.0 | 168 | 10.5% | info |
+| 6 -> 7 | 96 | 172.2 | +79.4% | 0.0 | 0.0 | 168 | 12.4% | info |
+| 7 -> 8 | 192 | 338.2 | +76.2% | 0.0 | 0.0 | 168 | 13.9% | info |
+| 8 -> 9 | 384 | 646.2 | +68.3% | 0.0 | 0.0 | 168 | 13.9% | info |
+| 9 -> 10 | 768 | 1271.8 | +65.6% | 0.0 | 0.0 | 168 | 12.6% | info |
+Cumulative time to sea 7: 333.0 min (target ~189 min) (info)
 
 ### (b) Ship-class rule (checked)
 
 | Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 3.0 | +0.5% | 6.8 | 10.8 | 362 | 15.0% | PASS |
-| 2 -> 3 | 6 | 5.4 | -9.6% | 6.9 | 10.7 | 366 | 20.5% | PASS |
-| 3 -> 4 | 12 | 11.8 | -2.0% | 7.2 | 10.7 | 371 | 15.1% | PASS |
-| 4 -> 5 | 24 | 24.8 | +3.3% | 7.2 | 10.7 | 371 | 14.6% | PASS |
-| 5 -> 6 | 48 | 50.8 | +5.9% | 7.3 | 10.7 | 368 | 13.5% | PASS |
-| 6 -> 7 | 96 | 108.6 | +13.1% | 7.4 | 10.7 | 366 | 15.0% | PASS |
-| 7 -> 8 | 192 | 218.3 | +13.7% | 7.4 | 10.7 | 366 | 14.6% | PASS |
-| 8 -> 9 | 384 | 422.5 | +10.0% | 7.5 | 10.9 | 379 | 13.3% | PASS |
-| 9 -> 10 | 768 | 788.3 | +2.6% | 7.7 | 10.9 | 386 | 15.1% | PASS |
-Cumulative time to sea 7: 204.4 min (target ~189 min) -- PASS
+| 1 -> 2 | 3 | 5.2 | +73.4% | 6.8 | 10.7 | 177 | 26.1% | info |
+| 2 -> 3 | 6 | 5.6 | -7.0% | 7.1 | 10.9 | 366 | 18.9% | PASS |
+| 3 -> 4 | 12 | 11.9 | -0.4% | 7.3 | 10.8 | 367 | 15.2% | PASS |
+| 4 -> 5 | 24 | 24.8 | +3.3% | 6.8 | 10.7 | 364 | 14.5% | PASS |
+| 5 -> 6 | 48 | 51.9 | +8.1% | 7.3 | 10.7 | 366 | 14.4% | PASS |
+| 6 -> 7 | 96 | 109.7 | +14.3% | 7.3 | 10.7 | 361 | 13.2% | PASS |
+| 7 -> 8 | 192 | 223.5 | +16.4% | 7.4 | 10.8 | 363 | 13.0% | PASS |
+| 8 -> 9 | 384 | 411.8 | +7.2% | 6.9 | 10.8 | 367 | 16.4% | PASS |
+| 9 -> 10 | 768 | 802.6 | +4.5% | 7.8 | 10.9 | 382 | 14.6% | PASS |
+Cumulative time to sea 7: 209.1 min (target ~189 min) -- PASS
 
 ### (c) Disproven flat cost, persistent levels (comparison only)
 
 | Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 4.8 | +60.7% | 0.0 | 0.0 | 168 | 14.8% | info |
-| 2 -> 3 | 6 | 5.4 | -9.2% | 7.0 | 10.7 | 366 | 19.7% | info |
-| 3 -> 4 | 12 | 4.7 | -61.2% | 23.5 | 23.8 | 942 | 13.7% | info |
-| 4 -> 5 | 24 | 4.6 | -80.9% | 39.4 | 37.5 | 2108 | 11.8% | info |
-| 5 -> 6 | 48 | 5.3 | -88.9% | 54.7 | 50.6 | 4106 | 14.3% | info |
-| 6 -> 7 | 96 | 7.5 | -92.1% | 72.1 | 67.0 | 8088 | 11.4% | info |
-| 7 -> 8 | 192 | 12.7 | -93.4% | 87.5 | 80.5 | 15079 | 8.7% | info |
-| 8 -> 9 | 384 | 17.4 | -95.5% | 104.6 | 96.6 | 29978 | 26.0% | info |
-| 9 -> 10 | 768 | 31.0 | -96.0% | 120.9 | 112.7 | 56429 | 49.3% | info |
-Cumulative time to sea 7: 32.4 min (target ~189 min) (info)
+| 1 -> 2 | 3 | 8.5 | +183.7% | 0.0 | 0.0 | 84 | 23.7% | info |
+| 2 -> 3 | 6 | 5.6 | -7.5% | 7.0 | 10.8 | 364 | 18.7% | info |
+| 3 -> 4 | 12 | 4.7 | -60.7% | 23.4 | 23.7 | 933 | 14.8% | info |
+| 4 -> 5 | 24 | 4.6 | -80.8% | 39.4 | 37.4 | 2080 | 12.0% | info |
+| 5 -> 6 | 48 | 5.4 | -88.8% | 54.6 | 50.6 | 4058 | 13.8% | info |
+| 6 -> 7 | 96 | 7.5 | -92.2% | 71.6 | 66.5 | 7894 | 12.1% | info |
+| 7 -> 8 | 192 | 12.2 | -93.6% | 86.7 | 79.9 | 14559 | 15.8% | info |
+| 8 -> 9 | 384 | 17.9 | -95.3% | 104.8 | 96.8 | 29743 | 24.6% | info |
+| 9 -> 10 | 768 | 32.9 | -95.7% | 121.2 | 113.1 | 56348 | 45.7% | info |
+Cumulative time to sea 7: 36.3 min (target ~189 min) (info)
 
 ## Market: crowding and resource switching (SPEC_SYSTEMS §11 sim 4)
 
@@ -233,9 +233,9 @@ After 10 sales, the crowded resource's price is 0.7143; a fresh resource's price
 
 | Sea | Solo time, min | Shared time (8 players), min | Slowdown |
 | --- | --- | --- | --- |
-| 1 | 6.3 | 6.7 | 1.05x |
+| 1 | 12.3 | 13.0 | 1.05x |
 | 4 | 50.0 | 67.5 | 1.35x |
-| 7 | 420.0 | 690.0 | 1.64x |
+| 7 | 420.0 | 720.0 | 1.71x |
 
 Sharing the market never speeds the gate up (>=1x) in every sampled sea -- PASS
 
@@ -245,40 +245,73 @@ Sharing the market never speeds the gate up (>=1x) in every sampled sea -- PASS
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
-| 1 | 6.67 | (baseline) |
+| 1 | 13.00 | (baseline) |
 | 4 | 67.50 | (baseline) |
-| 7 | 690.00 | (baseline) |
+| 7 | 720.00 | (baseline) |
 
 ### K +20% (deeper market) (K=60000, decayPerMinute=0.95)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
-| 1 | 6.67 | +0.0% |
-| 4 | 62.50 | -7.4% |
-| 7 | 660.00 | -4.3% |
+| 1 | 12.67 | -2.6% |
+| 4 | 65.00 | -3.7% |
+| 7 | 660.00 | -8.3% |
 
 ### K -20% (shallower market) (K=40000, decayPerMinute=0.95)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
-| 1 | 6.67 | +0.0% |
+| 1 | 13.00 | +0.0% |
 | 4 | 72.50 | +7.4% |
-| 7 | 750.00 | +8.7% |
+| 7 | 780.00 | +8.3% |
 
 ### Decay rate +20% (faster decay) (K=50000, decayPerMinute=0.94)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
-| 1 | 6.67 | +0.0% |
+| 1 | 13.00 | +0.0% |
 | 4 | 65.00 | -3.7% |
-| 7 | 690.00 | +0.0% |
+| 7 | 690.00 | -4.2% |
 
 ### Decay rate -20% (slower decay) (K=50000, decayPerMinute=0.96)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
-| 1 | 6.67 | +0.0% |
+| 1 | 13.00 | +0.0% |
 | 4 | 70.00 | +3.7% |
-| 7 | 750.00 | +8.7% |
+| 7 | 750.00 | +4.2% |
 
 Direction check -- bigger K / faster decay never slower, smaller K / slower decay never faster: PASS
+
+## Early FTUE window estimate (stage 2, commit 2)
+
+Scripted first-minutes player on the calibrated r and c0, buying by
+`tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules
+(cargo fixed at departure, warehouse 200, sale after the conveyor).
+Checked: 300 seeds with real departure rolls (mutations, chest coins and
+the coins boost; chest eggs, items and luck give no coins), ftueBoost
+fitted so the MEDIAN gate 2 is 3:00. For context, two deterministic runs:
+events at expected value (revenue x1.148, chest coins 0.177 V per voyage) and
+no events at all (a pessimistic bound). The sea-2 list is derived once on
+the expected-value run by the SPEC_SYSTEMS §1 rule and frozen.
+
+Inputs: r = 84 units/min per ship, c0 = 10, board +25% cargo, board price = round(0.9 x first voyage revenue).
+Timing: first send 5s, claim 1s after return, sale 5s after claim, hint -> action 15s, gate 3s, crab fight 4s; dock 2 not before 4:00.0, crab not before 5:00.0.
+
+| | Seeds, median (checked) | Seeds, p10 .. p90 | Expected value | No events | Target | OK |
+| --- | --- | --- | --- | --- | --- | --- |
+| ftueBoost | 4.20 | -- | 3.42 | 4.17 | < 5 | PASS |
+| Board price | 106 | -- | 86 | 105 | ~0.9 x first voyage | info |
+| Gate 2 | 3:01.0 | 1:58.0 .. 3:01.0 | 3:01.0 | 3:01.0 | 3:00 +/- 20s | PASS |
+| Gate 3 | 8:31.8 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
+| Frozen list = re-derived | identical | -- | -- | -- | identical | PASS |
+
+First voyage: 28 fish, 117.6 coins with the checked boost.
+Timeline (expected-value run): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 8:26.8; levels at gate 3: cargo 6, speed 11.
+Largest single voyage: 130 units (warehouse 200); claims that overflowed: 1.
+
+Sea-2 purchase list, frozen: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> speed -> cargo -> cargo -> cargo -> cargo -> speed
+
+Re-derived (expected-value run): speed @3:19.0 -> board_boat2 @4:05.0 -> speed @4:05.2 -> speed @4:05.5 -> speed @4:05.8 -> speed @4:47.0 -> speed @4:47.2 -> speed @4:47.5 -> speed @4:47.8 -> cargo @4:48.0 -> cargo @5:19.0 -> speed @5:19.2 -> speed @5:19.5 -> cargo @5:20.2 -> cargo @5:20.5 -> cargo @5:20.8 -> cargo @5:21.0 -> speed @5:21.2
+
+Early FTUE estimate: PASS

@@ -16,9 +16,17 @@ config.market = {
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);
 -- eggPrice(n, simple) = income(n) * (simpleEggEffortSeconds / 60) -- a
 -- simple egg costs 20 seconds of reference income. Used by Economy.luau.
+-- shipUnitsPerMinute is SPEC_SYSTEMS §1's r: one ship's cargo at cargo
+-- level 0, in units per minute. The fleet is the sum of its ships (two
+-- from sea 2 on). Calibrated with costCurve.c0 on seas 2-3 of the
+-- reference player (tools/sim/CalibrateReference.luau): r = 84 lands them
+-- at -7.0% / -0.4%. The closest fit, r = 80 (-3.2% / +2.7%), put held-out
+-- sea 7 at +21.6%, so the owner chose 84 (SPEC_SYSTEMS §11, open question
+-- for stage 3).
 config.economy = {
 	referenceIncomePerMinuteAtSea1 = 333.3,
 	simpleEggEffortSeconds = 20,
+	shipUnitsPerMinute = 84,
 }
 
 -- Section 3: rarity chances per egg tier (must each sum to 1.0).
@@ -85,7 +93,7 @@ config.costCurve = {
 
 -- Disproven flat variant, GAME_DESIGN §13: cost(L) = 100 * 1.15^L with no
 -- sea scaling and levels carried across seas; it crosses seven seas in
--- ~32 minutes instead of 189. Kept only as the baseline of the reference
+-- ~36 minutes instead of 189. Kept only as the baseline of the reference
 -- player's run (c); nothing in the game reads it.
 config.disprovenFlatCost = {
 	baseCost = 100,
@@ -175,6 +183,8 @@ config.seas = {
 -- item pools are stage 3 content, not stage 1 logic.
 config.voyage = {
 	chestGuaranteeAfter = 30,
+	-- SPEC_SYSTEMS §6.2: golden and rainbow units sell at x5 and x20 value.
+	mutationMultiplier = { golden_mutation = 5, rainbow_mutation = 20 },
 	eventChances = {
 		nothing = 0.900,
 		wooden_chest = 0.050,

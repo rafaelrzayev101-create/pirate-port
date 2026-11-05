@@ -21,6 +21,18 @@ function CostCurve.upgradeCost(level: number, furthestSea: number, params: Upgra
 	return params.c0 * params.growth ^ level * params.seaMultiplier ^ (furthestSea - 1)
 end
 
+-- The whole-coin price actually charged: upgradeCost rounded up. A value
+-- that is an integer up to floating point noise (10 * 1.15^0 * 10^k) is
+-- not bumped to the next coin.
+function CostCurve.upgradePrice(level: number, furthestSea: number, params: UpgradeCostParams): number
+	local exact = CostCurve.upgradeCost(level, furthestSea, params)
+	local nearest = math.floor(exact + 0.5)
+	if math.abs(exact - nearest) <= 1e-9 * math.max(1, exact) then
+		return nearest
+	end
+	return math.ceil(exact)
+end
+
 -- Plain geometric cost, baseCost * growth^level. Used only for the
 -- disproven flat variant (config.disprovenFlatCost) in the reference
 -- player's comparison run.
