@@ -1,0 +1,251 @@
+-- Player profiles on ProfileStore (SPEC_SYSTEMS §3, §10) and their
+-- replication to the owning client through State_Sync.
+--
+-- Only the server changes a profile, always through PlayerData.update, so
+-- every change reaches the client. Sync is a delta at section level: each
+-- flush sends the top-level profile sections that differ from what the
+-- client last got, plus queued `events` for popups and sounds.
+--
+-- Studio writes to a separate store (STORE_NAME .. "_Studio"), so Play
+-- tests never touch live player data.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local ProfileStore = require(ServerScriptService:WaitForChild("ServerPackages"):WaitForChild("ProfileStore"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ProfileSchema = require(Shared.logic.ProfileSchema)
+local Strings = require(Shared.data.strings)
+local Remotes = require(script.Parent.Remotes)
+
+local PlayerData = {}
+
+local STORE_NAME = "PlayerData_v1" .. (if RunService:IsStudio() then "_Studio" else "")
+-- Sections the client never needs.
+local PRIVATE_SECTIONS = { purchases = true }
+
+type Profile = any -- ProfileStore's Profile<T>
+type Listener = (player: Player, data: ProfileSchema.Profile) -> ()
+
+local store = ProfileStore.New(STORE_NAME, ProfileSchema.template())
+local profiles: { [Player]: Profile } = {}
+local lastSent: { [Player]: { [string]: any } } = {}
+local pendingEvents: { [Player]: { any } } = {}
+local dirty: { [Player]: boolean } = {}
+local loadedListeners: { Listener } = {}
+local resetListeners: { Listener } = {}
+local unloadListeners: { (player: Player) -> () } = {}
+local playCarry: { [Player]: number } = {}
+
+local function deepEqual(a: any, b: any): boolean
+	if type(a) ~= type(b) then
+		return false
+	end
+	if type(a) ~= "table" then
+		return a == b
+	end
+	for key, value in a do
+		if not deepEqual(value, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+-- Sends the sections that changed since the last sync (all of them when
+-- `full`), plus queued events.
+local function flush(player: Player, full: boolean?)
+	local profile = profiles[player]
+	if profile == nil then
+		return
+	end
+	local sent = lastSent[player] or {}
+	local changed = {}
+	local any = false
+	for key, value in profile.Data do
+		if not PRIVATE_SECTIONS[key] and (full or not deepEqual(value, sent[key])) then
+			local copy = ProfileSchema.deepCopy(value)
+			changed[key] = copy
+			sent[key] = ProfileSchema.deepCopy(copy)
+			any = true
+		end
+	end
+	lastSent[player] = sent
+	local events = pendingEvents[player]
+	pendingEvents[player] = nil
+	dirty[player] = nil
+	if any or events ~= nil or full then
+		Remotes.fire(player, "State_Sync", { full = full == true, changed = changed, events = events or {} })
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
+		Cancel = function()
+			return player.Parent ~= Players
+		end,
+	})
+	if profile == nil then
+		player:Kick(Strings.kick.loadFailed)
+		return
+	end
+
+	profile:AddUserId(player.UserId)
+	local ok, reason = ProfileSchema.migrate(profile.Data)
+	if not ok then
+		warn(`[PlayerData] {player.Name}: {reason}`)
+		profile:EndSession()
+		player:Kick(Strings.kick.newerVersion)
+		return
+	end
+
+	profile.OnSessionEnd:Connect(function()
+		profiles[player] = nil
+		player:Kick(Strings.kick.sessionEnded)
+	end)
+
+	if player.Parent ~= Players then
+		profile:EndSession()
+		return
+	end
+
+	profiles[player] = profile
+	if profile.Data.offers.firstJoinAt == 0 then
+		profile.Data.offers.firstJoinAt = os.time()
+	end
+	flush(player, true)
+	for _, listener in loadedListeners do
+		task.spawn(listener, player, profile.Data)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	for _, listener in unloadListeners do
+		task.spawn(listener, player)
+	end
+	local profile = profiles[player]
+	profiles[player] = nil
+	lastSent[player] = nil
+	pendingEvents[player] = nil
+	dirty[player] = nil
+	playCarry[player] = nil
+	if profile ~= nil then
+		profile:EndSession()
+	end
+end
+
+-- The loaded profile data, or nil while loading / after the session ended.
+function PlayerData.get(player: Player): ProfileSchema.Profile?
+	local profile = profiles[player]
+	if profile == nil or not profile:IsActive() then
+		return nil
+	end
+	return profile.Data
+end
+
+-- Runs `fn` on the player's data and schedules a sync. Returns whatever
+-- `fn` returns, or nil if the profile isn't loaded. `fn` must not yield.
+function PlayerData.update<T...>(player: Player, fn: (data: ProfileSchema.Profile) -> T...): T...
+	local data = PlayerData.get(player)
+	if data == nil then
+		return nil :: any
+	end
+	dirty[player] = true
+	return fn(data)
+end
+
+-- Queues a UI event (popup, sound, flash) for the next sync.
+function PlayerData.pushEvent(player: Player, event: { [string]: any })
+	if profiles[player] == nil then
+		return
+	end
+	local queue = pendingEvents[player]
+	if queue == nil then
+		queue = {}
+		pendingEvents[player] = queue
+	end
+	table.insert(queue, event)
+	dirty[player] = true
+end
+
+function PlayerData.onLoaded(listener: Listener)
+	table.insert(loadedListeners, listener)
+	for player, profile in profiles do
+		task.spawn(listener, player, profile.Data)
+	end
+end
+
+function PlayerData.onReset(listener: Listener)
+	table.insert(resetListeners, listener)
+end
+
+function PlayerData.onUnloading(listener: (player: Player) -> ())
+	table.insert(unloadListeners, listener)
+end
+
+-- Studio only: wipes the player's profile back to a new player.
+function PlayerData.resetForStudio(player: Player)
+	assert(RunService:IsStudio(), "profile reset is Studio-only")
+	local profile = profiles[player]
+	if profile == nil then
+		return
+	end
+	profile.Data = ProfileSchema.template()
+	profile.Data.offers.firstJoinAt = os.time()
+	pendingEvents[player] = nil
+	for _, listener in resetListeners do
+		listener(player, profile.Data)
+	end
+	flush(player, true)
+end
+
+function PlayerData.init()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	RunService.Heartbeat:Connect(function()
+		for player in dirty do
+			flush(player)
+		end
+	end)
+
+	-- Play time (stats.playSeconds) drives the first-minutes script. It
+	-- changes every second, so it rides along with other syncs instead of
+	-- triggering its own.
+	task.spawn(function()
+		local last = os.clock()
+		while true do
+			task.wait(1)
+			local now = os.clock()
+			local elapsed = now - last
+			last = now
+			for player, profile in profiles do
+				if profile:IsActive() then
+					local total = (playCarry[player] or 0) + elapsed
+					local whole = math.floor(total)
+					playCarry[player] = total - whole
+					profile.Data.stats.playSeconds += whole
+				end
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		for player, profile in profiles do
+			profiles[player] = nil
+			profile:EndSession()
+		end
+	end)
+end
+
+return PlayerData

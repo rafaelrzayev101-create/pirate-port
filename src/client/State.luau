@@ -1,0 +1,66 @@
+-- The client's read-only copy of its profile, kept current by State_Sync
+-- (SPEC_SYSTEMS §3: only the server changes a profile). Also the single
+-- place the UI sends intents from.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local State = {}
+
+export type ChangedListener = (data: { [string]: any }, changedKeys: { [string]: boolean }, full: boolean) -> ()
+export type EventListener = (event: { [string]: any }) -> ()
+
+State.data = nil :: { [string]: any }?
+
+local remotes: Instance
+local changedListeners: { ChangedListener } = {}
+local eventListeners: { EventListener } = {}
+
+function State.init()
+	remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local sync = remotes:WaitForChild("State_Sync") :: RemoteEvent
+	sync.OnClientEvent:Connect(function(payload)
+		if payload.full or State.data == nil then
+			State.data = {}
+		end
+		local data = State.data :: { [string]: any }
+		local keys = {}
+		for key, value in payload.changed do
+			data[key] = value
+			keys[key] = true
+		end
+		for _, listener in changedListeners do
+			task.spawn(listener, data, keys, payload.full == true)
+		end
+		for _, event in payload.events do
+			for _, listener in eventListeners do
+				task.spawn(listener, event)
+			end
+		end
+	end)
+end
+
+-- Called on every sync; immediately too if data is already here.
+function State.onChanged(listener: ChangedListener)
+	table.insert(changedListeners, listener)
+	if State.data ~= nil then
+		task.spawn(listener, State.data, {}, true)
+	end
+end
+
+function State.onEvent(listener: EventListener)
+	table.insert(eventListeners, listener)
+end
+
+-- Server-synchronised Unix time, for voyage timers (profiles store os.time()).
+function State.serverNow(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- Sends an intent; the server decides the outcome (CLAUDE.md, rule 2).
+function State.send(remoteName: string, ...: any)
+	local event = remotes:FindFirstChild(remoteName) :: RemoteEvent?
+	assert(event ~= nil, `unknown Remote {remoteName}`)
+	event:FireServer(...)
+end
+
+return State
