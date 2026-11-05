@@ -6,9 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in */src/*.luau|*/tests/*.luau|*/tools/*.luau) stylua \"$f\"; selene \"$f\"; lune run tests/run.luau ;; esac; }; true",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in */src/*.luau|*/tests/*.luau|*/tools/*.luau) stylua \"$f\" && selene \"$f\" && lune run tests/run.luau || exit 2 ;; esac",
             "timeout": 45,
-            "onFailure": "continue",
             "statusMessage": "Formatting and linting Luau changes..."
           }
         ]
