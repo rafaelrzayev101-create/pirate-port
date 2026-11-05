@@ -44,4 +44,19 @@ t:test("time never reaches zero", function()
 	Testkit.expectTrue(CostCurve.time(100, 1000000, 0.1) > 0)
 end)
 
+t:test("smoothMilestoneMultiplier doubles every `interval` levels, same as the stepwise version", function()
+	Testkit.expectClose(CostCurve.smoothMilestoneMultiplier(0, 25, 2), 1)
+	Testkit.expectClose(CostCurve.smoothMilestoneMultiplier(25, 25, 2), 2)
+	Testkit.expectClose(CostCurve.smoothMilestoneMultiplier(50, 25, 2), 4)
+end)
+
+t:test("smoothMilestoneMultiplier grows strictly between milestones (unlike the stepwise version)", function()
+	local previous = CostCurve.smoothMilestoneMultiplier(0, 25, 2)
+	for level = 1, 24 do
+		local current = CostCurve.smoothMilestoneMultiplier(level, 25, 2)
+		Testkit.expectTrue(current > previous, `level {level}`)
+		previous = current
+	end
+end)
+
 return t
