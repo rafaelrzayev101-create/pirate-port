@@ -23,21 +23,14 @@ config.eggs = {
 	},
 	secretChance = 1 / 50000, -- independent roll on every open, any tier
 	goldenItemChance = 0.02, -- independent "drops as golden" bonus roll
+	-- SPEC_SYSTEMS §2/§4: pityN = 1 + round(ln(10) / -ln(1 - q)), where q is
+	-- P(legendary-or-rarer, i.e. legendary+mythic+secret) at luck 1 -- Eggs
+	-- resets pity on legendary OR RARER, so q must include mythic and secret,
+	-- not just the legendary share alone.
 	pity = {
-		-- Eggs.open() resets the pity counter on legendary OR RARER (mythic,
-		-- secret) results, not just legendary -- getting something better than
-		-- legendary obviously also satisfies "haven't gone too long without a
-		-- legendary". The design doc's N = ln(10)/p formula only plugs in the
-		-- legendary chance (575/144/42), which assumes legendary is the only
-		-- thing that resets pity; under our "legendary-or-rarer" reset rule
-		-- that assumption undercounts resets and only ~5.1-5.5% of simulated
-		-- players would actually reach the doc's N (see reports/stage1.md).
-		-- So guaranteeAfter here is floor(ln(10)/(legendary+mythic+secret
-		-- chance)) instead, which tools/sim/OpenEggs.luau confirms lands
-		-- almost exactly on the ~10% target from CLAUDE.md's stage 1 criteria.
-		basic = { legendaryChance = 0.004, guaranteeAfter = 458 },
+		basic = { legendaryChance = 0.004, guaranteeAfter = 459 },
 		silver = { legendaryChance = 0.016, guaranteeAfter = 115 },
-		gold = { legendaryChance = 0.055, guaranteeAfter = 32 },
+		gold = { legendaryChance = 0.055, guaranteeAfter = 33 },
 	},
 }
 
