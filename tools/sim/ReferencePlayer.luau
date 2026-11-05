@@ -32,13 +32,13 @@
 -- Three runs, per the project owner:
 --   (a) no purchases at all -- cargo/speed levels fixed at 0 forever.
 --   (b) the model above: a new ship class each sea (levels reset to 0),
---       level price = C0 * 1.15^level * 10^(seaIndex-1) (scales with sea
---       like the gate price does). THIS is the run SPEC_SYSTEMS §11's
---       +/-20% criterion is checked against.
---   (c) comparison only, never tuned: level price = the already-published
---       GAME_DESIGN §13 curve (100 * 1.15^level, no sea scaling), with
+--       level price = CostCurve.upgradeCost (GAME_DESIGN §13, c0 *
+--       1.15^level * 10^(m-1), m = furthest open sea = this sea). THIS is
+--       the run SPEC_SYSTEMS §11's +/-20% criterion is checked against.
+--   (c) comparison only, never tuned: the disproven flat variant
+--       (config.disprovenFlatCost, 100 * 1.15^level, no sea scaling), with
 --       cargo/speed levels persisting across seas instead of resetting.
--- R0 and C0 are calibrated against seas 1-2 ONLY; seas 3-9 are the
+-- R0 and c0 are calibrated against seas 1-2 ONLY; seas 3-9 are the
 -- held-out check, not a tuning target.
 
 local CostCurve = require("../../src/shared/logic/CostCurve")
@@ -57,14 +57,13 @@ local LAST_SEA_TO_SIMULATE = 9 -- crossing into sea 10, the last gated sea
 local CARGO_MILESTONE_INTERVAL = 25
 local CARGO_MILESTONE_FACTOR = 2
 
--- R0 and C0 were calibrated together against seas 1-2 ONLY, with two
+-- R0 and c0 (config.costCurve.c0) were calibrated together against seas 1-2 ONLY, with two
 -- joint targets: run (b) matches seas 1-2 of the T(n) table, AND run (b)
 -- cuts time by ~30-40% vs run (a)'s no-purchases baseline (checked at
 -- every sea, not just 1-2, since it's a property of the purchase model,
 -- not a per-sea fit). Seas 3-9 are the held-out check on the first target
 -- only, not a tuning target for either.
 local R0 = ReferenceEconomy.R0 -- reference units/min at cargo level 0 (no purchases)
-local C0 = 10 -- base upgrade cost at level 0, before the x10^(n-1) sea scaling
 
 local function makeRng(seed: number)
 	math.randomseed(seed)
@@ -380,12 +379,14 @@ function ReferencePlayer.run()
 		return math.huge
 	end, true, false, 111)
 
+	-- In sea n the reference player's furthest open sea is n.
 	local shipClassModel = runSimulation(function(level, seaIndex)
-		return C0 * 1.15 ^ level * 10 ^ (seaIndex - 1)
+		return CostCurve.upgradeCost(level, seaIndex, config.costCurve)
 	end, true, true, 222)
 
+	local flat = config.disprovenFlatCost
 	local flatPersistent = runSimulation(function(level, _seaIndex)
-		return config.costCurve.baseCost * config.costCurve.growth ^ level
+		return CostCurve.cost(level, flat.baseCost, flat.growth)
 	end, false, true, 333)
 
 	local lines = {
@@ -393,14 +394,14 @@ function ReferencePlayer.run()
 		"",
 		`Each row is the mean of {TRIALS} independent trajectories (a single seed`,
 		"is dominated by chest-luck noise, especially in cheap early seas).",
-		"Three runs: (a) no purchases at all; (b) the stage-1 ship-class stand-in",
-		"(cost scales x10 per sea, levels reset each sea) -- this is the run",
-		"SPEC_SYSTEMS §11's +/-20% criterion is checked against; (c) comparison",
-		"only, never tuned -- the published flat cost curve with levels carried",
-		"across seas.",
+		"Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class",
+		"rule (CostCurve.upgradeCost: cost scales x10 per furthest sea, levels",
+		"reset each sea) -- this is the run SPEC_SYSTEMS §11's +/-20% criterion",
+		"is checked against; (c) comparison only, never tuned -- the disproven",
+		"flat variant (100 * 1.15^L) with levels carried across seas.",
 		"",
 		`R0={R0} (fleet's level-0 units/min, split across the reference fleet --`,
-		`1 ship in sea 1, 2 staggered from sea 2, SPEC_SYSTEMS §1) and C0={C0}`,
+		`1 ship in sea 1, 2 staggered from sea 2, SPEC_SYSTEMS §1) and c0={config.costCurve.c0}`,
 		"were calibrated together against seas 1-2 ONLY, on two joint targets:",
 		"run (b) matches seas 1-2 of the T(n) table, AND run (b) cuts time by",
 		"~30-40% vs run (a)'s no-purchases baseline at every sea (a property of",
@@ -411,15 +412,16 @@ function ReferencePlayer.run()
 		"to-sea-7 criterion (both the held-out seas 3-9 and the calibrated 1-2),",
 		"and cuts time by 33.1%-38.9% vs run (a) at every sea -- inside the",
 		"requested 30-40% band everywhere except sea 8 (33.1%, 0.9pp short).",
-		"This stand-in is still flagged as temporary pending stage 3",
-		"ship/plank/power content, which should replace C0/R0 with real data.",
+		"The cargo model (R0, smoothed milestones) is still a temporary stand-in",
+		"pending stage 3 ship/plank/power content, which should replace R0 with",
+		"real data.",
 		"",
 	}
 
 	local noPurchaseLines, _ = renderRun("(a) No purchases", noPurchases, false)
-	local shipClassLines, shipClassPassed = renderRun("(b) Ship-class stand-in (checked)", shipClassModel, true)
+	local shipClassLines, shipClassPassed = renderRun("(b) Ship-class rule (checked)", shipClassModel, true)
 	local flatLines, _ =
-		renderRun("(c) Flat published cost, persistent levels (comparison only)", flatPersistent, false)
+		renderRun("(c) Disproven flat cost, persistent levels (comparison only)", flatPersistent, false)
 
 	for _, line in noPurchaseLines do
 		table.insert(lines, line)

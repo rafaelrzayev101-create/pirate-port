@@ -68,14 +68,28 @@ config.items = {
 	sellVariantMultiplier = { normal = 1, gold = 3, rainbow = 15 },
 }
 
--- Section 13: cost(L) = 100 * 1.15^L; milestone x2 every 25 levels;
--- time(L) = base / (1 + 0.1*L).
+-- GAME_DESIGN §13: price of a ship's next cargo/speed level =
+-- c0 * growth^L * seaMultiplier^(m-1), where L is the ship's level on that
+-- track and m is the player's furthest open sea. Read only through
+-- CostCurve.upgradeCost. Levels and the x2-every-25-levels milestones
+-- belong to the ship and start over with a new class.
+-- time(L) = base / (1 + timeDecay*L).
 config.costCurve = {
-	baseCost = 100,
+	c0 = 10,
 	growth = 1.15,
+	seaMultiplier = 10,
 	milestoneInterval = 25,
 	milestoneFactor = 2,
 	timeDecay = 0.1,
+}
+
+-- Disproven flat variant, GAME_DESIGN §13: cost(L) = 100 * 1.15^L with no
+-- sea scaling and levels carried across seas; it crosses seven seas in
+-- ~32 minutes instead of 189. Kept only as the baseline of the reference
+-- player's run (c); nothing in the game reads it.
+config.disprovenFlatCost = {
+	baseCost = 100,
+	growth = 1.15,
 }
 
 -- Section 6: gate costs x10 and resource value x5 from sea to sea, which

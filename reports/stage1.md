@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-05 22:15:33 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-05 22:45:03 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -139,14 +139,14 @@ Sequences reaching voyage 30 without a natural silver-or-better chest (N = 10000
 
 Each row is the mean of 200 independent trajectories (a single seed
 is dominated by chest-luck noise, especially in cheap early seas).
-Three runs: (a) no purchases at all; (b) the stage-1 ship-class stand-in
-(cost scales x10 per sea, levels reset each sea) -- this is the run
-SPEC_SYSTEMS §11's +/-20% criterion is checked against; (c) comparison
-only, never tuned -- the published flat cost curve with levels carried
-across seas.
+Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class
+rule (CostCurve.upgradeCost: cost scales x10 per furthest sea, levels
+reset each sea) -- this is the run SPEC_SYSTEMS §11's +/-20% criterion
+is checked against; (c) comparison only, never tuned -- the disproven
+flat variant (100 * 1.15^L) with levels carried across seas.
 
 R0=170 (fleet's level-0 units/min, split across the reference fleet --
-1 ship in sea 1, 2 staggered from sea 2, SPEC_SYSTEMS §1) and C0=10
+1 ship in sea 1, 2 staggered from sea 2, SPEC_SYSTEMS §1) and c0=10
 were calibrated together against seas 1-2 ONLY, on two joint targets:
 run (b) matches seas 1-2 of the T(n) table, AND run (b) cuts time by
 ~30-40% vs run (a)'s no-purchases baseline at every sea (a property of
@@ -157,8 +157,9 @@ Result: run (b) lands within +/-20% at all 9 gates and the cumulative-
 to-sea-7 criterion (both the held-out seas 3-9 and the calibrated 1-2),
 and cuts time by 33.1%-38.9% vs run (a) at every sea -- inside the
 requested 30-40% band everywhere except sea 8 (33.1%, 0.9pp short).
-This stand-in is still flagged as temporary pending stage 3
-ship/plank/power content, which should replace C0/R0 with real data.
+The cargo model (R0, smoothed milestones) is still a temporary stand-in
+pending stage 3 ship/plank/power content, which should replace R0 with
+real data.
 
 ### (a) No purchases
 
@@ -175,7 +176,7 @@ ship/plank/power content, which should replace C0/R0 with real data.
 | 9 -> 10 | 768 | 1258.8 | +63.9% | 0.0 | 0.0 | 170 | 12.8% | info |
 Cumulative time to sea 7: 325.1 min (target ~189 min) (info)
 
-### (b) Ship-class stand-in (checked)
+### (b) Ship-class rule (checked)
 
 | Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -190,7 +191,7 @@ Cumulative time to sea 7: 325.1 min (target ~189 min) (info)
 | 9 -> 10 | 768 | 788.3 | +2.6% | 7.7 | 10.9 | 386 | 15.1% | PASS |
 Cumulative time to sea 7: 204.4 min (target ~189 min) -- PASS
 
-### (c) Flat published cost, persistent levels (comparison only)
+### (c) Disproven flat cost, persistent levels (comparison only)
 
 | Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

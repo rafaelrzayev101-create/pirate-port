@@ -3,6 +3,27 @@
 
 local CostCurve = {}
 
+export type UpgradeCostParams = {
+	c0: number,
+	growth: number,
+	seaMultiplier: number,
+}
+
+-- GAME_DESIGN §13: price of a ship's next cargo or speed level,
+-- c0 * growth^level * seaMultiplier^(furthestSea - 1). `level` is the
+-- ship's current level on that track (levels belong to the ship and start
+-- at 0 on a new class). `furthestSea` is the furthest sea the PLAYER has
+-- opened, not the ship's class, so an old ship can't be levelled at
+-- sea-1 prices. The only source of upgrade prices for the game and sims.
+function CostCurve.upgradeCost(level: number, furthestSea: number, params: UpgradeCostParams): number
+	assert(level >= 0 and level % 1 == 0, "level must be a non-negative integer")
+	assert(furthestSea >= 1 and furthestSea % 1 == 0, "furthestSea must be a positive integer")
+	return params.c0 * params.growth ^ level * params.seaMultiplier ^ (furthestSea - 1)
+end
+
+-- Plain geometric cost, baseCost * growth^level. Used only for the
+-- disproven flat variant (config.disprovenFlatCost) in the reference
+-- player's comparison run.
 function CostCurve.cost(level: number, baseCost: number, growth: number): number
 	assert(level >= 0, "level must be non-negative")
 	return baseCost * growth ^ level

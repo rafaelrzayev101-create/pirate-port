@@ -3,15 +3,51 @@ local CostCurve = require("../src/shared/logic/CostCurve")
 
 local t = Testkit.new("CostCurve")
 
-t:test("cost at level 0 equals baseCost", function()
+local params = { c0 = 10, growth = 1.15, seaMultiplier = 10 }
+
+t:test("upgradeCost at level 0 in sea 1 equals c0", function()
+	Testkit.expectEqual(CostCurve.upgradeCost(0, 1, params), 10)
+end)
+
+t:test("upgradeCost grows by `growth` per level", function()
+	for level = 0, 30 do
+		local ratio = CostCurve.upgradeCost(level + 1, 1, params) / CostCurve.upgradeCost(level, 1, params)
+		Testkit.expectClose(ratio, 1.15, 1e-9, `level {level}`)
+	end
+end)
+
+t:test("upgradeCost grows by `seaMultiplier` per furthest open sea", function()
+	for sea = 1, 9 do
+		local ratio = CostCurve.upgradeCost(5, sea + 1, params) / CostCurve.upgradeCost(5, sea, params)
+		Testkit.expectClose(ratio, 10, 1e-9, `sea {sea}`)
+	end
+end)
+
+t:test("upgradeCost matches c0 * 1.15^L * 10^(m-1) at a sample point", function()
+	Testkit.expectClose(CostCurve.upgradeCost(10, 3, params), 10 * 1.15 ^ 10 * 100, 1e-6)
+end)
+
+t:test("config.costCurve is a valid upgradeCost parameter set", function()
+	local config = require("../src/shared/data/config")
+	Testkit.expectEqual(CostCurve.upgradeCost(0, 1, config.costCurve), config.costCurve.c0)
+end)
+
+t:test("upgradeCost rejects negative or fractional levels and seas below 1", function()
+	Testkit.expectTrue(not pcall(CostCurve.upgradeCost, -1, 1, params))
+	Testkit.expectTrue(not pcall(CostCurve.upgradeCost, 1.5, 1, params))
+	Testkit.expectTrue(not pcall(CostCurve.upgradeCost, 0, 0, params))
+	Testkit.expectTrue(not pcall(CostCurve.upgradeCost, 0, 2.5, params))
+end)
+
+t:test("flat cost at level 0 equals baseCost", function()
 	Testkit.expectEqual(CostCurve.cost(0, 100, 1.15), 100)
 end)
 
-t:test("cost at level 10 matches the design doc (~405)", function()
+t:test("flat cost at level 10 (disproven flat variant) is ~405", function()
 	Testkit.expectClose(CostCurve.cost(10, 100, 1.15), 405, 1)
 end)
 
-t:test("cost at level 50 matches the design doc (~108000)", function()
+t:test("flat cost at level 50 (disproven flat variant) is ~108000", function()
 	Testkit.expectClose(CostCurve.cost(50, 100, 1.15), 108365, 1000)
 end)
 

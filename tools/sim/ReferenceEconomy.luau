@@ -9,8 +9,8 @@
 -- model's cargo/speed upgrades factored in -- ReferencePlayer.luau's run
 -- (b)). R0=170 is calibrated so run (b) matches seas 1-2 of the T(n)
 -- table AND run (b) cuts time by ~30-40% vs run (a)'s no-purchases
--- baseline at every sea (not just 1-2) -- see ReferencePlayer.luau's own
--- C0 (upgrade cost) calibration note for how the two were tuned together.
+-- baseline at every sea (not just 1-2) -- see ReferencePlayer.luau's
+-- calibration note for how R0 and config.costCurve.c0 were tuned together.
 local ReferenceEconomy = {
 	R0 = 170,
 }
