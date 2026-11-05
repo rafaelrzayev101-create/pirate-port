@@ -13,6 +13,9 @@
 -- priority over any purchase. Scripted: the crab not before bossAtSeconds,
 -- then the merge of 3 boards (2 from inventory + boat 1's equipped one) onto boat 1.
 
+local config = require("../../src/shared/data/config")
+local items = require("../../src/shared/data/items")
+
 local FtuePolicy = {}
 
 -- Player reaction times. Taken from the SPEC_ENGAGEMENT §2 timeline where it
@@ -27,15 +30,14 @@ FtuePolicy.timing = {
 	crabFightSeconds = 4, -- "В бой" -> chest (3-5 s auto-battle)
 }
 
--- Scenario inputs that become game config in later stage 2 commits
--- (shipyard goods, items, FTUE script, bosses). Until then they live here;
--- each later commit moves its value into src/shared/data and points this
--- table at it.
+-- Scenario inputs. Game values point at src/shared/data; the rest become
+-- game config in later stage 2 commits (FTUE script, bosses) and are
+-- pointed there when they do.
 FtuePolicy.inputs = {
-	plankCargoBonus = 0.25, -- owner: boards pay back in about a minute (+25% cargo)
+	plankCargoBonus = items.plank_pine.power, -- owner: boards pay back in about a minute (+25% cargo)
 	plankPriceShareOfFirstVoyage = 0.9, -- owner: first boards cost ~90% of the first voyage
-	hullSlotsPerBoat = 1,
-	warehouseCapacity = 200, -- SPEC_SYSTEMS §6.1
+	hullSlotsPerBoat = config.ships.boat.slots.plank,
+	warehouseCapacity = config.warehouse.capacityPerResource, -- SPEC_SYSTEMS §6.1
 	bossAtSeconds = 300, -- SPEC_ENGAGEMENT §2: the crab at 5:00
 	dockNotBeforeSeconds = 240, -- SPEC_ENGAGEMENT §2: second dock at 4:00 (built from gate 2, timer to 4:00)
 	crabChestSeaMinutes = 0.5, -- owner: 0.5 M of sea 2 in coins

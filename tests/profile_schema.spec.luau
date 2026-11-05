@@ -31,7 +31,7 @@ local function playedProfile()
 	data.totalEarned = 99999
 	data.seaUnlocked = 2
 	data.docks = 2
-	data.ships.ship_1.equipped.hull = { id = "plank_pine", variant = "gold" }
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "gold" }
 	data.ships.ship_1.voyage =
 		{ seaId = 2, departedAt = 1_800_000_000, duration = 45, cargo = 63, event = "golden_mutation" }
 	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
@@ -65,9 +65,9 @@ end)
 t:test("template returns independent tables", function()
 	local a = ProfileSchema.template()
 	local b = ProfileSchema.template()
-	a.ships.ship_1.equipped.hull = { id = "plank_pine", variant = "normal" }
+	a.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
 	a.boosts.luck.mult = 2
-	Testkit.expectTrue(b.ships.ship_1.equipped.hull == nil)
+	Testkit.expectTrue(b.ships.ship_1.equipped.plank_1 == nil)
 	Testkit.expectEqual(b.boosts.luck.mult, 1)
 end)
 

@@ -122,9 +122,9 @@ end)
 t:test("a board adds its cargo bonus by variant; a fleet-power item adds no cargo", function()
 	local base = expectedBase(1)
 	local cases = {
-		{ equipped = { hull = { id = "plank_pine", variant = "normal" } }, factor = 1.25 },
-		{ equipped = { hull = { id = "plank_pine", variant = "gold" } }, factor = 1.75 },
-		{ equipped = { mast = { id = "mast_spruce", variant = "rainbow" } }, factor = 1 },
+		{ equipped = { plank_1 = { id = "plank_pine", variant = "normal" } }, factor = 1.25 },
+		{ equipped = { plank_1 = { id = "plank_pine", variant = "gold" } }, factor = 1.75 },
+		{ equipped = { mast_1 = { id = "mast_spruce", variant = "rainbow" } }, factor = 1 },
 	}
 	for _, case in cases do
 		local data = fresh()

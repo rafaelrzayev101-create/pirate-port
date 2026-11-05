@@ -208,6 +208,31 @@ config.seas = {
 config.ftue = {
 	boost = 4.2,
 	autoSellDelaySeconds = 5,
+	-- Cargo/speed level buttons stay hidden (and the server refuses them)
+	-- until this sea is open, so the first minutes show one goal and the
+	-- ftueBoost calibration holds (owner decision, stage 2 plan).
+	upgradesUnlockSea = 2,
+}
+
+-- Ship classes. Slot counts per item kind (GAME_DESIGN §4); the stage 2
+-- boat: hull (boards) 1, mast 1, sail 1, cannons 2, crew 2. Slot ids are
+-- "<kind>_<n>", e.g. plank_1, cannon_2.
+config.ships = {
+	boat = {
+		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 2 },
+	},
+}
+
+-- Shipyard goods (SPEC_SYSTEMS §9 Shipyard_Buy). The first boards cost
+-- about 90% of the first voyage's revenue, so at 0:45 the player can afford
+-- exactly them (owner decision): round(0.9 * 28 fish * ftueBoost 4.2) =
+-- 106. PROVISIONAL with ftueBoost; the scenario simulation sets the final
+-- value. A board needs an empty hull slot and is capped by
+-- profile.shipyard.boardsBought < hull slots in the fleet.
+config.shipyard = {
+	goods = {
+		plank_pine = { itemId = "plank_pine", price = 106 },
+	},
 }
 
 -- SPEC_SYSTEMS §6.1: warehouse capacity per resource (all mutation

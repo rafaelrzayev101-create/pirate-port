@@ -58,7 +58,27 @@ strings.refused = {
 	warehouse_full = "Склад полон — продай груз",
 	not_ready = "Лодка ещё в море",
 	nothing_to_sell = "Склад пуст",
+	not_enough_coins = "Не хватает монет",
+	board_limit = "Все корпуса уже с досками",
+	no_empty_hull = "Нет пустого корпуса",
 	not_enough_stock = "Столько на складе нет",
+}
+
+strings.shipyard = {
+	title = "Верфь",
+	open = "Открыть",
+	close = "Закрыть",
+	boardEffect = "+%d%% груза · +%d за рейс",
+	boardLimit = "Все корпуса с досками",
+	levelsTitle = "Лодки: уровни (на все лодки)",
+	cargo = "Груз · ур. %d",
+	speed = "Скорость · ур. %d",
+	cargoEffect = "%d → %d за рейс",
+	speedEffect = "рейс %s → %s с",
+	milestone = "Веха: груз ×2!",
+	milestoneIn = "до вехи ×2: %d ур.",
+	boughtBoard = "Доска на лодке — следующий рейс привезёт больше",
+	upgraded = "Уровень повышен",
 }
 
 strings.hud = {

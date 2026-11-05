@@ -69,7 +69,7 @@ function PlotService.syncPlot(player: Player)
 		end
 		if model ~= nil then
 			local ship = data.ships[shipId]
-			local hull = ship.equipped.hull
+			local hull = ship.equipped.plank_1
 			BoatBuilder.setHull(model, if hull then hull.variant else nil)
 			-- Clients animate boats from these (VoyageView).
 			local voyage = ship.voyage
