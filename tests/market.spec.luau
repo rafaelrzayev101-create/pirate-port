@@ -1,7 +1,24 @@
 local Testkit = require("./testkit")
 local Market = require("../src/shared/logic/Market")
+local Voyage = require("../src/shared/logic/Voyage")
+local config = require("../src/shared/data/config")
 
 local t = Testkit.new("Market")
+
+-- SPEC_SYSTEMS §1: K = 50000, base(n) = 5^(n-1) per sea (Voyage's
+-- resourceValueMultiplier), not the flat base=10/K=500 toy example from
+-- GAME_DESIGN §13 used elsewhere in this file as plain numbers.
+t:test("config.market.K matches SPEC_SYSTEMS §1 (50000)", function()
+	Testkit.expectEqual(config.market.K, 50000)
+end)
+
+t:test("Market.price at S=0 equals Voyage's per-sea base(n) = 5^(n-1)", function()
+	for seaIndex = 1, #config.seas do
+		local base = Voyage.resourceValueMultiplier(seaIndex, config)
+		Testkit.expectEqual(base, 5 ^ (seaIndex - 1), `sea {seaIndex}`)
+		Testkit.expectEqual(Market.price(0, base, config.market.K), base, `sea {seaIndex}`)
+	end
+end)
 
 t:test("price at empty supply equals base", function()
 	Testkit.expectEqual(Market.price(0, 10, 500), 10)

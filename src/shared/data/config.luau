@@ -3,12 +3,13 @@
 
 local config = {}
 
--- Section 13: price(S) = base / (1 + S/K); example base=10, K=500 gives
--- revenue(1000 on empty market) ~= 5500, the only base/K pair the design
--- doc spells out explicitly.
+-- SPEC_SYSTEMS §1: price(S) = base(n) / (1 + S/K), one market per resource.
+-- K is global (market depth in units); base is per-sea --
+-- base(n) = 5^(n-1), already computed by Voyage.resourceValueMultiplier --
+-- so it is not duplicated here. GAME_DESIGN §13's "base=10, K=500" is only
+-- an illustration of the integral mechanic, not real config values.
 config.market = {
-	base = 10,
-	K = 500,
+	K = 50000,
 	decayPerMinute = 0.95, -- 5% decay per minute, half-life ~13.5 min
 }
 

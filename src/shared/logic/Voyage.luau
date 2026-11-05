@@ -18,6 +18,9 @@ function Voyage.gateCost(seaIndex: number, config): number
 end
 
 -- How much more valuable this sea's resource is versus the first sea's.
+-- This is also SPEC_SYSTEMS §1/§7's market base(n) = 5^(n-1), i.e. the
+-- resource's price on an empty market (S=0) -- Market.price/revenueForSale
+-- take it as their `base` argument, one value per sea's resource.
 function Voyage.resourceValueMultiplier(seaIndex: number, config): number
 	assert(config.seas[seaIndex] ~= nil, "sea index out of range")
 	return 5 ^ (seaIndex - 1)
