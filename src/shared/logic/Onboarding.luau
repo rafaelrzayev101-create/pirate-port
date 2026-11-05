@@ -1,0 +1,283 @@
+-- The first minutes (SPEC_ENGAGEMENT §2), no Roblox API.
+--
+-- Funnel steps are read from the profile's state, not stored as separate
+-- flags: a step counts once the state shows it happened. advance() moves
+-- flags.onboardingStep forward through consecutive done steps, so each
+-- step is logged exactly once and in order, even if the player did
+-- something early (an egg merge before the crab, say).
+--
+-- goal() picks the one thing the goal bar shows (exactly one goal and one
+-- hint at a time): the scripted step while the first minutes last, then
+-- the nearest of gate, merge and egg guarantee.
+
+local Gates = require("./Gates")
+local Items = require("./Items")
+local Shipyard = require("./Shipyard")
+local Ships = require("./Ships")
+local Slots = require("./Slots")
+local Voyage = require("./Voyage")
+
+local Onboarding = {}
+
+local function anyFleetPowerEquipped(data, itemDefs): boolean
+	for _, ship in data.ships do
+		for _, equipped in ship.equipped do
+			local def = itemDefs[equipped.id]
+			if def ~= nil and def.effect == "fleetPower" then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- SPEC_ENGAGEMENT §2 funnel, steps 1-10 (11 starter pack: stage 5; 12
+-- catalog 10% at 15:00: stage 3).
+Onboarding.STEPS = {
+	{
+		name = "spawned",
+		done = function()
+			return true
+		end,
+	},
+	{
+		name = "first_voyage_sent",
+		done = function(data)
+			return data.stats.voyages >= 1
+		end,
+	},
+	{
+		name = "first_sale",
+		done = function(data)
+			return data.stats.sales >= 1
+		end,
+	},
+	{
+		name = "first_purchase",
+		done = function(data)
+			return data.shipyard.boardsBought >= 1
+		end,
+	},
+	{
+		name = "free_egg_opened",
+		done = function(data)
+			return data.rewards.free_egg == "claimed"
+		end,
+	},
+	{
+		name = "item_equipped",
+		done = function(data, itemDefs)
+			return anyFleetPowerEquipped(data, itemDefs)
+		end,
+	},
+	{
+		name = "gate_2_unlocked",
+		done = function(data)
+			return data.seaUnlocked >= 2
+		end,
+	},
+	{
+		name = "second_dock",
+		done = function(data)
+			return data.docks >= 2
+		end,
+	},
+	{
+		name = "boss1_defeated",
+		done = function(data)
+			return data.bosses.old_crab == "defeated"
+		end,
+	},
+	{
+		name = "first_merge",
+		done = function(data)
+			return data.stats.merges >= 1
+		end,
+	},
+}
+
+-- Moves onboardingStep forward; returns the newly reached steps
+-- ({ step, name }) in order, for funnel logging.
+function Onboarding.advance(data, itemDefs): { { step: number, name: string } }
+	local reached = {}
+	local step = data.flags.onboardingStep
+	while step < #Onboarding.STEPS do
+		local nextStep = Onboarding.STEPS[step + 1]
+		if not nextStep.done(data, itemDefs) then
+			break
+		end
+		step += 1
+		table.insert(reached, { step = step, name = nextStep.name })
+	end
+	data.flags.onboardingStep = step
+	return reached
+end
+
+export type Goal = {
+	id: string,
+	progress: number?,
+	current: number?,
+	target: number?,
+	secondsLeft: number?,
+	action: { kind: string, args: { any } }?,
+	arrow: string?, -- plot anchor the hint arrow points at
+}
+
+local function shipStates(data, now: number)
+	local idle, atSea, ready = {}, {}, {}
+	for _, shipId in Slots.shipOrder(data.ships) do
+		local state = Ships.state(data.ships[shipId], now)
+		table.insert(if state == "Idle" then idle elseif state == "AtSea" then atSea else ready, shipId)
+	end
+	return idle, atSea, ready
+end
+
+local function gateGoal(data, cfg): Goal?
+	local nextSea = data.seaUnlocked + 1
+	local sea = cfg.seas[nextSea]
+	if sea == nil or sea.gateCostToEnter == nil then
+		return nil
+	end
+	local price = Voyage.gateCost(nextSea, cfg)
+	return {
+		id = "gate",
+		progress = math.clamp(data.coins / price, 0, 1),
+		current = data.coins,
+		target = price,
+		action = if data.coins >= price then { kind = "gate", args = { nextSea } } else nil,
+	}
+end
+
+-- First hold item with a merge ready, in id order.
+local function mergeGoal(data, cfg, itemDefs): Goal?
+	local ids = {}
+	for itemId in data.inventory do
+		table.insert(ids, itemId)
+	end
+	table.sort(ids)
+	for _, itemId in ids do
+		if itemDefs[itemId] ~= nil then
+			for _, variant in Items.VARIANTS do
+				if Items.mergePlan(data, itemId, variant, cfg) ~= nil then
+					return { id = "merge", progress = 1, action = { kind = "merge", args = { itemId, variant } } }
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function equipGoal(data, cfg, itemDefs): Goal?
+	local ids = {}
+	for itemId in data.inventory do
+		table.insert(ids, itemId)
+	end
+	table.sort(ids)
+	for _, itemId in ids do
+		local def = itemDefs[itemId]
+		if def ~= nil and def.effect == "fleetPower" then
+			for _, variant in Items.VARIANTS do
+				if Items.count(data, itemId, variant) > 0 then
+					local shipId, slotId = Items.bestSlot(data, itemId, variant, cfg, itemDefs)
+					if shipId ~= nil then
+						return { id = "equip", action = { kind = "equip", args = { shipId, slotId, itemId, variant } } }
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- The voyage loop's own next step, if there is one to press.
+local function voyageGoal(data, now: number): Goal?
+	local idle, atSea, ready = shipStates(data, now)
+	if #ready > 0 then
+		return { id = "claim", action = { kind = "claim", args = ready }, arrow = "Dock1" }
+	end
+	if #idle > 0 then
+		return { id = "send", action = { kind = "send", args = idle }, arrow = "Dock1" }
+	end
+	if #atSea > 0 then
+		local voyage = data.ships[atSea[1]].voyage
+		local left = math.max(0, voyage.departedAt + voyage.duration - now)
+		return { id = "at_sea", progress = 1 - left / voyage.duration, secondsLeft = math.ceil(left) }
+	end
+	return nil
+end
+
+-- `view.now` is server time; `view.dockReadyAt` the building site's
+-- ReadyAt (os.time) when there is one.
+function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: number? }): Goal?
+	local step = data.flags.onboardingStep
+	local now = view.now
+
+	if step < 3 then
+		-- Steps 1-2: the first voyage and its automatic sale.
+		local goal = voyageGoal(data, now)
+		if goal ~= nil then
+			return goal
+		end
+		return { id = "unloading" }
+	end
+	if step < 4 then
+		local price = cfg.shipyard.goods.plank_pine.price
+		local blocker = Shipyard.boardBlocker(data, cfg)
+		if blocker == nil then
+			if data.coins >= price then
+				return { id = "buy_board", action = { kind = "open_shop", args = {} }, arrow = "Shipyard" }
+			end
+			return { id = "save_for_board", progress = data.coins / price, current = data.coins, target = price }
+		end
+	end
+	if step < 5 and data.rewards.free_egg == "ready" then
+		return { id = "free_egg", action = { kind = "free_egg", args = {} } }
+	end
+	if step < 6 and data.rewards.free_egg == "claimed" then
+		local goal = equipGoal(data, cfg, itemDefs)
+		if goal ~= nil then
+			return goal
+		end
+	end
+	if step < 7 then
+		return gateGoal(data, cfg)
+	end
+	if step < 8 then
+		local status = Gates.dock2Status(data, cfg)
+		if status == "building" or status == "ready" then
+			return {
+				id = "dock_building",
+				secondsLeft = if view.dockReadyAt then math.max(0, math.ceil(view.dockReadyAt - now)) else nil,
+			}
+		end
+	end
+	if step < 9 and data.bosses.old_crab == "available" then
+		return { id = "boss", action = { kind = "fight", args = { "old_crab" } }, arrow = "BossSpot" }
+	end
+	if step < 10 then
+		local goal = mergeGoal(data, cfg, itemDefs)
+		if goal ~= nil then
+			return goal
+		end
+	end
+	-- After the script: the nearest of merge (ready), egg guarantee and gate.
+	local merge = mergeGoal(data, cfg, itemDefs)
+	if merge ~= nil then
+		return merge
+	end
+	local gate = gateGoal(data, cfg)
+	local best = gate
+	for eggId, count in data.pity do
+		local tier = string.match(eggId, "_(%a+)$")
+		local pity = tier and cfg.eggs.pity[tier]
+		if pity ~= nil and count > 0 then
+			local progress = count / pity.guaranteeAfter
+			if best == nil or progress > (best.progress or 0) then
+				best = { id = "pity", progress = progress, current = count, target = pity.guaranteeAfter }
+			end
+		end
+	end
+	return best
+end
+
+return Onboarding

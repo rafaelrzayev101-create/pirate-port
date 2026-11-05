@@ -191,6 +191,33 @@ strings.merge = {
 	doneOnShip = "%s — уже на лодке!",
 }
 
+-- Goal bar texts by Onboarding goal id, and their action buttons.
+strings.goals = {
+	send = "Отправь лодку в море",
+	claim = "Лодка вернулась — забери груз",
+	at_sea = "Лодка в море · %d с",
+	unloading = "Груз едет на склад",
+	buy_board = "Купи доски на верфи",
+	save_for_board = "Копи на доски",
+	free_egg = "Открой бесплатное яйцо",
+	equip = "Надень находку",
+	gate = "Ворота: %s",
+	dock_building = "Строится второй причал · %s",
+	boss = "Победи Старого краба",
+	merge = "Слей 3 одинаковых в золотой",
+	pity = "Гарантия легендарного",
+	actions = {
+		send = "Отправить",
+		claim = "Забрать",
+		open_shop = "Верфь",
+		free_egg = "Открыть",
+		equip = "Надеть",
+		gate = "Открыть",
+		fight = "В бой",
+		merge = "Слить",
+	},
+}
+
 strings.hud = {
 	gateGoal = "Ворота: %s",
 	testReward = "Тест награды",
