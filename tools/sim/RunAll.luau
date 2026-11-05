@@ -9,8 +9,9 @@ local process = require("@lune/process")
 local openEggs = require("./OpenEggs").run()
 local mergeChains = require("./MergeChains").run()
 local gateTiming = require("./GateTiming").run()
+local chestPity = require("./ChestPity").run()
 
-local sections = { openEggs, mergeChains, gateTiming }
+local sections = { openEggs, mergeChains, gateTiming, chestPity }
 
 local allPassed = true
 for _, section in sections do

@@ -143,4 +143,47 @@ config.seas = {
 	},
 }
 
+-- SPEC_SYSTEMS §6.3: the 7-outcome roll made at voyage departure, plus the
+-- chest pity (guarantee) counter and what each chest tier's single content
+-- roll can give. Chest coin rewards are `min`..`max` x V, where V is this
+-- voyage's value (cargo x base price on an empty market); egg/item/boost
+-- rewards stay symbolic here (tier/minRarity/multiplier) since the actual
+-- item pools are stage 3 content, not stage 1 logic.
+config.voyage = {
+	chestGuaranteeAfter = 30,
+	eventChances = {
+		nothing = 0.900,
+		wooden_chest = 0.050,
+		silver_chest = 0.020,
+		gold_chest = 0.006,
+		cursed_chest = 0.001,
+		golden_mutation = 0.019,
+		rainbow_mutation = 0.004,
+	},
+	chestContents = {
+		wooden_chest = {
+			{ chance = 0.70, kind = "coins", min = 0.5, max = 1.5 },
+			{ chance = 0.25, kind = "egg", tier = "basic" },
+			{ chance = 0.05, kind = "luck_boost", multiplier = 2, durationMinutes = 10 },
+		},
+		silver_chest = {
+			{ chance = 0.55, kind = "coins", min = 2, max = 6 },
+			{ chance = 0.30, kind = "egg", tier = "silver" },
+			{ chance = 0.10, kind = "luck_boost", multiplier = 2, durationMinutes = 15 },
+			{ chance = 0.05, kind = "item", minRarity = "rare" },
+		},
+		gold_chest = {
+			{ chance = 0.45, kind = "coins", min = 6, max = 18 },
+			{ chance = 0.35, kind = "egg", tier = "gold" },
+			{ chance = 0.15, kind = "coins_boost", multiplier = 2, durationMinutes = 30 },
+			{ chance = 0.05, kind = "item", minRarity = "epic" },
+		},
+		cursed_chest = {
+			{ chance = 0.60, kind = "coins", min = 24, max = 48 },
+			{ chance = 0.30, kind = "egg", tier = "gold", count = 3 },
+			{ chance = 0.10, kind = "item", minRarity = "legendary" },
+		},
+	},
+}
+
 return config

@@ -1,0 +1,77 @@
+-- Voyage event roll at departure, and the chest pity (guarantee) counter.
+-- No Roblox API; RNG is injected the same way as Eggs.luau. See
+-- docs/SPEC_SYSTEMS.md §6.3.
+
+export type RNGLike = {
+	NextNumber: (self: RNGLike) -> number,
+}
+
+export type EventResult = {
+	outcome: string,
+	pityTriggered: boolean,
+	chestPityNext: number,
+}
+
+local VoyageEvents = {}
+
+VoyageEvents.OUTCOMES = {
+	"nothing",
+	"wooden_chest",
+	"silver_chest",
+	"gold_chest",
+	"cursed_chest",
+	"golden_mutation",
+	"rainbow_mutation",
+}
+
+-- Rank used only to decide "silver chest or better" for the pity guarantee:
+-- wooden < silver < gold < cursed. "nothing" and the batch mutations are
+-- not chests and never count toward resetting the counter.
+local CHEST_RANK = { wooden_chest = 1, silver_chest = 2, gold_chest = 3, cursed_chest = 4 }
+
+function VoyageEvents.isSilverOrBetterChest(outcome: string): boolean
+	local rank = CHEST_RANK[outcome]
+	return rank ~= nil and rank >= CHEST_RANK.silver_chest
+end
+
+-- Picks an outcome from the cumulative distribution in `chances`, in
+-- VoyageEvents.OUTCOMES order. `roll` must be in [0, 1).
+function VoyageEvents.rollOutcome(chances: { [string]: number }, roll: number): string
+	local cumulative = 0
+	for _, outcome in VoyageEvents.OUTCOMES do
+		cumulative += chances[outcome]
+		if roll < cumulative then
+			return outcome
+		end
+	end
+	return VoyageEvents.OUTCOMES[#VoyageEvents.OUTCOMES]
+end
+
+-- Rolls the event for one voyage's departure. Mirrors Eggs.open's pity
+-- rule exactly (SPEC_SYSTEMS §4/§6.3): the guarantee fires on the
+-- chestGuaranteeAfter-th voyage in a row without silver-or-better
+-- (chestPity >= guaranteeAfter - 1), and only replaces a roll that came
+-- out below silver -- a natural gold or cursed chest on the same voyage is
+-- kept, never downgraded.
+function VoyageEvents.roll(rng: RNGLike, chestPity: number, config): EventResult
+	assert(chestPity >= 0, "chestPity must be non-negative")
+	local guaranteeAfter = config.voyage.chestGuaranteeAfter
+
+	local roll = rng:NextNumber()
+	local outcome = VoyageEvents.rollOutcome(config.voyage.eventChances, roll)
+
+	local pityTriggered = chestPity >= guaranteeAfter - 1
+	if pityTriggered and not VoyageEvents.isSilverOrBetterChest(outcome) then
+		outcome = "silver_chest"
+	end
+
+	local chestPityNext = if VoyageEvents.isSilverOrBetterChest(outcome) then 0 else chestPity + 1
+
+	return {
+		outcome = outcome,
+		pityTriggered = pityTriggered,
+		chestPityNext = chestPityNext,
+	}
+end
+
+return VoyageEvents
