@@ -48,4 +48,33 @@ function Market.sell(S: number, q: number, base: number, K: number): (number?, n
 	return revenue, S + q
 end
 
+-- SPEC_SYSTEMS §0/§7: revenue is fractional; the fractional part accrues in
+-- a per-player coinRemainder (kept in [0, 1)) instead of being dropped, so
+-- selling a batch in parts pays out exactly what selling it whole would.
+function Market.applyRevenue(remainder: number, revenue: number): (number, number)
+	assert(remainder >= 0 and remainder < 1, "remainder must be in [0, 1)")
+	assert(revenue >= 0, "revenue must be non-negative")
+	local total = remainder + revenue
+	local coins = math.floor(total)
+	return coins, total - coins
+end
+
+-- Sells q units and converts the revenue straight into whole coins plus a
+-- carried remainder. Returns (coinsGained, newRemainder, newS); on a
+-- rejected q, coinsGained is nil and remainder/S come back unchanged.
+function Market.sellForCoins(
+	S: number,
+	q: number,
+	base: number,
+	K: number,
+	remainder: number
+): (number?, number, number)
+	local revenue, newS = Market.sell(S, q, base, K)
+	if revenue == nil then
+		return nil, remainder, S
+	end
+	local coins, newRemainder = Market.applyRevenue(remainder, revenue)
+	return coins, newRemainder, newS
+end
+
 return Market

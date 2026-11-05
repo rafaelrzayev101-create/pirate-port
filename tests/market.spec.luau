@@ -99,4 +99,53 @@ t:test("revenue is additive: one big batch equals the sum of smaller chunks", fu
 	Testkit.expectClose(bulk, incremental, 1e-6)
 end)
 
+-- SPEC_SYSTEMS §11 invariant 4: selling whole vs. in parts must pay out the
+-- same coins + remainder, within 1e-6 of the underlying revenue.
+t:test("sellForCoins: whole sale and split sale pay the same coins + remainder", function()
+	local base, K = 10, 500
+	local bulkCoins, bulkRemainder = Market.sellForCoins(0, 1000, base, K, 0)
+
+	local partS, partRemainder, partCoinsTotal = 0, 0, 0
+	for _ = 1, 10 do
+		local coins, newRemainder, newS = Market.sellForCoins(partS, 100, base, K, partRemainder)
+		partCoinsTotal += coins
+		partRemainder = newRemainder
+		partS = newS
+	end
+
+	Testkit.expectClose(bulkCoins + bulkRemainder, partCoinsTotal + partRemainder, 1e-6)
+end)
+
+t:test("sellForCoins rejects invalid q without touching remainder or S", function()
+	local coins, remainder, newS = Market.sellForCoins(50, -1, 10, 500, 0.37)
+	Testkit.expectEqual(coins, nil)
+	Testkit.expectEqual(remainder, 0.37)
+	Testkit.expectEqual(newS, 50)
+end)
+
+-- SPEC_SYSTEMS §11 invariant 6: money stays integer and non-negative after
+-- any sequence of operations, including garbage arguments (0, negative,
+-- fractional, NaN, math.huge).
+t:test("property: coins stay integer and non-negative across a sequence with garbage q", function()
+	local garbage = { -5, 0, 0.3, 0 / 0, math.huge, -math.huge }
+	local S, remainder, totalCoins = 0, 0, 0
+	for i = 1, 500 do
+		local q = if i % 7 == 0 then garbage[(i % #garbage) + 1] else (i % 50) + 1
+		local coins, newRemainder, newS = Market.sellForCoins(S, q, 10, 500, remainder)
+		if coins == nil then
+			Testkit.expectEqual(newRemainder, remainder, `i={i} q={q}`)
+			Testkit.expectEqual(newS, S, `i={i} q={q}`)
+		else
+			Testkit.expectEqual(coins, math.floor(coins), `i={i} q={q}`)
+			Testkit.expectTrue(coins >= 0, `i={i} q={q}`)
+			Testkit.expectTrue(newRemainder >= 0 and newRemainder < 1, `i={i} q={q}`)
+			totalCoins += coins
+			remainder = newRemainder
+			S = newS
+		end
+	end
+	Testkit.expectTrue(totalCoins >= 0)
+	Testkit.expectEqual(totalCoins, math.floor(totalCoins))
+end)
+
 return t
