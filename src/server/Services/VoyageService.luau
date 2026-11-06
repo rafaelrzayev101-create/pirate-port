@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
 local Rewards = require(Shared.logic.Rewards)
+local FtueEvents = require(Shared.logic.FtueEvents)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Remotes = require(script.Parent.Remotes)
@@ -43,7 +44,9 @@ end
 
 local function send(player: Player, shipId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return Ships.send(data, shipId, os.time(), rng, config, items, forcedEvents[player])
+		-- A Studio test event wins; otherwise the quiet first minutes.
+		local forced = forcedEvents[player] or FtueEvents.forcedDeparture(data, config)
+		return Ships.send(data, shipId, os.time(), rng, config, items, forced)
 	end)
 	if ok == nil then
 		return false, "not_loaded"
@@ -86,8 +89,21 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 	})
 	-- A chest opens with the first unload; the client shows it after the
 	-- crates (SPEC_ENGAGEMENT §6.4, peak-end).
+	local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
+	if result.firstUnload then
+		local data = PlayerData.get(player)
+		local chestId, scripted = nil, nil
+		if data ~= nil then
+			chestId, scripted = FtueEvents.scriptedChest(data, V, config)
+		end
+		if chestId ~= nil and scripted ~= nil then
+			local grantedOk, parts = RewardService.grant(player, scripted, "chest", result.seaId)
+			if grantedOk then
+				PlayerData.pushEvent(player, { kind = "chest", chest = chestId, parts = RewardService.summary(parts) })
+			end
+		end
+	end
 	if result.firstUnload and config.voyage.chestContents[result.event] ~= nil then
-		local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
 		local reward = Rewards.fromChest(result.event, V, rng, config)
 		local grantedOk, parts = RewardService.grant(player, reward, "chest", result.seaId)
 		if grantedOk then

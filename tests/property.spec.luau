@@ -27,6 +27,7 @@ local Gates = require("../src/shared/logic/Gates")
 local Boss = require("../src/shared/logic/Boss")
 local Rewards = require("../src/shared/logic/Rewards")
 local Onboarding = require("../src/shared/logic/Onboarding")
+local FtueEvents = require("../src/shared/logic/FtueEvents")
 local Slots = require("../src/shared/logic/Slots")
 local Market = require("../src/shared/logic/Market")
 local config = require("../src/shared/data/config")
@@ -240,12 +241,18 @@ local function runSequence(seed: number)
 		if RemoteGuard.validate(RemoteSchemas[name], args) then
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
 			if name == "Voyage_Send" then
-				Ships.send(data, a1, now, rng, config, items)
+				Ships.send(data, a1, now, rng, config, items, FtueEvents.forcedDeparture(data, config))
 			elseif name == "Voyage_Claim" then
 				local ok, result = Ships.claim(data, a1, now, config)
-				if ok and result.firstUnload and config.voyage.chestContents[result.event] ~= nil then
+				if ok and result.firstUnload then
 					local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
-					grant(Rewards.fromChest(result.event, V, rng, config))
+					local _, scripted = FtueEvents.scriptedChest(data, V, config)
+					if scripted ~= nil then
+						grant(scripted)
+					end
+					if config.voyage.chestContents[result.event] ~= nil then
+						grant(Rewards.fromChest(result.event, V, rng, config))
+					end
 				end
 			elseif name == "Warehouse_Sell" then
 				if Warehouse.seaOf(a1, config) ~= nil then

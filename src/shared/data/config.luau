@@ -220,6 +220,20 @@ config.ftue = {
 	-- §2; owner decision after the stage 2 early estimate), then it comes
 	-- with a second boat.
 	dock2 = { sea = 2, notBeforeSeconds = 240 },
+	-- Income is deterministic until untilSeconds of play: departures roll
+	-- no event (mutations, chests), randomness is only in eggs (owner
+	-- decision after the stage 2 scenario simulation: departure events were
+	-- all of the gates' spread). Instead one scripted chest with fixed
+	-- coins (vMultiple x that voyage's V) comes with the first voyage
+	-- returning after afterSeconds -- tied to time, not a voyage number, so
+	-- a slow player gets it at the same moment. afterSeconds 450 (7:30) is
+	-- the middle of the longest pause of the SPEC_ENGAGEMENT §2 timeline
+	-- (6:00 first merge -> 9:00 gate 3). vMultiple PROVISIONAL until the
+	-- scenario simulation sets it for gate 3 at ~9:00.
+	quietEvents = {
+		untilSeconds = 600,
+		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 3 },
+	},
 }
 
 -- Ship classes. Slot counts per item kind (GAME_DESIGN §4); the stage 2
