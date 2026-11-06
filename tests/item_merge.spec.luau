@@ -99,10 +99,13 @@ t:test("merging never creates copies: normal-equivalents stay the same", functio
 			+ 15 * Items.count(data, "sail_burlap", "rainbow")
 	end
 	local before = equivalents()
-	while Items.merge(data, "sail_burlap", "normal", config, items) do
+	local merges = 0
+	for _, variant in { "normal", "gold" } do
+		while Items.merge(data, "sail_burlap", variant, config, items) do
+			merges += 1
+		end
 	end
-	while Items.merge(data, "sail_burlap", "gold", config, items) do
-	end
+	Testkit.expectEqual(merges, 6, "17 normal -> 5 gold (2 left) -> 1 rainbow")
 	Testkit.expectEqual(equivalents(), before)
 	Testkit.expectEqual(Items.count(data, "sail_burlap", "rainbow"), 1)
 end)
