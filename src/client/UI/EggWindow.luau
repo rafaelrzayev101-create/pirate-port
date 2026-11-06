@@ -253,10 +253,22 @@ function EggWindow.init()
 		Name = "Skip",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -90),
-		Size = UDim2.fromOffset(200, 52),
+		Size = UDim2.fromOffset(200, 56),
 		BackgroundColor3 = Theme.panelLight,
 		Text = Strings.eggs.skip,
 	})
+	-- Short phone screens: shrink the card and the egg, never below 0.8 so
+	-- the 56 px buttons stay above the 44 px minimum.
+	local scale = make("UIScale", { Scale = 1 })
+	local function fit()
+		local camera = workspace.CurrentCamera
+		local height = if camera then camera.ViewportSize.Y else 720
+		scale.Scale = math.clamp(height / 450, 0.8, 1)
+	end
+	fit()
+	if workspace.CurrentCamera ~= nil then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
 	overlay = make("Frame", {
 		Name = "EggWindow",
 		Size = UDim2.fromScale(1, 1),
@@ -266,7 +278,17 @@ function EggWindow.init()
 		Active = true,
 		ZIndex = 40,
 		Parent = Hud.gui,
-	}, { egg, cardFrame, skipButton })
+	}, {
+		-- The scale sits on a centred container, so the dark backdrop still
+		-- covers the whole screen.
+		make("Frame", {
+			Name = "Content",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+		}, { egg, cardFrame, skipButton, scale }),
+	})
 
 	skipButton.Activated:Connect(function()
 		skipRequested = true

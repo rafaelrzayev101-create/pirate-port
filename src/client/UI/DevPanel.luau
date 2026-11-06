@@ -86,10 +86,17 @@ function DevPanel.init()
 		make("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 4),
-			Size = UDim2.fromOffset(760, 44),
+			Size = UDim2.new(1, -24, 0, 44),
 			BackgroundColor3 = Color3.fromRGB(30, 30, 30),
 			BackgroundTransparency = 0.3,
-		}, { Build.corner(8), status, forceButton, testButton, resetButton }),
+		}, {
+			Build.corner(8),
+			make("UISizeConstraint", { MaxSize = Vector2.new(760, 44) }),
+			status,
+			forceButton,
+			testButton,
+			resetButton,
+		}),
 	})
 
 	-- Client-only preview of the reward feedback; changes no data.

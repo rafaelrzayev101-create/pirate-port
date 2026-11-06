@@ -146,19 +146,29 @@ function Hud.init()
 		}),
 	})
 
+	-- Up to four actions can show at once (fight, claim, send, sell): a
+	-- grid growing from the bottom-right corner, left of the menu column,
+	-- two per row on phones so it stays between the controls.
+	local touch = isTouchFirst()
+	local cell = if touch then Vector2.new(132, 52) else Vector2.new(170, 60)
+	local perRow = if touch then 2 else 3
 	actionRow = make("Frame", {
 		Name = "Actions",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -12, 1, if isTouchFirst() then -170 else -84),
-		Size = UDim2.fromOffset(360, 60),
+		Position = UDim2.new(1, -96, 1, if touch then -150 else -84),
+		Size = UDim2.fromOffset(perRow * cell.X + (perRow - 1) * 8, 2 * cell.Y + 8),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
-		make("UIListLayout", {
+		make("UIGridLayout", {
+			CellSize = UDim2.fromOffset(cell.X, cell.Y),
+			CellPadding = UDim2.fromOffset(8, 8),
 			FillDirection = Enum.FillDirection.Horizontal,
+			FillDirectionMaxCells = perRow,
+			StartCorner = Enum.StartCorner.BottomRight,
 			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 10),
 		}),
 	})
 
