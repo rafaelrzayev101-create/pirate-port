@@ -46,9 +46,11 @@ FtuePolicy.inputs = {
 	ftueBoostCeiling = 5, -- owner: must stay below 5 (sea 2 resource is x5)
 }
 
--- Frozen sea 2 purchase list. Derived ONCE by the SPEC_SYSTEMS §1
--- reference rule (buy only if the gate comes sooner; pick the biggest time
--- gain) on the deterministic early estimate, then written here verbatim.
+-- Frozen sea 2 purchase list. Derived by the SPEC_SYSTEMS §1 reference
+-- rule (buy only if the gate comes sooner; pick the biggest time gain) on
+-- the early estimate of the game as it is now (deterministic first ten
+-- minutes, scripted chest), then written here verbatim. Re-derived after
+-- the owner's decision on departure events (stage 2, commit 19).
 -- FtueEstimate re-derives it on every run and reports a mismatch as policy
 -- drift: if the mechanics change, regenerate it here and rerun both reports.
 -- Entries: "board_boat2", "cargo", "speed".
@@ -62,9 +64,9 @@ FtuePolicy.sea2Purchases = {
 	"speed",
 	"speed",
 	"speed",
-	"cargo",
-	"cargo",
 	"speed",
+	"cargo",
+	"cargo",
 	"speed",
 	"cargo",
 	"cargo",

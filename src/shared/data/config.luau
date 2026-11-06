@@ -201,12 +201,12 @@ config.seas = {
 
 -- SPEC_ENGAGEMENT §2, first minutes. `boost` is ftueBoost: it multiplies
 -- revenue from fish (sea 1's resource) until the first sale of sea-2 cargo
--- and must stay below 5. PROVISIONAL: 4.2 is the early estimate's median
--- fit (reports/stage1.md, FtueEstimate); the scenario simulation retunes
--- it. The first sale happens by itself autoSellDelaySeconds after the
--- first unload (the conveyor ride, 0:25 -> 0:30 in §2).
+-- and must stay below 5. 4.17 is the smallest value putting gate 2 at 3:00
+-- in the scenario simulation (reports/stage2_ftue.md). The first sale
+-- happens by itself autoSellDelaySeconds after the first unload (the
+-- conveyor ride, 0:25 -> 0:30 in §2).
 config.ftue = {
-	boost = 4.2,
+	boost = 4.17,
 	autoSellDelaySeconds = 5,
 	-- Cargo/speed level buttons stay hidden (and the server refuses them)
 	-- until this sea is open, so the first minutes show one goal and the
@@ -228,11 +228,11 @@ config.ftue = {
 	-- returning after afterSeconds -- tied to time, not a voyage number, so
 	-- a slow player gets it at the same moment. afterSeconds 450 (7:30) is
 	-- the middle of the longest pause of the SPEC_ENGAGEMENT §2 timeline
-	-- (6:00 first merge -> 9:00 gate 3). vMultiple PROVISIONAL until the
-	-- scenario simulation sets it for gate 3 at ~9:00.
+	-- (6:00 first merge -> 9:00 gate 3). vMultiple 2 (a silver chest's low
+	-- end) is the smallest putting gate 3 at 9:00 in the scenario simulation.
 	quietEvents = {
 		untilSeconds = 600,
-		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 3 },
+		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 2 },
 	},
 }
 
@@ -268,13 +268,12 @@ config.bosses = {
 
 -- Shipyard goods (SPEC_SYSTEMS §9 Shipyard_Buy). The first boards cost
 -- about 90% of the first voyage's revenue, so at 0:45 the player can afford
--- exactly them (owner decision): round(0.9 * 28 fish * ftueBoost 4.2) =
--- 106. PROVISIONAL with ftueBoost; the scenario simulation sets the final
--- value. A board needs an empty hull slot and is capped by
--- profile.shipyard.boardsBought < hull slots in the fleet.
+-- exactly them (owner decision): round(0.9 * 28 fish * ftueBoost 4.17) =
+-- round(0.9 * 116.7) = 105. A board needs an empty hull slot and is capped
+-- by profile.shipyard.boardsBought < hull slots in the fleet.
 config.shipyard = {
 	goods = {
-		plank_pine = { itemId = "plank_pine", price = 106 },
+		plank_pine = { itemId = "plank_pine", price = 105 },
 	},
 }
 

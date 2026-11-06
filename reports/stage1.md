@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-06 02:01:58 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-06 11:43:11 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -283,35 +283,36 @@ Sharing the market never speeds the gate up (>=1x) in every sampled sea -- PASS
 
 Direction check -- bigger K / faster decay never slower, smaller K / slower decay never faster: PASS
 
-## Early FTUE window estimate (stage 2, commit 2)
+## Early FTUE window estimate (stage 2)
 
 Scripted first-minutes player on the calibrated r and c0, buying by
 `tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules
-(cargo fixed at departure, warehouse 200, sale after the conveyor).
-Checked: 300 seeds with real departure rolls (mutations, chest coins and
-the coins boost; chest eggs, items and luck give no coins), ftueBoost
-fitted so the MEDIAN gate 2 is 3:00. For context, two deterministic runs:
-events at expected value (revenue x1.148, chest coins 0.177 V per voyage) and
-no events at all (a pessimistic bound). The sea-2 list is derived once on
-the expected-value run by the SPEC_SYSTEMS §1 rule and frozen.
+(cargo fixed at departure, warehouse 200, sale after the conveyor). The
+scenario simulation (reports/stage2_ftue.md) repeats it on the game's own
+modules. Checked column: the game now -- no departure events in the first
+ten minutes and one scripted chest (config.ftue.quietEvents). The other
+columns are the design before the owner's decision, when every departure
+rolled its event: 300 seeds with real rolls (boost fitted on the median),
+events at expected value (revenue x1.148, chest coins 0.177 V per voyage), and
+no events at all.
 
 Inputs: r = 84 units/min per ship, c0 = 10, board +25% cargo, board price = round(0.9 x first voyage revenue).
 Timing: first send 5s, claim 1s after return, sale 5s after claim, hint -> action 15s, gate 3s, crab fight 4s; dock 2 not before 4:00.0, crab not before 5:00.0.
 
-| | Seeds, median (checked) | Seeds, p10 .. p90 | Expected value | No events | Target | OK |
-| --- | --- | --- | --- | --- | --- | --- |
-| ftueBoost | 4.20 | -- | 3.42 | 4.17 | < 5 | PASS |
-| Board price | 106 | -- | 86 | 105 | ~0.9 x first voyage | info |
-| Gate 2 | 3:01.0 | 1:58.0 .. 3:01.0 | 3:01.0 | 3:01.0 | 3:00 +/- 20s | PASS |
-| Gate 3 | 8:31.8 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
-| Frozen list = re-derived | identical | -- | -- | -- | identical | PASS |
+| | The game now (checked) | Before: seeds median | Before: seeds p10 .. p90 | Before: expected value | No events | Target | OK |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ftueBoost | 4.17 | 4.20 | -- | 3.42 | 4.17 | < 5 | PASS |
+| Board price | 105 | 106 | -- | 86 | 105 | ~0.9 x first voyage | info |
+| Gate 2 | 3:01.0 | 3:01.0 | 1:58.0 .. 3:01.0 | 3:01.0 | 3:01.0 | 3:00 +/- 20s | PASS |
+| Gate 3 | 9:00.2 | 8:33.2 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
+| Frozen list = re-derived (the game now) | identical | -- | -- | -- | -- | identical | PASS |
 
-First voyage: 28 fish, 117.6 coins with the checked boost.
-Timeline (expected-value run): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 8:26.8; levels at gate 3: cargo 6, speed 11.
+First voyage: 28 fish, 116.7 coins with the checked boost.
+Timeline (the game now): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 9:00.2; levels at gate 3: cargo 6, speed 11.
 Largest single voyage: 130 units (warehouse 200); claims that overflowed: 1.
 
-Sea-2 purchase list, frozen: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> speed -> cargo -> cargo -> cargo -> cargo -> speed
+Sea-2 purchase list, frozen: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> cargo -> cargo -> cargo -> cargo -> speed
 
-Re-derived (expected-value run): speed @3:19.0 -> board_boat2 @4:05.0 -> speed @4:05.2 -> speed @4:05.5 -> speed @4:05.8 -> speed @4:47.0 -> speed @4:47.2 -> speed @4:47.5 -> speed @4:47.8 -> cargo @4:48.0 -> cargo @5:19.0 -> speed @5:19.2 -> speed @5:19.5 -> cargo @5:20.2 -> cargo @5:20.5 -> cargo @5:20.8 -> cargo @5:21.0 -> speed @5:21.2
+Re-derived (the game now): speed @3:19.0 -> board_boat2 @4:05.0 -> speed @4:05.2 -> speed @4:05.5 -> speed @4:47.0 -> speed @4:47.2 -> speed @4:47.5 -> speed @4:47.8 -> speed @5:19.0 -> speed @5:19.2 -> cargo @5:19.5 -> cargo @5:19.8 -> speed @5:22.8 -> cargo @5:23.0 -> cargo @5:23.2 -> cargo @5:23.5 -> cargo @5:50.2 -> speed @5:50.5
 
 Early FTUE estimate: PASS

@@ -97,7 +97,7 @@ export type Options = {
 	plankPrice: number,
 	stopAfterGate2: boolean,
 	purchases: "greedy" | { string },
-	events: "none" | "expected" | "random",
+	events: "none" | "expected" | "random" | "current",
 	seed: number?,
 	cfg: any,
 }
@@ -110,6 +110,7 @@ function FtueEstimate.simulate(opts: Options)
 		mutationFactor, chestCoinsPerV = FtueEstimate.expectedEvents(cfg)
 	end
 	local pendingChestCoins = 0
+	local scriptedGiven = false
 	-- "random": real departure rolls (rolled at return here; same odds).
 	local rng = nil
 	if opts.events == "random" then
@@ -296,6 +297,18 @@ function FtueEstimate.simulate(opts: Options)
 				boat.returnAt = nil
 				local V = boat.voyageCargo * cfg.seas[boat.voyageSea].baseValue
 				pendingChestCoins += chestCoinsPerV * V
+				-- The game now (config.ftue.quietEvents): no departure events in
+				-- the first minutes, one scripted chest on the first unload after
+				-- its time.
+				local scripted = cfg.ftue.quietEvents.scriptedChest
+				if
+					opts.events == "current"
+					and not scriptedGiven
+					and t + timing.claimDelaySeconds >= scripted.afterSeconds
+				then
+					scriptedGiven = true
+					pendingChestCoins += scripted.vMultiple * V
+				end
 				boat.voyageMultiplier = 1
 				if rng ~= nil then
 					local rolled = VoyageEvents.roll(rng, chestPity, cfg)
@@ -440,7 +453,7 @@ function FtueEstimate.simulate(opts: Options)
 end
 
 -- Smallest boost (step 0.01) whose gate-2 time is closest to 3:00.
-function FtueEstimate.fitBoost(cfg, events: "none" | "expected" | "random"): (number, number)
+function FtueEstimate.fitBoost(cfg, events: "none" | "expected" | "random" | "current"): (number, number)
 	local bestBoost, bestTime, bestError = nil, nil, math.huge
 	for step = 100, 800 do
 		local boost = step / 100
@@ -538,7 +551,7 @@ function FtueEstimate.fitBoostSeeded(cfg, seeds: number): number
 	return best
 end
 
-local function deterministic(cfg, events: "none" | "expected", purchases: "greedy" | { string })
+local function deterministic(cfg, events: "none" | "expected" | "current", purchases: "greedy" | { string })
 	local boost, gate2Time = FtueEstimate.fitBoost(cfg, events)
 	local plankPrice = FtueEstimate.plankPriceFor(boost, cfg)
 	local result = FtueEstimate.simulate({
@@ -556,10 +569,11 @@ function FtueEstimate.run()
 	local cfg = config
 	local frozen = FtuePolicy.sea2Purchases
 
-	-- The list is derived on the expected-value run, then frozen.
-	local derivation = deterministic(cfg, "expected", "greedy")
-	local expectedRun = deterministic(cfg, "expected", frozen)
-	local bound = deterministic(cfg, "none", frozen)
+	-- Checked: the game now (config.ftue.quietEvents: deterministic income
+	-- in the first minutes, one scripted chest). The list is derived here by
+	-- the SPEC_SYSTEMS §1 rule and must equal the frozen one.
+	local derivation = deterministic(cfg, "current", "greedy")
+	local current = deterministic(cfg, "current", frozen)
 	local derivedKinds = {}
 	for _, entry in derivation.result.purchases do
 		table.insert(derivedKinds, entry.kind)
@@ -569,18 +583,19 @@ function FtueEstimate.run()
 		drift = drift or frozen[index] ~= kind
 	end
 
-	-- Checked: real rolls, boost fitted on the median gate 2.
-	local boost = FtueEstimate.fitBoostSeeded(cfg, SEEDS)
-	local plankPrice = FtueEstimate.plankPriceFor(boost, cfg)
-	local gate2, gate3 = FtueEstimate.seededGates(cfg, boost, plankPrice, frozen, false, SEEDS)
-	local gate2Median, gate3Median = percentile(gate2, 0.5), percentile(gate3, 0.5)
+	-- Context: before the owner's decision, every departure rolled its event.
+	local expectedRun = deterministic(cfg, "expected", frozen)
+	local bound = deterministic(cfg, "none", frozen)
+	local seededBoost = FtueEstimate.fitBoostSeeded(cfg, SEEDS)
+	local gate2, gate3 =
+		FtueEstimate.seededGates(cfg, seededBoost, FtueEstimate.plankPriceFor(seededBoost, cfg), frozen, false, SEEDS)
 
-	local boostOk = boost < inputs.ftueBoostCeiling
-	local gate2Ok = math.abs(gate2Median - GATE2_TARGET) <= GATE2_TOLERANCE
-	local gate3Ok = math.abs(gate3Median - GATE3_TARGET) <= GATE3_TOLERANCE
+	local replay = current.result
+	local boostOk = current.boost < inputs.ftueBoostCeiling
+	local gate2Ok = math.abs(current.gate2Time - GATE2_TARGET) <= GATE2_TOLERANCE
+	local gate3Ok = replay.gate3At ~= nil and math.abs(replay.gate3At - GATE3_TARGET) <= GATE3_TOLERANCE
 	local passed = boostOk and gate2Ok and gate3Ok and not drift
 	local mutationFactor, chestCoinsPerV = FtueEstimate.expectedEvents(cfg)
-	local replay = expectedRun.result
 
 	local function verdict(ok: boolean): string
 		return if ok then "PASS" else "FAIL"
@@ -590,21 +605,22 @@ function FtueEstimate.run()
 	end
 
 	local lines = {
-		"## Early FTUE window estimate (stage 2, commit 2)",
+		"## Early FTUE window estimate (stage 2)",
 		"",
 		"Scripted first-minutes player on the calibrated r and c0, buying by",
 		"`tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules",
-		"(cargo fixed at departure, warehouse 200, sale after the conveyor).",
-		`Checked: {SEEDS} seeds with real departure rolls (mutations, chest coins and`,
-		"the coins boost; chest eggs, items and luck give no coins), ftueBoost",
-		"fitted so the MEDIAN gate 2 is 3:00. For context, two deterministic runs:",
+		"(cargo fixed at departure, warehouse 200, sale after the conveyor). The",
+		"scenario simulation (reports/stage2_ftue.md) repeats it on the game's own",
+		"modules. Checked column: the game now -- no departure events in the first",
+		"ten minutes and one scripted chest (config.ftue.quietEvents). The other",
+		"columns are the design before the owner's decision, when every departure",
+		`rolled its event: {SEEDS} seeds with real rolls (boost fitted on the median),`,
 		string.format(
-			"events at expected value (revenue x%.3f, chest coins %.3f V per voyage) and",
+			"events at expected value (revenue x%.3f, chest coins %.3f V per voyage), and",
 			mutationFactor,
 			chestCoinsPerV
 		),
-		"no events at all (a pessimistic bound). The sea-2 list is derived once on",
-		"the expected-value run by the SPEC_SYSTEMS §1 rule and frozen.",
+		"no events at all.",
 		"",
 		string.format(
 			"Inputs: r = %s units/min per ship, c0 = %s, board +%d%% cargo, board price = round(%.1f x first voyage revenue).",
@@ -625,25 +641,28 @@ function FtueEstimate.run()
 			clock(inputs.bossAtSeconds)
 		),
 		"",
-		"| | Seeds, median (checked) | Seeds, p10 .. p90 | Expected value | No events | Target | OK |",
-		"| --- | --- | --- | --- | --- | --- | --- |",
+		"| | The game now (checked) | Before: seeds median | Before: seeds p10 .. p90 | Before: expected value | No events | Target | OK |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- |",
 		string.format(
-			"| ftueBoost | %.2f | -- | %.2f | %.2f | < %d | %s |",
-			boost,
+			"| ftueBoost | %.2f | %.2f | -- | %.2f | %.2f | < %d | %s |",
+			current.boost,
+			seededBoost,
 			expectedRun.boost,
 			bound.boost,
 			inputs.ftueBoostCeiling,
 			verdict(boostOk)
 		),
 		string.format(
-			"| Board price | %d | -- | %d | %d | ~0.9 x first voyage | info |",
-			plankPrice,
+			"| Board price | %d | %d | -- | %d | %d | ~0.9 x first voyage | info |",
+			current.plankPrice,
+			FtueEstimate.plankPriceFor(seededBoost, cfg),
 			expectedRun.plankPrice,
 			bound.plankPrice
 		),
 		string.format(
-			"| Gate 2 | %s | %s | %s | %s | 3:00 +/- %ds | %s |",
-			clock(gate2Median),
+			"| Gate 2 | %s | %s | %s | %s | %s | 3:00 +/- %ds | %s |",
+			clock(current.gate2Time),
+			clock(percentile(gate2, 0.5)),
 			spread(gate2),
 			clock(expectedRun.gate2Time),
 			clock(bound.gate2Time),
@@ -651,16 +670,17 @@ function FtueEstimate.run()
 			verdict(gate2Ok)
 		),
 		string.format(
-			"| Gate 3 | %s | %s | %s | %s | 9:00 +/- %ds | %s |",
-			clock(gate3Median),
-			spread(gate3),
+			"| Gate 3 | %s | %s | %s | %s | %s | 9:00 +/- %ds | %s |",
 			clock(replay.gate3At),
+			clock(percentile(gate3, 0.5)),
+			spread(gate3),
+			clock(expectedRun.result.gate3At),
 			clock(bound.result.gate3At),
 			GATE3_TOLERANCE,
 			verdict(gate3Ok)
 		),
 		string.format(
-			"| Frozen list = re-derived | %s | -- | -- | -- | identical | %s |",
+			"| Frozen list = re-derived (the game now) | %s | -- | -- | -- | -- | identical | %s |",
 			if drift then "differs" else "identical",
 			verdict(not drift)
 		),
@@ -668,10 +688,10 @@ function FtueEstimate.run()
 		string.format(
 			"First voyage: %d fish, %.1f coins with the checked boost.",
 			FtueEstimate.boatCargo(1, nil, 0, cfg),
-			FtueEstimate.firstVoyageRevenue(boost, cfg)
+			FtueEstimate.firstVoyageRevenue(current.boost, cfg)
 		),
 		string.format(
-			"Timeline (expected-value run): board %s, gate 2 %s, dock 2 %s, crab chest %s, merge %s, boost ends %s, gate 3 %s; levels at gate 3: cargo %d, speed %d.",
+			"Timeline (the game now): board %s, gate 2 %s, dock 2 %s, crab chest %s, merge %s, boost ends %s, gate 3 %s; levels at gate 3: cargo %d, speed %d.",
 			clock(replay.plankBoughtAt),
 			clock(replay.gate2At),
 			clock(replay.dockBuiltAt),
@@ -691,7 +711,7 @@ function FtueEstimate.run()
 		"",
 		`Sea-2 purchase list, frozen: {listText(frozen)}`,
 		"",
-		`Re-derived (expected-value run): {listText(derivation.result.purchases)}`,
+		`Re-derived (the game now): {listText(derivation.result.purchases)}`,
 		"",
 		`Early FTUE estimate: {verdict(passed)}`,
 		"",
