@@ -5,14 +5,16 @@ local Build = {}
 function Build.make(className: string, props: { [string]: any }?, children: { Instance }?): any
 	local instance = Instance.new(className)
 	local parent = nil
-	for key, value in props or {} do
+	local properties: { [string]: any } = props or {}
+	for key, value in properties do
 		if key == "Parent" then
 			parent = value
 		else
 			(instance :: any)[key] = value
 		end
 	end
-	for _, child in children or {} do
+	local childList: { Instance } = children or {}
+	for _, child in childList do
 		child.Parent = instance
 	end
 	if parent ~= nil then

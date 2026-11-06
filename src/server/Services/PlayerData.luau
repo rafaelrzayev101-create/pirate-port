@@ -152,10 +152,10 @@ end
 
 -- Runs `fn` on the player's data and schedules a sync. Returns whatever
 -- `fn` returns, or nil if the profile isn't loaded. `fn` must not yield.
-function PlayerData.update<T...>(player: Player, fn: (data: ProfileSchema.Profile) -> T...): T...
+function PlayerData.update(player: Player, fn: (data: ProfileSchema.Profile) -> ...any): ...any
 	local data = PlayerData.get(player)
 	if data == nil then
-		return nil :: any
+		return nil
 	end
 	dirty[player] = true
 	return fn(data)

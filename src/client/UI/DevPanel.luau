@@ -60,9 +60,11 @@ function DevPanel.init()
 	forceButton.Activated:Connect(function()
 		forcedIndex = forcedIndex % #FORCED + 1
 		local outcome = FORCED[forcedIndex]
-		forceButton.Text = string
-			.format(Strings.hud.forceEvent, outcome)(devRemotes:WaitForChild("Dev_ForceEvent") :: RemoteEvent)
-			:FireServer(outcome)
+		forceButton.Text = string.format(Strings.hud.forceEvent, outcome)
+		-- A local, not a parenthesised call on its own line: Luau would read
+		-- "(...)" there as calling the previous line's result.
+		local event = devRemotes:WaitForChild("Dev_ForceEvent") :: RemoteEvent
+		event:FireServer(outcome)
 	end)
 
 	local testButton = make("TextButton", {
@@ -105,7 +107,8 @@ function DevPanel.init()
 	end)
 
 	resetButton.Activated:Connect(function()
-		(devRemotes:WaitForChild("Dev_ResetProfile") :: RemoteEvent):FireServer()
+		local event = devRemotes:WaitForChild("Dev_ResetProfile") :: RemoteEvent
+		event:FireServer()
 	end)
 
 	State.onChanged(function(data)

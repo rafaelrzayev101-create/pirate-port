@@ -72,7 +72,8 @@ local function itemRow(order: number, itemId: string, variant: string, count: nu
 			Text = ItemView.effect(itemId, variant),
 		}),
 	})
-	for index, button in buttons or {} do
+	local buttonList: { TextButton } = buttons or {}
+	for index, button in buttonList do
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -10 - (index - 1) * 116, 0.5, 0)
 		button.Size = UDim2.fromOffset(108, 48)

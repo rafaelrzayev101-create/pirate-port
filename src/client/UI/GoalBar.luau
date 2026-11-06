@@ -35,12 +35,13 @@ local pulseTween: Tween? = nil
 local function setPulse(on: boolean)
 	if on and pulseTween == nil then
 		stroke.Transparency = 0
-		pulseTween = TweenService:Create(
+		local tween = TweenService:Create(
 			stroke,
 			TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 			{ Transparency = 0.8 }
 		)
-		pulseTween:Play()
+		pulseTween = tween
+		tween:Play()
 	elseif not on and pulseTween ~= nil then
 		pulseTween:Cancel()
 		pulseTween = nil

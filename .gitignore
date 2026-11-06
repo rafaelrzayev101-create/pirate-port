@@ -26,3 +26,8 @@ wally_installed.lock
 .DS_Store
 *.swp
 .vscode/
+
+# luau-lsp: Roblox type definitions (downloaded by tools/typecheck.sh) and
+# the Rojo sourcemap it generates.
+/.luau-lsp/
+/sourcemap.json

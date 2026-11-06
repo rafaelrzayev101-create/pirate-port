@@ -1,5 +1,8 @@
 -- Studio-only test tools. Outside Studio nothing here is created, so a
--- live client has no Remote to call.
+-- live client has no Remote to call. The start-up require check lives next
+-- to it as its own scripts (src/server/RequireCheck.server.luau and
+-- src/client/RequireCheck.client.luau): it has to run even when this
+-- service's own requires, or Main's, are broken.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
