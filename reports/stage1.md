@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-07 15:28:26 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-07 15:33:57 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -138,8 +138,11 @@ Sequences reaching voyage 30 without a natural silver-or-better chest (N = 10000
 
 ## Reference player: time to each gate (SPEC_SYSTEMS §1)
 
-Each row is the mean of 200 independent trajectories (a single seed
-is dominated by chest-luck noise, especially in cheap early seas).
+Each row is over 200 independent trajectories: the mean (a single
+seed is dominated by chest-luck noise, especially in cheap early seas),
+the median and p10 .. p90. The +/-20% check uses the mean. Median and
+percentiles: the round(p * (n - 1)) + 1-th of the n sorted trajectories
+(for n = 200 the median is the upper of the two middle values).
 Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class
 rule (CostCurve.upgradePrice: cost scales x10 per furthest sea, rounded
 up to a whole coin, levels reset each sea) -- this is the run
@@ -151,60 +154,62 @@ variant (100 * 1.15^L) with levels carried across seas.
 Fleet = sum of ships: r=84 units/min per ship at level 0, one ship
 in sea 1, two staggered from sea 2 (SPEC_SYSTEMS §1). r and
 c0=10 were calibrated on seas 2-3 (tools/sim/CalibrateReference.luau):
-run (b) matches T(2) and T(3), and its upgrades cut time by 30-40% vs
-run (a). Seas 4-9 are the held-out check. The closest fit on seas 2-3,
-r=80 (-3.2% / +2.7%), put held-out sea 7 at +21.6%; the owner chose
-r=84 (-7.0% / -0.4%), which keeps every sea inside +/-20%. The drift
-of ~23 points from sea 2 to sea 7 at any r is an open question for
-stage 3 (SPEC_SYSTEMS §11).
+targets: run (b) lands on T(2) and T(3), and its upgrades cut time by
+30-40% vs run (a). Seas 4-9 are the held-out check.
+Run (b) at r=84: sea 2 -> 3 -7.0% mean / -3.7% median, sea 3 -> 4 -0.4% mean / +5.6% median; upgrades cut time by 39% / 37% on seas 2 / 3.
+The closest fit on seas 2-3, r=80 (same seeds): sea 2 -> 3 -3.2% mean / -0.5% median, sea 3 -> 4 +2.7% mean / +7.8% median, held-out sea 7 -> 8 +21.6% mean / +25.2% median; the owner chose r=84 (SPEC_SYSTEMS §1).
+The drift from sea 2 to sea 7 is an open question for stage 3 (SPEC_SYSTEMS §11).
+Drift from sea 2 to sea 7 in run (b): 23.4 points by the mean, 28.5 by the median.
 Upgrades cut time by 33.9%-39.0% vs run (a) over seas 2-9.
 The cargo model (r, smoothed milestones) stays a stand-in until stage 3
 ship/plank/power content replaces it with real data.
 
 ### (a) No purchases
 
-| Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 8.4 | +179.1% | 0.0 | 0.0 | 84 | 27.9% | info |
-| 2 -> 3 | 6 | 9.1 | +51.4% | 0.0 | 0.0 | 168 | 21.3% | info |
-| 3 -> 4 | 12 | 18.9 | +57.5% | 0.0 | 0.0 | 168 | 15.7% | info |
-| 4 -> 5 | 24 | 39.3 | +63.8% | 0.0 | 0.0 | 168 | 14.2% | info |
-| 5 -> 6 | 48 | 85.1 | +77.4% | 0.0 | 0.0 | 168 | 10.5% | info |
-| 6 -> 7 | 96 | 172.2 | +79.4% | 0.0 | 0.0 | 168 | 12.4% | info |
-| 7 -> 8 | 192 | 338.2 | +76.2% | 0.0 | 0.0 | 168 | 13.9% | info |
-| 8 -> 9 | 384 | 646.2 | +68.3% | 0.0 | 0.0 | 168 | 13.9% | info |
-| 9 -> 10 | 768 | 1271.8 | +65.6% | 0.0 | 0.0 | 168 | 12.6% | info |
-Cumulative time to sea 7: 333.0 min (target ~189 min) (info)
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (mean) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 8.4 | +179.1% | 9.3 | +211.1% | 5.3 .. 10.3 | 0.0 | 0.0 | 84 | 27.9% | info |
+| 2 -> 3 | 6 | 9.1 | +51.4% | 9.8 | +62.5% | 5.6 .. 11.2 | 0.0 | 0.0 | 168 | 21.3% | info |
+| 3 -> 4 | 12 | 18.9 | +57.5% | 20.0 | +66.7% | 14.0 .. 23.0 | 0.0 | 0.0 | 168 | 15.7% | info |
+| 4 -> 5 | 24 | 39.3 | +63.8% | 40.0 | +66.7% | 27.5 .. 50.0 | 0.0 | 0.0 | 168 | 14.2% | info |
+| 5 -> 6 | 48 | 85.1 | +77.4% | 90.0 | +87.5% | 60.0 .. 102.0 | 0.0 | 0.0 | 168 | 10.5% | info |
+| 6 -> 7 | 96 | 172.2 | +79.4% | 180.0 | +87.5% | 120.0 .. 210.0 | 0.0 | 0.0 | 168 | 12.4% | info |
+| 7 -> 8 | 192 | 338.2 | +76.2% | 360.0 | +87.5% | 210.0 .. 420.0 | 0.0 | 0.0 | 168 | 13.9% | info |
+| 8 -> 9 | 384 | 646.2 | +68.3% | 660.0 | +71.9% | 480.0 .. 780.0 | 0.0 | 0.0 | 168 | 13.9% | info |
+| 9 -> 10 | 768 | 1271.8 | +65.6% | 1320.0 | +71.9% | 960.0 .. 1500.0 | 0.0 | 0.0 | 168 | 12.6% | info |
+Cumulative time to sea 7: mean 333.0 min, median 340.0 (p10 .. p90 275.6 .. 384.8) (target ~189 min) (info)
 
 ### (b) Ship-class rule (checked)
 
-| Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 5.2 | +73.4% | 6.8 | 10.7 | 177 | 26.1% | info |
-| 2 -> 3 | 6 | 5.6 | -7.0% | 7.1 | 10.9 | 366 | 18.9% | PASS |
-| 3 -> 4 | 12 | 11.9 | -0.4% | 7.3 | 10.8 | 367 | 15.2% | PASS |
-| 4 -> 5 | 24 | 24.8 | +3.3% | 6.8 | 10.7 | 364 | 14.5% | PASS |
-| 5 -> 6 | 48 | 51.9 | +8.1% | 7.3 | 10.7 | 366 | 14.4% | PASS |
-| 6 -> 7 | 96 | 109.7 | +14.3% | 7.3 | 10.7 | 361 | 13.2% | PASS |
-| 7 -> 8 | 192 | 223.5 | +16.4% | 7.4 | 10.8 | 363 | 13.0% | PASS |
-| 8 -> 9 | 384 | 411.8 | +7.2% | 6.9 | 10.8 | 367 | 16.4% | PASS |
-| 9 -> 10 | 768 | 802.6 | +4.5% | 7.8 | 10.9 | 382 | 14.6% | PASS |
-Cumulative time to sea 7: 209.1 min (target ~189 min) -- PASS
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (mean) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 5.2 | +73.4% | 5.5 | +82.0% | 3.5 .. 6.5 | 6.8 | 10.7 | 177 | 26.1% | info |
+| 2 -> 3 | 6 | 5.6 | -7.0% | 5.8 | -3.7% | 4.2 .. 6.5 | 7.1 | 10.9 | 366 | 18.9% | PASS |
+| 3 -> 4 | 12 | 11.9 | -0.4% | 12.7 | +5.6% | 8.2 .. 14.4 | 7.3 | 10.8 | 367 | 15.2% | PASS |
+| 4 -> 5 | 24 | 24.8 | +3.3% | 25.3 | +5.3% | 18.1 .. 30.0 | 6.8 | 10.7 | 364 | 14.5% | PASS |
+| 5 -> 6 | 48 | 51.9 | +8.1% | 54.3 | +13.0% | 37.4 .. 65.7 | 7.3 | 10.7 | 366 | 14.4% | PASS |
+| 6 -> 7 | 96 | 109.7 | +14.3% | 116.1 | +20.9% | 70.8 .. 134.0 | 7.3 | 10.7 | 361 | 13.2% | PASS |
+| 7 -> 8 | 192 | 223.5 | +16.4% | 239.6 | +24.8% | 168.9 .. 268.9 | 7.4 | 10.8 | 363 | 13.0% | PASS |
+| 8 -> 9 | 384 | 411.8 | +7.2% | 433.2 | +12.8% | 268.1 .. 497.5 | 6.9 | 10.8 | 367 | 16.4% | PASS |
+| 9 -> 10 | 768 | 802.6 | +4.5% | 831.3 | +8.2% | 635.3 .. 931.3 | 7.8 | 10.9 | 382 | 14.6% | PASS |
+Cumulative time to sea 7: mean 209.1 min, median 213.2 (p10 .. p90 173.9 .. 242.7) (target ~189 min) -- by the mean: PASS
+
+By the median outside +/-20%: 6 -> 7 (+20.9%), 7 -> 8 (+24.8%) (info: the criterion is the mean until owner question 2 in docs/plans/stage2.md is answered).
 
 ### (c) Disproven flat cost, persistent levels (comparison only)
 
-| Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 8.5 | +183.7% | 0.0 | 0.0 | 84 | 23.7% | info |
-| 2 -> 3 | 6 | 5.6 | -7.5% | 7.0 | 10.8 | 364 | 18.7% | info |
-| 3 -> 4 | 12 | 4.7 | -60.7% | 23.4 | 23.7 | 933 | 14.8% | info |
-| 4 -> 5 | 24 | 4.6 | -80.8% | 39.4 | 37.4 | 2080 | 12.0% | info |
-| 5 -> 6 | 48 | 5.4 | -88.8% | 54.6 | 50.6 | 4058 | 13.8% | info |
-| 6 -> 7 | 96 | 7.5 | -92.2% | 71.6 | 66.5 | 7894 | 12.1% | info |
-| 7 -> 8 | 192 | 12.2 | -93.6% | 86.7 | 79.9 | 14559 | 15.8% | info |
-| 8 -> 9 | 384 | 17.9 | -95.3% | 104.8 | 96.8 | 29743 | 24.6% | info |
-| 9 -> 10 | 768 | 32.9 | -95.7% | 121.2 | 113.1 | 56348 | 45.7% | info |
-Cumulative time to sea 7: 36.3 min (target ~189 min) (info)
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (mean) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 8.5 | +183.7% | 9.3 | +211.1% | 5.0 .. 10.3 | 0.0 | 0.0 | 84 | 23.7% | info |
+| 2 -> 3 | 6 | 5.6 | -7.5% | 5.8 | -3.5% | 4.0 .. 6.5 | 7.0 | 10.8 | 364 | 18.7% | info |
+| 3 -> 4 | 12 | 4.7 | -60.7% | 4.9 | -59.3% | 3.3 .. 5.9 | 23.4 | 23.7 | 933 | 14.8% | info |
+| 4 -> 5 | 24 | 4.6 | -80.8% | 5.0 | -79.2% | 3.0 .. 5.5 | 39.4 | 37.4 | 2080 | 12.0% | info |
+| 5 -> 6 | 48 | 5.4 | -88.8% | 6.2 | -87.1% | 3.3 .. 6.2 | 54.6 | 50.6 | 4058 | 13.8% | info |
+| 6 -> 7 | 96 | 7.5 | -92.2% | 8.2 | -91.4% | 4.6 .. 8.3 | 71.6 | 66.5 | 7894 | 12.1% | info |
+| 7 -> 8 | 192 | 12.2 | -93.6% | 13.7 | -92.8% | 7.1 .. 13.8 | 86.7 | 79.9 | 14559 | 15.8% | info |
+| 8 -> 9 | 384 | 17.9 | -95.3% | 22.7 | -94.1% | 8.8 .. 22.7 | 104.8 | 96.8 | 29743 | 24.6% | info |
+| 9 -> 10 | 768 | 32.9 | -95.7% | 27.7 | -96.4% | 7.6 .. 68.1 | 121.2 | 113.1 | 56348 | 45.7% | info |
+Cumulative time to sea 7: mean 36.3 min, median 37.0 (p10 .. p90 31.2 .. 40.3) (target ~189 min) (info)
 
 ## Market: crowding and resource switching (SPEC_SYSTEMS §11 sim 4)
 

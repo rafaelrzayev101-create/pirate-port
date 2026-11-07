@@ -25,29 +25,43 @@ local TOLERANCE = 0.20 -- +/-20% per SPEC_SYSTEMS §1
 local LAST_SEA_TO_SIMULATE = 9 -- crossing into sea 10, the last gated sea
 local FIRST_CHECKED_SEA = 2 -- sea 1 is the FTUE scenario's job
 local TRIALS = 200
+-- The closest fit on seas 2-3 (SPEC_SYSTEMS §1, CalibrateReference), run
+-- here as well to show why the owner chose config's r instead.
+local CLOSEST_FIT_R = 80
 
 local function renderRun(title: string, run, checkPassFail: boolean): ({ string }, boolean)
 	local lines = { `### {title}`, "" }
 	table.insert(
 		lines,
-		"| Sea -> gate | Target T(n), min | Measured, min | Delta | Cargo L | Speed L | units/min | Chest share | OK |"
+		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (mean) |"
 	)
-	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 
 	local passed = true
+	local medianOutside = {}
 	for _, row in run.rows do
 		local checked = checkPassFail and row.seaIndex >= FIRST_CHECKED_SEA
 		local ok = not checked or math.abs(row.delta) <= TOLERANCE
 		passed = passed and ok
+		if checked and math.abs(row.medianDelta) > TOLERANCE then
+			table.insert(
+				medianOutside,
+				string.format("%d -> %d (%+.1f%%)", row.seaIndex, row.seaIndex + 1, row.medianDelta * 100)
+			)
+		end
 		table.insert(
 			lines,
 			string.format(
-				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %.1f | %.0f | %.1f%% | %s |",
+				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %s |",
 				row.seaIndex,
 				row.seaIndex + 1,
 				row.targetMinutes,
 				row.measuredMinutes,
 				row.delta * 100,
+				row.medianMinutes,
+				row.medianDelta * 100,
+				row.p10Minutes,
+				row.p90Minutes,
 				row.cargoLevel,
 				row.speedLevel,
 				row.unitsPerMinute,
@@ -59,17 +73,39 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 
 	local cumulativeOk = run.cumulativeToSea7 ~= nil and math.abs(run.cumulativeToSea7 - 189) / 189 <= TOLERANCE
 	passed = passed and (not checkPassFail or cumulativeOk)
+	local spread = run.cumulativeSpread
 	table.insert(
 		lines,
 		string.format(
-			"Cumulative time to sea 7: %.1f min (target ~189 min)%s",
+			"Cumulative time to sea 7: mean %.1f min, median %.1f (p10 .. p90 %.1f .. %.1f) (target ~189 min)%s",
 			run.cumulativeToSea7 or -1,
-			if checkPassFail then ` -- {if cumulativeOk then "PASS" else "FAIL"}` else " (info)"
+			if spread then spread.median else -1,
+			if spread then spread.p10 else -1,
+			if spread then spread.p90 else -1,
+			if checkPassFail then ` -- by the mean: {if cumulativeOk then "PASS" else "FAIL"}` else " (info)"
 		)
 	)
+	if checkPassFail then
+		table.insert(lines, "")
+		table.insert(
+			lines,
+			if #medianOutside == 0
+				then "By the median every checked sea is inside +/-20% (info: the criterion is the mean until owner question 2 in docs/plans/stage2.md is answered)."
+				else `By the median outside +/-20%: {table.concat(medianOutside, ", ")} (info: the criterion is the mean until owner question 2 in docs/plans/stage2.md is answered).`
+		)
+	end
 	table.insert(lines, "")
 
 	return lines, passed
+end
+
+local function driftRow(run, seaIndex: number)
+	for _, row in run.rows do
+		if row.seaIndex == seaIndex then
+			return row
+		end
+	end
+	error(`no row for sea {seaIndex}`)
 end
 
 local function savingsRange(withUpgrades, noPurchases): (number, number)
@@ -84,7 +120,7 @@ local function savingsRange(withUpgrades, noPurchases): (number, number)
 end
 
 function ReferencePlayer.run()
-	local function options(costFn, resetLevelsPerSea: boolean, canPurchase: boolean, seedBase: number)
+	local function options(costFn, resetLevelsPerSea: boolean, canPurchase: boolean, seedBase: number, cfg: any?)
 		return {
 			costFn = costFn,
 			resetLevelsPerSea = resetLevelsPerSea,
@@ -92,7 +128,7 @@ function ReferencePlayer.run()
 			seedBase = seedBase,
 			trials = TRIALS,
 			lastSea = LAST_SEA_TO_SIMULATE,
-			cfg = config,
+			cfg = cfg or config,
 		}
 	end
 
@@ -112,11 +148,30 @@ function ReferencePlayer.run()
 
 	local savingsLow, savingsHigh = savingsRange(shipClassModel, noPurchases)
 
+	-- Run (b) at the closest fit's r, same seeds.
+	local closestCfg = table.clone(config)
+	closestCfg.economy = table.clone(config.economy)
+	closestCfg.economy.shipUnitsPerMinute = CLOSEST_FIT_R
+	local closestFit = ReferenceModel.run(options(function(level, seaIndex)
+		return CostCurve.upgradePrice(level, seaIndex, closestCfg.costCurve)
+	end, true, true, 222, closestCfg))
+
+	local function seaSavings(seaIndex: number): number
+		return 1 - driftRow(shipClassModel, seaIndex).measuredMinutes / driftRow(noPurchases, seaIndex).measuredMinutes
+	end
+	local function deltas(run, seaIndex: number): string
+		local row = driftRow(run, seaIndex)
+		return string.format("%+.1f%% mean / %+.1f%% median", row.delta * 100, row.medianDelta * 100)
+	end
+
 	local lines = {
 		"## Reference player: time to each gate (SPEC_SYSTEMS §1)",
 		"",
-		`Each row is the mean of {TRIALS} independent trajectories (a single seed`,
-		"is dominated by chest-luck noise, especially in cheap early seas).",
+		`Each row is over {TRIALS} independent trajectories: the mean (a single`,
+		"seed is dominated by chest-luck noise, especially in cheap early seas),",
+		"the median and p10 .. p90. The +/-20% check uses the mean. Median and",
+		"percentiles: the round(p * (n - 1)) + 1-th of the n sorted trajectories",
+		"(for n = 200 the median is the upper of the two middle values).",
 		"Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class",
 		"rule (CostCurve.upgradePrice: cost scales x10 per furthest sea, rounded",
 		"up to a whole coin, levels reset each sea) -- this is the run",
@@ -128,12 +183,30 @@ function ReferencePlayer.run()
 		`Fleet = sum of ships: r={config.economy.shipUnitsPerMinute} units/min per ship at level 0, one ship`,
 		"in sea 1, two staggered from sea 2 (SPEC_SYSTEMS §1). r and",
 		`c0={config.costCurve.c0} were calibrated on seas 2-3 (tools/sim/CalibrateReference.luau):`,
-		"run (b) matches T(2) and T(3), and its upgrades cut time by 30-40% vs",
-		"run (a). Seas 4-9 are the held-out check. The closest fit on seas 2-3,",
-		"r=80 (-3.2% / +2.7%), put held-out sea 7 at +21.6%; the owner chose",
-		"r=84 (-7.0% / -0.4%), which keeps every sea inside +/-20%. The drift",
-		"of ~23 points from sea 2 to sea 7 at any r is an open question for",
-		"stage 3 (SPEC_SYSTEMS §11).",
+		"targets: run (b) lands on T(2) and T(3), and its upgrades cut time by",
+		"30-40% vs run (a). Seas 4-9 are the held-out check.",
+		string.format(
+			"Run (b) at r=%d: sea 2 -> 3 %s, sea 3 -> 4 %s; upgrades cut time by %.0f%% / %.0f%% on seas 2 / 3.",
+			config.economy.shipUnitsPerMinute,
+			deltas(shipClassModel, 2),
+			deltas(shipClassModel, 3),
+			seaSavings(2) * 100,
+			seaSavings(3) * 100
+		),
+		string.format(
+			"The closest fit on seas 2-3, r=%d (same seeds): sea 2 -> 3 %s, sea 3 -> 4 %s, held-out sea 7 -> 8 %s; the owner chose r=%d (SPEC_SYSTEMS §1).",
+			CLOSEST_FIT_R,
+			deltas(closestFit, 2),
+			deltas(closestFit, 3),
+			deltas(closestFit, 7),
+			config.economy.shipUnitsPerMinute
+		),
+		"The drift from sea 2 to sea 7 is an open question for stage 3 (SPEC_SYSTEMS §11).",
+		string.format(
+			"Drift from sea 2 to sea 7 in run (b): %.1f points by the mean, %.1f by the median.",
+			(driftRow(shipClassModel, 7).delta - driftRow(shipClassModel, 2).delta) * 100,
+			(driftRow(shipClassModel, 7).medianDelta - driftRow(shipClassModel, 2).medianDelta) * 100
+		),
 		string.format(
 			"Upgrades cut time by %.1f%%-%.1f%% vs run (a) over seas 2-9.",
 			savingsLow * 100,

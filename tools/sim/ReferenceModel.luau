@@ -51,6 +51,11 @@ export type Row = {
 	speedLevel: number,
 	unitsPerMinute: number,
 	chestShare: number,
+	-- Spread over the trials (the mean is measuredMinutes).
+	medianMinutes: number,
+	p10Minutes: number,
+	p90Minutes: number,
+	medianDelta: number,
 }
 
 function ReferenceModel.makeRng(seed: number)
@@ -255,10 +260,29 @@ local function runTrajectory(opts: Options, rng)
 	return { rows = rows, cumulativeToSea7 = cumulativeToSea7 }
 end
 
--- Mean over opts.trials independent trajectories: a single seed is
--- dominated by chest-luck noise, especially in cheap early seas.
-function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: number? }
+local function percentile(sorted: { number }, p: number): number
+	if #sorted == 0 then
+		return 0
+	end
+	local index = math.clamp(math.floor(p * (#sorted - 1) + 0.5) + 1, 1, #sorted)
+	return sorted[index]
+end
+
+export type Spread = { median: number, p10: number, p90: number }
+
+local function spreadOf(values: { number }): Spread
+	local sorted = table.clone(values)
+	table.sort(sorted)
+	return { median = percentile(sorted, 0.5), p10 = percentile(sorted, 0.1), p90 = percentile(sorted, 0.9) }
+end
+
+-- Over opts.trials independent trajectories: the mean (a single seed is
+-- dominated by chest-luck noise, especially in cheap early seas) and the
+-- median and p10-p90 of the time to each gate and to sea 7.
+function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: number?, cumulativeSpread: Spread? }
 	local sums = {}
+	local perSea: { [number]: { number } } = {}
+	local cumulative: { number } = {}
 	local cumulativeToSea7Sum = 0
 
 	for trial = 1, opts.trials do
@@ -271,12 +295,18 @@ function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: n
 				sums[row.seaIndex] = sum
 			end
 			sum.measuredMinutes += row.measuredMinutes
+			perSea[row.seaIndex] = perSea[row.seaIndex] or {}
+			table.insert(perSea[row.seaIndex], row.measuredMinutes)
 			sum.cargoLevel += row.cargoLevel
 			sum.speedLevel += row.speedLevel
 			sum.unitsPerMinute += row.unitsPerMinute
 			sum.chestShare += row.chestShare
 		end
 		cumulativeToSea7Sum += trajectory.cumulativeToSea7 or 0
+		if opts.lastSea >= 6 then
+			assert(trajectory.cumulativeToSea7 ~= nil, "every trajectory reaching sea 7 has a time to it")
+			table.insert(cumulative, trajectory.cumulativeToSea7)
+		end
 	end
 
 	local rows = {}
@@ -284,7 +314,12 @@ function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: n
 		local sum = sums[seaIndex]
 		local targetMinutes = opts.cfg.seas[seaIndex + 1].gateTimeMinutesRef
 		local measuredMinutes = sum.measuredMinutes / opts.trials
+		local spread = spreadOf(perSea[seaIndex])
 		table.insert(rows, {
+			medianMinutes = spread.median,
+			p10Minutes = spread.p10,
+			p90Minutes = spread.p90,
+			medianDelta = (spread.median - targetMinutes) / targetMinutes,
 			seaIndex = seaIndex,
 			targetMinutes = targetMinutes,
 			measuredMinutes = measuredMinutes,
@@ -299,6 +334,7 @@ function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: n
 	return {
 		rows = rows,
 		cumulativeToSea7 = if opts.lastSea >= 6 then cumulativeToSea7Sum / opts.trials else nil,
+		cumulativeSpread = if opts.lastSea >= 6 then spreadOf(cumulative) else nil,
 	}
 end
 

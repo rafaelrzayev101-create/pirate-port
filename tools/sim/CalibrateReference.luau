@@ -5,14 +5,17 @@
 -- the held-out check in ReferencePlayer, not a target here.
 --
 -- Usage: lune run tools/sim/CalibrateReference.luau [trials]
--- Prints one row per (r, c0) pair, best first. Changes nothing on disk.
+-- Prints one row per (r, c0) pair, best first (scored by the mean, as the
+-- +/-20% criterion is), with the median delta of each sea next to the
+-- mean. 200 trajectories by default: medians need them. Changes nothing
+-- on disk.
 
 local process = require("@lune/process")
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
-local TRIALS = tonumber(process.args[1]) or 60
+local TRIALS = tonumber(process.args[1]) or 200
 local R_VALUES = { 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 95, 100 }
 local C0_VALUES = { 5, 8, 10, 12, 15, 20 }
 local CALIBRATION_SEAS = { 2, 3 }
@@ -26,6 +29,7 @@ local function withParams(r: number, c0: number)
 	return cfg
 end
 
+print(`{TRIALS} trajectories per pair`)
 local results = {}
 for _, r in R_VALUES do
 	for _, c0 in C0_VALUES do
@@ -65,12 +69,15 @@ for _, r in R_VALUES do
 			c0 = c0,
 			score = worst + savingsPenalty,
 			text = string.format(
-				"r=%3d c0=%3d | sea1 %+6.1f%% | sea2 %+6.1f%% | sea3 %+6.1f%% | savings %s",
+				"r=%3d c0=%3d | mean: sea1 %+6.1f%% sea2 %+6.1f%% sea3 %+6.1f%% | median: sea1 %+6.1f%% sea2 %+6.1f%% sea3 %+6.1f%% | savings %s",
 				r,
 				c0,
 				withUpgrades.rows[1].delta * 100,
 				withUpgrades.rows[2].delta * 100,
 				withUpgrades.rows[3].delta * 100,
+				withUpgrades.rows[1].medianDelta * 100,
+				withUpgrades.rows[2].medianDelta * 100,
+				withUpgrades.rows[3].medianDelta * 100,
 				table.concat(savingsText, " / ")
 			),
 		})
