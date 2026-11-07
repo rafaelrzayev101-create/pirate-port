@@ -24,7 +24,9 @@ local FtuePolicy = {}
 FtuePolicy.timing = {
 	firstSendSeconds = 5,
 	claimDelaySeconds = 1, -- boat returns -> claim and resend
-	sellDelaySeconds = 5, -- claim -> crates reach the warehouse -> sale
+	-- The automatic first sale: the server sells after the conveyor ride.
+	firstSaleDelaySeconds = config.ftue.autoSellDelaySeconds,
+	sellDelaySeconds = 5, -- later sales by hand: claim -> crates in -> "Продать всё"
 	hintActionSeconds = 15, -- a hint appears -> the player acts on it
 	gateActionSeconds = 3, -- gate affordable -> gate opened
 	crabFightSeconds = config.bosses.old_crab.battleSeconds, -- "В бой" -> chest
@@ -51,8 +53,9 @@ FtuePolicy.inputs = {
 -- the early estimate of the game as it is now (deterministic first ten
 -- minutes, scripted chest), then written here verbatim. Re-derived after
 -- the owner's decision on departure events (stage 2, commit 19).
--- FtueEstimate re-derives it on every run and reports a mismatch as policy
--- drift: if the mechanics change, regenerate it here and rerun both reports.
+-- FtueEstimate (on its own model) and Ftue (on the game's modules)
+-- re-derive it on every run and report a mismatch as policy drift: if the
+-- mechanics change, regenerate it here and rerun both reports.
 -- Entries: "board_boat2", "cargo", "speed".
 FtuePolicy.sea2Purchases = {
 	"speed",

@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-07 13:41:44 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-07 15:28:26 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -297,7 +297,7 @@ events at expected value (revenue x1.148, chest coins 0.177 V per voyage), and
 no events at all.
 
 Inputs: r = 84 units/min per ship, c0 = 10, board +25% cargo, board price = round(0.9 x first voyage revenue).
-Timing: first send 5s, claim 1s after return, sale 5s after claim, hint -> action 15s, gate 3s, crab fight 4s; dock 2 not before 4:00.0, crab not before 5:00.0.
+Timing: first send 5s, claim 1s after return, first sale 5s after claim (the server's), later sales 5s after claim, hint -> action 15s, gate 3s, crab fight 4s; dock 2 not before 4:00.0, crab not before 5:00.0.
 
 | | The game now (checked) | Before: seeds median | Before: seeds p10 .. p90 | Before: expected value | No events | Target | OK |
 | --- | --- | --- | --- | --- | --- | --- | --- |

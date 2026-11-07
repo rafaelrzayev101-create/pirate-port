@@ -42,6 +42,10 @@ local Ftue = {}
 local DT = 0.25
 local MAX_SECONDS = 20 * 60
 local SEEDS = 300
+-- Owner question 1, option (d): boosts from the middle of the plateau.
+local OPTION_D_BOOSTS = { 4.30, 4.50 }
+-- The gate 2 plateau scan (deterministic income: a few seeds are enough).
+local PLATEAU_SCAN = { from = 4.00, to = 5.00, seeds = 5 }
 local T0 = 1_800_000_000
 local GATE2_TARGET, GATE2_TOLERANCE = 180, 20
 local GATE3_TARGET, GATE3_TOLERANCE = 540, 30
@@ -57,6 +61,9 @@ export type Options = {
 	boost: number?,
 	boardPrice: number?,
 	vMultiple: number?,
+	-- "greedy": buy in sea 2 by the SPEC_SYSTEMS §1 rule on the game's own
+	-- modules instead of the frozen list (re-deriving the list).
+	purchases: ("frozen" | "greedy")?,
 }
 
 local function makeRng(seed: number)
@@ -133,6 +140,7 @@ function Ftue.simulate(opts: Options)
 			sendAt = {},
 			listIndex = 1,
 			marks = {},
+			bought = {},
 		})
 	end
 
@@ -175,7 +183,12 @@ function Ftue.simulate(opts: Options)
 				grant(player, Rewards.fromChest(result.event, V, player.rng, cfg), t)
 			end
 		end
-		table.insert(player.sales, t + timing.sellDelaySeconds + delay)
+		-- The first sale is the server's (config), later ones the player's.
+		local firstSale = player.data.stats.sales == 0 and #player.sales == 0
+		table.insert(
+			player.sales,
+			t + if firstSale then timing.firstSaleDelaySeconds else timing.sellDelaySeconds + delay
+		)
 	end
 
 	local function sellAll(player, t: number)
@@ -202,6 +215,55 @@ function Ftue.simulate(opts: Options)
 			return wait <= 0
 		end
 		return t >= since + wait
+	end
+
+	-- SPEC_SYSTEMS §1 rule on the game's own modules: of the affordable
+	-- sea-2 purchases (cargo level, speed level, a board for boat 2), the
+	-- one that brings the gate soonest, if any brings it sooner at all.
+	-- Income is the fleet's cargo at the current market price per second.
+	-- Each purchase is tried on a copy of the profile with the game's own
+	-- Shipyard call, so the board lands where the game puts it.
+	local function greedyPick(player, t: number): string?
+		local data = player.data
+		local sea = data.seaUnlocked
+		local gate = cfg.seas[sea + 1].gateCostToEnter
+		local price = Market.price(supply(cfg.seas[sea].resourceId, t), cfg.seas[sea].baseValue, cfg.market.K)
+		local function income(profile): number
+			local total = 0
+			for _, ship in profile.ships do
+				total += Ships.cargoUnits(profile, ship, sea, cfg, items) * price / Ships.duration(
+					profile,
+					ship,
+					sea,
+					cfg
+				)
+			end
+			return total
+		end
+		local base = income(data)
+		local remaining = gate - data.coins
+		local oldTime = remaining / base
+		local best, bestGain = nil, 0
+		local ship2 = data.ships.ship_2
+		local candidates = { "cargo", "speed" }
+		if ship2 ~= nil and ship2.equipped.plank_1 == nil then
+			table.insert(candidates, "board_boat2")
+		end
+		for _, kind in candidates do
+			local trial = ProfileSchema.deepCopy(data)
+			local bought = if kind == "board_boat2"
+				then Shipyard.buyGoods(trial, "plank_pine", cfg, items)
+				else Shipyard.upgrade(trial, "ship_1", kind, cfg)
+			if bought then
+				local cost = data.coins - trial.coins
+				local after = income(trial)
+				local gain = oldTime - (remaining + cost) / after
+				if after > base and gain > bestGain then
+					best, bestGain = kind, gain
+				end
+			end
+		end
+		return best
 	end
 
 	local function act(player, t: number)
@@ -291,6 +353,10 @@ function Ftue.simulate(opts: Options)
 			marks.equippedAt = t
 		end
 		if data.bosses.old_crab == "available" and t >= marks.crabOpenAt + timing.hintActionSeconds then
+			-- Fleet power at the first try, whether or not it wins.
+			if marks.powerAtCrab == nil then
+				marks.powerAtCrab = Items.fleetPower(data, items, cfg)
+			end
 			local ok, result = Boss.fight(data, "old_crab", cfg, items)
 			if ok then
 				marks.fightAt = t
@@ -318,13 +384,17 @@ function Ftue.simulate(opts: Options)
 				marks.gateWait = nil
 			end
 		elseif not affordable and data.seaUnlocked == 2 then
-			local kind = FtuePolicy.sea2Purchases[player.listIndex]
+			local kind = if opts.purchases == "greedy"
+				then greedyPick(player, t)
+				else FtuePolicy.sea2Purchases[player.listIndex]
 			if kind == "board_boat2" then
 				if data.ships.ship_2 ~= nil and Shipyard.buyGoods(data, "plank_pine", cfg, items) then
 					player.listIndex += 1
+					table.insert(player.bought, kind)
 				end
 			elseif kind ~= nil and Shipyard.upgrade(data, "ship_1", kind, cfg) then
 				player.listIndex += 1
+				table.insert(player.bought, kind)
 			end
 		end
 	end
@@ -350,13 +420,15 @@ function Ftue.simulate(opts: Options)
 			marks = player.marks,
 			gate2At = player.marks.gate2At or math.huge,
 			gate3At = player.marks.gate3At or math.huge,
+			bought = player.bought,
 		})
 	end
 	return results
 end
 
 -- Sorted gate times and crab facts over `seeds` servers (every player on
--- a server counts).
+-- a server counts). `powers`: fleet power at the first try at the crab,
+-- one per player who got that far; `fights`: when the crab was beaten.
 function Ftue.distribution(opts: Options, seeds: number)
 	local out = { gate2 = {}, gate3 = {}, powers = {}, fights = {}, chests = {} }
 	for seed = 1, seeds do
@@ -365,8 +437,10 @@ function Ftue.distribution(opts: Options, seeds: number)
 		for _, result in Ftue.simulate(run) do
 			table.insert(out.gate2, result.gate2At)
 			table.insert(out.gate3, result.gate3At)
-			if result.marks.fleetPower ~= nil then
-				table.insert(out.powers, result.marks.fleetPower)
+			if result.marks.powerAtCrab ~= nil then
+				table.insert(out.powers, result.marks.powerAtCrab)
+			end
+			if result.marks.fightAt ~= nil then
 				table.insert(out.fights, result.marks.fightAt)
 			end
 			if result.marks.scriptedChestAt ~= nil then
@@ -477,7 +551,33 @@ function Ftue.run()
 	local boostOk = boost < FtuePolicy.inputs.ftueBoostCeiling
 	local tuned = boost == tunedBoost and boardPrice == tunedPrice and chest.vMultiple == tunedMultiple
 	local crab = config.bosses.old_crab
-	local minPower = percentile(worst.powers, 0)
+	-- Every player reaches the crab, and the least power then meets the
+	-- requirement (an empty list fails).
+	local minPower = worst.powers[1]
+	local crabOk = minPower ~= nil and #worst.powers == #worst.gate3 and minPower >= crab.requiredPower
+	-- The frozen sea-2 list re-derived by the §1 rule on the game modules.
+	local rederived = Ftue.simulate({ seed = 1, design = "current", purchases = "greedy" } :: any)[1].bought
+	local frozenText = table.concat(FtuePolicy.sea2Purchases, " -> ")
+	local rederivedText = table.concat(rederived, " -> ")
+	local listOk = frozenText == rederivedText
+	-- Crowding: where the crowd's median lands against each window.
+	local function crowdGate(gate: number, list, median: number, target: number, tolerance: number)
+		local crowdMedian = percentile(list, 0.5)
+		local inside = math.abs(crowdMedian - target) <= tolerance
+		local text = string.format(
+			"gate %d %s (%+.1f s) %s %s +/- %d s",
+			gate,
+			clock(crowdMedian),
+			crowdMedian - median,
+			if inside then "inside" else "outside",
+			clock(target),
+			tolerance
+		)
+		return inside, text
+	end
+	local crowd2Inside, crowd2Text = crowdGate(2, crowd.gate2, gate2Median, GATE2_TARGET, GATE2_TOLERANCE)
+	local crowd3Inside, crowd3Text = crowdGate(3, crowd.gate3, gate3Median, GATE3_TARGET, GATE3_TOLERANCE)
+	local crowdInside = crowd2Inside and crowd3Inside
 
 	local function verdict(ok: boolean): string
 		return if ok then "PASS" else "FAIL"
@@ -491,7 +591,8 @@ function Ftue.run()
 		"The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes",
 		"on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,",
 		`Items, Gates, Boss, Rewards, FtueEvents); {SEEDS} seeds per row, medians and`,
-		"p10-p90 (every player counted on crowded servers).",
+		"p10-p90 (every player counted on crowded servers). Percentiles: the",
+		"ceil(p * n)-th of n sorted values (the median is the lower middle one).",
 		"",
 		"## Purchase policy (shared with the early estimate)",
 		"",
@@ -505,9 +606,10 @@ function Ftue.run()
 		`Frozen sea-2 list: {table.concat(FtuePolicy.sea2Purchases, " -> ")}`,
 		"",
 		string.format(
-			"Timing: first send %ss, claim %ss after return, sale %ss after claim, hint -> action %ss, gate %ss, fight %ss.",
+			"Timing: first send %ss, claim %ss after return, first sale %ss after claim (the server's, config.ftue), later sales %ss after claim, hint -> action %ss, gate %ss, fight %ss.",
 			tostring(timing.firstSendSeconds),
 			tostring(timing.claimDelaySeconds),
+			tostring(timing.firstSaleDelaySeconds),
 			tostring(timing.sellDelaySeconds),
 			tostring(timing.hintActionSeconds),
 			tostring(timing.gateActionSeconds),
@@ -532,6 +634,19 @@ function Ftue.run()
 			tostring(boost),
 			FtuePolicy.inputs.ftueBoostCeiling,
 			verdict(boostOk)
+		),
+		string.format(
+			"| Frozen list = re-derived on game modules | %s | identical | %s |",
+			if listOk then "identical" else `re-derived: {rederivedText}`,
+			verdict(listOk)
+		),
+		string.format(
+			"| Crab requirement vs the least fleet power at the first try | %d vs %s (%d of %d players got there) | requirement <= least power, every player | %s |",
+			crab.requiredPower,
+			if minPower ~= nil then tostring(minPower) else "none",
+			#worst.powers,
+			#worst.gate3,
+			verdict(crabOk)
 		),
 		string.format(
 			"| Gate 2, median (p10 .. p90) | %s (%s .. %s) | 3:00 +/- %ds | %s |",
@@ -586,15 +701,15 @@ function Ftue.run()
 		row("No departure events and no scripted chest", none),
 		"",
 		string.format(
-			"The crab: requirement %d; least fleet power at the fight with every egg's worst find %d (the free egg is a forced rare). Fight at %s .. %s (p10 .. p90).",
+			"The crab: requirement %d; least fleet power at the first try with every egg's worst find %s (the free egg is a forced rare). Crab beaten at %s .. %s (p10 .. p90).",
 			crab.requiredPower,
-			minPower,
-			clock(percentile(current.fights, 0.1)),
-			clock(percentile(current.fights, 0.9))
+			if minPower ~= nil then tostring(minPower) else "none (no player reached the crab)",
+			if #current.fights > 0 then clock(percentile(current.fights, 0.1)) else "never",
+			if #current.fights > 0 then clock(percentile(current.fights, 0.9)) else "never"
 		),
-		if minPower >= crab.requiredPower
+		if crabOk
 			then "Egg luck never delays the fight or, through its chest, gate 3; in stage 2 egg finds give fleet power only, no income."
-			else "The requirement is ABOVE the worst case: egg luck can delay the fight and gate 3.",
+			else "The requirement is ABOVE the worst case (or a player never reached the crab): egg luck can delay the fight and gate 3.",
 		"",
 		"## Three newcomers on one server (shared fish and banana markets)",
 		"",
@@ -605,18 +720,163 @@ function Ftue.run()
 		row("Before the decision, three players", crowdRandom),
 		"",
 		string.format(
-			"Median shift from crowding (the game now): gate 2 %+.1f s, gate 3 %+.1f s -- too small to need per-player market supply.",
-			percentile(crowd.gate2, 0.5) - gate2Median,
-			percentile(crowd.gate3, 0.5) - gate3Median
+			"Three players, the game now (median, shift from one player): %s; %s. %s",
+			crowd2Text,
+			crowd3Text,
+			if crowdInside
+				then "Crowding keeps both gates inside their windows."
+				else "Crowding moves a gate out of its window: owner question 1 in docs/plans/stage2.md."
 		),
 		"",
-		"## A slower player (nothing is tuned for this)",
+		"## Owner question 1, option (d): a higher ftueBoost (reference only, not in the verdict)",
 		"",
-		"Seconds the player adds to every claim, send and sale, on top of the policy's timing.",
+		string.format(
+			"The board price follows the boost (Ftue.boardPriceFor); the scripted chest is tuned by the scenario's own rule (Ftue.tuneChest) for each boost, and the game's %.2f V is shown for reference. %d seeds per row.",
+			chest.vMultiple,
+			SEEDS
+		),
 		"",
-		"| Extra delay | Gate 2 | Gate 3 |",
-		"| --- | --- | --- |",
+		"| ftueBoost | Board | Chest | Players | Gate 2 median | Gate 2 p10 .. p90 | Gate 3 median | Gate 3 p10 .. p90 |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- |",
 	}
+	for _, option in OPTION_D_BOOSTS do
+		local price = Ftue.boardPriceFor(option)
+		local ruleMultiple = Ftue.tuneChest(option, price)
+		local chests = { { ruleMultiple, "rule" } }
+		if ruleMultiple ~= chest.vMultiple then
+			table.insert(chests, { chest.vMultiple, "the game's" })
+		end
+		for _, pair in chests do
+			for _, count in { 1, 3 } do
+				local dist = Ftue.distribution(
+					{
+						design = "current",
+						boost = option,
+						boardPrice = price,
+						vMultiple = pair[1],
+						players = count,
+					} :: any,
+					SEEDS
+				)
+				table.insert(
+					lines,
+					string.format(
+						"| %s | %d | %.2f V (%s) | %d | %s | %s .. %s | %s | %s .. %s |",
+						tostring(option),
+						price,
+						pair[1],
+						pair[2],
+						count,
+						clock(percentile(dist.gate2, 0.5)),
+						clock(percentile(dist.gate2, 0.1)),
+						clock(percentile(dist.gate2, 0.9)),
+						clock(percentile(dist.gate3, 0.5)),
+						clock(percentile(dist.gate3, 0.1)),
+						clock(percentile(dist.gate3, 0.9))
+					)
+				)
+			end
+		end
+	end
+	table.insert(lines, "")
+	-- The gate 2 plateau, scanned in 0.01 steps like Ftue.tuneBoost: for
+	-- each kind of player, the run of boosts with the plateau's gate 2 and
+	-- the values just outside it.
+	local scan = {}
+	for step = math.round(PLATEAU_SCAN.from * 100), math.round(PLATEAU_SCAN.to * 100) do
+		local option = step / 100
+		local price = Ftue.boardPriceFor(option)
+		local function gate2(extra: { [string]: any }): number
+			local run: { [string]: any } = { design = "current", boost = option, boardPrice = price }
+			for key, value in extra do
+				run[key] = value
+			end
+			return percentile(Ftue.distribution(run :: any, PLATEAU_SCAN.seeds).gate2, 0.5)
+		end
+		table.insert(scan, {
+			boost = option,
+			one = gate2({}),
+			three = gate2({ players = 3 }),
+			slow = gate2({ extraDelay = 1 }),
+		})
+	end
+	local function at(boostValue: number)
+		for _, entry in scan do
+			if math.abs(entry.boost - boostValue) < 1e-9 then
+				return entry
+			end
+		end
+		error(`boost {boostValue} is outside the plateau scan`)
+	end
+	-- The longest run of consecutive scanned boosts where `key` equals `value`.
+	local function runOf(key: string, value: number): (number, number)
+		local bestFirst, bestLast, first = 0, -1, nil
+		for index, entry in scan do
+			if entry[key] == value then
+				first = first or index
+				if index - first > bestLast - bestFirst then
+					bestFirst, bestLast = first, index
+				end
+			else
+				first = nil
+			end
+		end
+		return bestFirst, bestLast
+	end
+	local plateau = at(boost).one
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"The gate 2 plateau: boosts %.2f .. %.2f in 0.01 steps, %d seeds each (gate 2 does not depend on the scripted chest).",
+			PLATEAU_SCAN.from,
+			PLATEAU_SCAN.to,
+			PLATEAU_SCAN.seeds
+		)
+	)
+	table.insert(lines, "")
+	table.insert(lines, "| Player | Gate 2 on the plateau | Plateau | Just below | Just above |")
+	table.insert(lines, "| --- | --- | --- | --- | --- |")
+	for _, kind in
+		{
+			{ key = "one", label = "one player", value = plateau },
+			{ key = "three", label = "three newcomers", value = plateau },
+			{ key = "slow", label = "one player, +1 s per action", value = at(boost).slow },
+		}
+	do
+		local first, last = runOf(kind.key, kind.value)
+		local function edge(index: number): string
+			local entry = scan[index]
+			return if entry then string.format("%.2f: %s", entry.boost, clock(entry[kind.key])) else "outside the scan"
+		end
+		table.insert(
+			lines,
+			if last < first
+				then string.format("| %s | %s | none in the scan | -- | -- |", kind.label, clock(kind.value))
+				else string.format(
+					"| %s | %s | %.2f .. %.2f | %s | %s |",
+					kind.label,
+					clock(kind.value),
+					scan[first].boost,
+					scan[last].boost,
+					edge(first - 1),
+					edge(last + 1)
+				)
+		)
+	end
+	for _, line in
+		{
+			"",
+			"## A slower player (nothing is tuned for this)",
+			"",
+			"Seconds the player adds to every claim, send and sale (not the server's first sale), on top of the policy's timing.",
+			"",
+			"| Extra delay | Gate 2 | Gate 3 |",
+			"| --- | --- | --- |",
+		}
+	do
+		table.insert(lines, line)
+	end
 	for _, extra in { 0, 1, 3 } do
 		local dist = Ftue.distribution({ design = "current", extraDelay = extra } :: any, 20)
 		table.insert(
@@ -665,7 +925,7 @@ function Ftue.run()
 	table.insert(lines, string.format("Chosen: %.2f V, gate 3 at %s.", tunedMultiple, clock(tunedGate3)))
 	table.insert(lines, "")
 
-	local passed = boostOk and gate2Ok and gate3Ok and tuned
+	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")
 	return { markdown = table.concat(lines, "\n"), passed = passed }

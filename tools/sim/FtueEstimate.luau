@@ -150,6 +150,7 @@ function FtueEstimate.simulate(opts: Options)
 	addBoat()
 	local firstSendDone = false
 	local saleTimes = {}
+	local salesDone = 0
 	local boardsBought, inventoryBoards = 0, 0
 	local plankAffordableAt, plankBoughtAt = nil, nil
 	local gateAffordableAt = nil
@@ -167,6 +168,7 @@ function FtueEstimate.simulate(opts: Options)
 	end
 
 	local function sellAll()
+		salesDone += 1
 		for sea = 1, #cfg.seas do
 			local units = stock[sea]
 			if units > 0 then
@@ -213,7 +215,9 @@ function FtueEstimate.simulate(opts: Options)
 		stock[sea] += moved
 		stockValue[sea] += moved * boat.voyageMultiplier
 		boat.onboard -= moved
-		table.insert(saleTimes, t + timing.sellDelaySeconds)
+		-- The first sale is the server's (config.ftue), later ones by hand.
+		local firstSale = salesDone == 0 and #saleTimes == 0
+		table.insert(saleTimes, t + if firstSale then timing.firstSaleDelaySeconds else timing.sellDelaySeconds)
 		boat.claimAt = nil
 		if boat.onboard == 0 then
 			send(boat)
@@ -630,9 +634,10 @@ function FtueEstimate.run()
 			inputs.plankPriceShareOfFirstVoyage
 		),
 		string.format(
-			"Timing: first send %ss, claim %ss after return, sale %ss after claim, hint -> action %ss, gate %ss, crab fight %ss; dock 2 not before %s, crab not before %s.",
+			"Timing: first send %ss, claim %ss after return, first sale %ss after claim (the server's), later sales %ss after claim, hint -> action %ss, gate %ss, crab fight %ss; dock 2 not before %s, crab not before %s.",
 			tostring(timing.firstSendSeconds),
 			tostring(timing.claimDelaySeconds),
+			tostring(timing.firstSaleDelaySeconds),
 			tostring(timing.sellDelaySeconds),
 			tostring(timing.hintActionSeconds),
 			tostring(timing.gateActionSeconds),
