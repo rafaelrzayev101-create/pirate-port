@@ -17,6 +17,9 @@
 --      bosses.old_crab, scripted chest <-> its key; voyage chests equal the
 --      first unloads that rolled one; ships equal docks (at most 2); at most
 --      2 boards come from rewards; the first sale happens once;
+--   5. the send on leave: no boat before the first voyage, only boats at
+--      their docks, each once and departing now, chest pity untouched in
+--      the quiet minutes, lastLeftAt set; it does happen, quiet or not;
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity.
 
@@ -37,6 +40,7 @@ local FtueEvents = require("../src/shared/logic/FtueEvents")
 local Slots = require("../src/shared/logic/Slots")
 local Market = require("../src/shared/logic/Market")
 local VoyageRewards = require("../src/shared/logic/VoyageRewards")
+local Departures = require("../src/shared/logic/Departures")
 local config = require("../src/shared/data/config")
 local items = require("../src/shared/data/items")
 local eggs = require("../src/shared/data/eggs")
@@ -163,6 +167,10 @@ local function expectedRevenue(entry, S: number, resourceId: string, amount, boo
 	return revenue
 end
 
+-- Counted over all sequences: the send on leave must actually happen,
+-- also in the quiet first minutes.
+local leaveSends, quietLeaveSends = 0, 0
+
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
@@ -276,9 +284,51 @@ local function runSequence(seed: number)
 		return ok, result, S
 	end
 
-	-- A rejoin: the saved profile comes back through migrate, session state
-	-- is gone, and an owed first sale happens on join (SellService).
+	-- A rejoin: leaving sends the boats standing at their docks out once
+	-- (Departures.beforeRelease), the saved profile comes back through
+	-- migrate, session state is gone, and an owed first sale happens on
+	-- join (SellService).
 	local function rejoin()
+		local idleBefore = {}
+		for shipId, ship in data.ships do
+			idleBefore[shipId] = Ships.state(ship, now) == "Idle"
+		end
+		local pityBefore = data.chestPity
+		local quiet = FtueEvents.forcedDeparture(data, config) ~= nil
+		local firstVoyageDone = data.stats.voyages > 0
+		local voyagesBefore = data.stats.voyages
+		local sent = Departures.beforeRelease(data, now, rng, config, items)
+		Testkit.expectEqual(data.stats.voyages, voyagesBefore + #sent, `seed {seed}: one voyage per boat sent on leave`)
+		if firstVoyageDone then
+			for shipId, wasIdle in idleBefore do
+				if wasIdle then
+					Testkit.expectEqual(
+						Ships.state(data.ships[shipId], now),
+						"AtSea",
+						`seed {seed}: {shipId} stayed docked`
+					)
+				end
+			end
+			leaveSends += #sent
+			if quiet then
+				quietLeaveSends += #sent
+			end
+		end
+		Testkit.expectTrue(firstVoyageDone or #sent == 0, `seed {seed}: a boat left before the first voyage`)
+		local seen = {}
+		for _, shipId in sent do
+			Testkit.expectTrue(idleBefore[shipId], `seed {seed}: {shipId} left on leave without standing at its dock`)
+			Testkit.expectEqual(seen[shipId], nil, `seed {seed}: {shipId} sent twice on one leave`)
+			seen[shipId] = true
+			Testkit.expectEqual(data.ships[shipId].voyage.departedAt, now, `seed {seed}: {shipId} departs now`)
+			if config.voyage.chestContents[data.ships[shipId].voyage.event] ~= nil then
+				voyageChestsRolled += 1
+			end
+		end
+		if quiet then
+			Testkit.expectEqual(data.chestPity, pityBefore, `seed {seed}: a quiet leave changed chest pity`)
+		end
+		Testkit.expectEqual(data.stats.lastLeftAt, now, `seed {seed}: lastLeftAt`)
 		local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
 		Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
 		data = loaded
@@ -348,7 +398,7 @@ local function runSequence(seed: number)
 		if RemoteGuard.validate(RemoteSchemas[name], args) then
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
 			if name == "Voyage_Send" then
-				if Ships.send(data, a1, now, rng, config, items, FtueEvents.forcedDeparture(data, config)) then
+				if Departures.sendWithRules(data, a1, now, rng, config, items) then
 					if config.voyage.chestContents[data.ships[a1].voyage.event] ~= nil then
 						voyageChestsRolled += 1
 					end
@@ -431,6 +481,8 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	-- The sequences must actually reach the interesting states.
 	Testkit.expectTrue(reachedSea2 > SEQUENCES / 4, `only {reachedSea2} sequences opened sea 2`)
 	Testkit.expectTrue(defeatedCrab >= SEQUENCES / 10, `only {defeatedCrab} sequences beat the crab`)
+	Testkit.expectTrue(leaveSends > 0, "no boat ever sailed on leave")
+	Testkit.expectTrue(quietLeaveSends > 0, "no boat sailed on leave in the quiet first minutes")
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 end)
 

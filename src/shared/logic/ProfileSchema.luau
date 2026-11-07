@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 1
+ProfileSchema.VERSION = 2
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -51,7 +51,14 @@ export type Profile = {
 	purchases: { receipts: { string }, passes: { [string]: boolean } },
 	flags: { onboardingStep: number, ftueBoostEnded: boolean },
 	settings: { reduceFlash: boolean, musicVolume: number, sfxVolume: number },
-	stats: { eggsOpened: number, voyages: number, merges: number, sales: number, playSeconds: number },
+	stats: {
+		eggsOpened: number,
+		voyages: number,
+		merges: number,
+		sales: number,
+		playSeconds: number,
+		lastLeftAt: number, -- os.time() of the last leave; 0 = never left yet
+	},
 }
 
 ProfileSchema.FIRST_SHIP_ID = "ship_1"
@@ -98,7 +105,7 @@ function ProfileSchema.template(): Profile
 		purchases = { receipts = {}, passes = {} },
 		flags = { onboardingStep = 0, ftueBoostEnded = false },
 		settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
-		stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0 },
+		stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0, lastLeftAt = 0 },
 	}
 end
 
@@ -128,8 +135,15 @@ function ProfileSchema.deepCopy<T>(value: T): T
 end
 
 -- MIGRATIONS[n] upgrades a version-n profile to version n+1 in place.
--- Version 1 is the first released schema, so the chain is empty for now.
-ProfileSchema.MIGRATIONS = {} :: { [number]: (data: { [string]: any }) -> () }
+ProfileSchema.MIGRATIONS = {
+	-- v2 (stage 2½): stats.lastLeftAt, the time of the last leave, for the
+	-- "while you were away" screen. Unknown for older profiles: 0, which
+	-- means "show no away screen".
+	[1] = function(data: { [string]: any })
+		data.stats = data.stats or {}
+		data.stats.lastLeftAt = data.stats.lastLeftAt or 0
+	end,
+} :: { [number]: (data: { [string]: any }) -> () }
 
 -- Upgrades `data` to `targetVersion` through `migrations`, then reconciles
 -- it against the template. Returns (true, data) or (false, reason) for a

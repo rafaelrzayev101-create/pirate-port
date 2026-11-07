@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
 local VoyageRewards = require(Shared.logic.VoyageRewards)
-local FtueEvents = require(Shared.logic.FtueEvents)
+local Departures = require(Shared.logic.Departures)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Remotes = require(script.Parent.Remotes)
@@ -45,8 +45,7 @@ end
 local function send(player: Player, shipId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
 		-- A Studio test event wins; otherwise the quiet first minutes.
-		local forced = forcedEvents[player] or FtueEvents.forcedDeparture(data, config)
-		return Ships.send(data, shipId, os.time(), rng, config, items, forced)
+		return Departures.sendWithRules(data, shipId, os.time(), rng, config, items, forcedEvents[player])
 	end)
 	if ok == nil then
 		return false, "not_loaded"
@@ -112,6 +111,11 @@ function VoyageService.init()
 	Remotes.handle("Voyage_Claim", claim)
 	PlayerData.onUnloading(function(player)
 		forcedEvents[player] = nil
+	end)
+	-- As the player leaves, before the profile is saved: boats standing at
+	-- their docks go out once, and the leave time is kept (Departures).
+	PlayerData.beforeRelease(function(_player, data)
+		Departures.beforeRelease(data, os.time(), rng, config, items)
 	end)
 end
 

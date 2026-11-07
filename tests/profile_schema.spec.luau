@@ -71,12 +71,25 @@ t:test("template returns independent tables", function()
 	Testkit.expectEqual(b.boosts.luck.mult, 1)
 end)
 
-t:test("migrating a played version-1 profile loses nothing", function()
+t:test("migrating a played current-version profile loses nothing", function()
 	local data = playedProfile()
 	local before = ProfileSchema.deepCopy(data)
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
 	Testkit.expectTrue(deepEqual(result, before), "profile changed during migration")
+end)
+
+t:test("a played version-1 profile becomes version 2 with lastLeftAt = 0 and nothing else changed", function()
+	local data = playedProfile()
+	data.version = 1
+	data.stats.lastLeftAt = nil
+	local expected = ProfileSchema.deepCopy(data)
+	expected.version = 2
+	expected.stats.lastLeftAt = 0
+	local ok, result = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectEqual(ProfileSchema.VERSION, 2)
+	Testkit.expectTrue(deepEqual(result, expected), "v1 -> v2 changed more than lastLeftAt")
 end)
 
 t:test("missing fields are filled from the template without overwriting existing ones", function()
@@ -134,6 +147,7 @@ t:test("a version-N profile goes through the whole chain to the target without l
 		end,
 	}
 	local data = playedProfile()
+	data.version = 1
 	data.oldField = "kept"
 	local ok, result = ProfileSchema.migrate(data, migrations, 3)
 	Testkit.expectTrue(ok, tostring(result))
@@ -147,6 +161,7 @@ end)
 
 t:test("a missing step in the chain is refused", function()
 	local data = playedProfile()
+	data.version = 1
 	local ok = ProfileSchema.migrate(data, {}, 2)
 	Testkit.expectEqual(ok, false)
 end)

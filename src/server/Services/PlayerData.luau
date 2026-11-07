@@ -37,6 +37,7 @@ local dirty: { [Player]: boolean } = {}
 local loadedListeners: { Listener } = {}
 local resetListeners: { Listener } = {}
 local unloadListeners: { (player: Player) -> () } = {}
+local beforeReleaseHooks: { (player: Player, data: any) -> () } = {}
 local playCarry: { [Player]: number } = {}
 
 local function deepEqual(a: any, b: any): boolean
@@ -86,6 +87,17 @@ local function flush(player: Player, full: boolean?)
 	end
 end
 
+-- Runs the before-release hooks on a profile about to be saved and
+-- ended. Synchronous and guarded: a failing hook must not stop the save.
+local function runBeforeRelease(player: Player, profile)
+	for _, hook in beforeReleaseHooks do
+		local ok, err = pcall(hook, player, profile.Data)
+		if not ok then
+			warn(`[PlayerData] before-release hook failed for {player.Name}: {err}`)
+		end
+	end
+end
+
 local function onPlayerAdded(player: Player)
 	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
 		Cancel = function()
@@ -115,6 +127,16 @@ local function onPlayerAdded(player: Player)
 		profile:EndSession()
 		return
 	end
+
+	-- The before-release hooks run inside ProfileStore's last save, right
+	-- before it writes -- whether the session ends on leave, on shutdown
+	-- (ProfileStore's own BindToClose may run before ours) or by hand. Not
+	-- when another server took the session ("External").
+	profile.OnLastSave:Connect(function(saveReason)
+		if saveReason ~= "External" then
+			runBeforeRelease(player, profile)
+		end
+	end)
 
 	profiles[player] = profile
 	if profile.Data.offers.firstJoinAt == 0 then
@@ -190,6 +212,13 @@ function PlayerData.onUnloading(listener: (player: Player) -> ())
 	table.insert(unloadListeners, listener)
 end
 
+-- `hook(player, data)` changes the profile as its session ends, inside
+-- the last save before it writes (profile.OnLastSave): on leave, on server
+-- shutdown, in Studio when Play stops. It must not yield.
+function PlayerData.beforeRelease(hook: (player: Player, data: ProfileSchema.Profile) -> ())
+	table.insert(beforeReleaseHooks, hook)
+end
+
 -- Studio only: wipes the player's profile back to a new player.
 function PlayerData.resetForStudio(player: Player)
 	assert(RunService:IsStudio(), "profile reset is Studio-only")
@@ -240,6 +269,9 @@ function PlayerData.init()
 		end
 	end)
 
+	-- Ending each session saves it; the before-release hooks run inside
+	-- that last save (profile.OnLastSave), so their order against
+	-- ProfileStore's own BindToClose doesn't matter.
 	game:BindToClose(function()
 		for player, profile in profiles do
 			profiles[player] = nil

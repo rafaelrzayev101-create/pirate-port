@@ -96,7 +96,7 @@ export type ShipClassDef = { id: string, price: number, slots: { [ItemKind]: num
 
 ```lua
 {
-	version = 1,
+	version = 2,
 	coins = 0, coinRemainder = 0, totalEarned = 0, rebirths = 0,
 	seaUnlocked = 1, docks = 1,
 	ships = { [shipId] = {
@@ -120,7 +120,7 @@ export type ShipClassDef = { id: string, price: number, slots: { [ItemKind]: num
 	purchases = { receipts = {}, passes = {} },  -- receipts: кольцевой список последних 100 id
 	flags = { onboardingStep = 0, ftueBoostEnded = false }, -- ftueBoostEnded: первая продажа груза из моря 2 (SPEC_ENGAGEMENT §2)
 	settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
-	stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0 }, -- sales: число продаж (первая автоматическая); playSeconds: время в игре, по нему идёт сценарий первых минут
+	stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0, lastLeftAt = 0 }, -- sales: число продаж (первая автоматическая); playSeconds: время в игре, по нему идёт сценарий первых минут; lastLeftAt: os.time() последнего выхода, 0 — ещё не выходил (v2, миграция 1 → 2 ставит 0)
 }
 ```
 
@@ -174,6 +174,7 @@ openEgg(profile, egg, rng, luck):
 - Отправка: корабль `Idle`, у игрока есть этот корабль, море открыто. Сервер считает `duration = voyageSeconds / (1 + 0.1 * speedLevel)` и сразу бросает событие рейса.
 - Возврат: `Ready`, когда `os.time() >= departedAt + duration`. Сбор (`Voyage_Claim`) выдаёт груз на склад и применяет событие. Рейс, начатый до выхода, засчитывается при входе: расчёт идёт по `departedAt`, а не по времени онлайна.
 - Вместимость склада ограничена (старт 200 единиц на ресурс, расширяется зданием). Груз сверх вместимости не теряется, а ждёт на корабле.
+- Отправка при выходе (`Departures.beforeRelease`, до сохранения профиля, и при выходе игрока, и при остановке сервера): каждый `Idle`-корабль уходит в рейс по тем же правилам, что и `Voyage_Send` (тихий период первых минут, бросок события, гарантия сундуков). Не раньше первого рейса игрока (`stats.voyages > 0`); `Ready`-корабли не трогаются. Там же пишется `stats.lastLeftAt`.
 
 ### 6.2 Груз
 
