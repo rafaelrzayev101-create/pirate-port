@@ -265,7 +265,7 @@ local function playBattle(event: { [string]: any })
 	Juice.flash(Theme.gold, 0.5)
 	Juice.toast(Strings.bosses.won)
 	sink()
-	task.delay(1.2, ChestReveal.show, event.chest, event.parts or {})
+	ChestReveal.queue(event.chest, event.parts or {}, 1.2)
 end
 
 local function refresh()

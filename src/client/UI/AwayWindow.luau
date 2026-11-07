@@ -36,7 +36,18 @@ local checked = false
 local claiming = false
 
 local function busy(): boolean
-	return Panel.anyOpen() or EggWindow.isPlaying() or ChestReveal.isShowing() or BossView.isFighting()
+	return Panel.anyOpen() or EggWindow.isPlaying() or ChestReveal.busy() or BossView.isFighting()
+end
+
+-- Waits until nothing has been busy for a moment: an egg from a chest
+-- queues itself a fraction of a second after the chest card hides.
+local function waitIdle()
+	repeat
+		while busy() do
+			task.wait(0.25)
+		end
+		task.wait(0.3)
+	until not busy()
 end
 
 local function row(order: number, text: string, color: Color3?)
@@ -80,20 +91,18 @@ local function claimAll(voyages: { Ships.AwayVoyage })
 	panel.close()
 	task.spawn(function()
 		for _, voyage in voyages do
-			while busy() do
-				task.wait(0.25)
-			end
+			waitIdle()
 			local data = State.data
 			local ship = data and data.ships[voyage.shipId]
 			if ship ~= nil and Ships.state(ship, State.gameNow()) == "Ready" then
+				-- The cargo came: its chest (if any) is now pending in
+				-- ChestReveal, so busy() covers the crates' ride and the card.
 				if claimAndWait(voyage.shipId) then
-					task.wait(ChestReveal.DELAY_SECONDS + 0.1)
+					task.wait()
 				end
 			end
 		end
-		while busy() do
-			task.wait(0.25)
-		end
+		waitIdle()
 		claiming = false
 		Hud.suppress("claim", false)
 	end)

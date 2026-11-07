@@ -1,6 +1,7 @@
 -- Shows what a chest held, after the return ceremony's crates (the chest
--- comes last, SPEC_ENGAGEMENT §6.4). Coins from the chest pop with the
--- card; eggs from it play their own ceremony right after.
+-- comes last, SPEC_ENGAGEMENT §6.4) and never under an egg ceremony. Coins
+-- from the chest pop with the card; eggs from it play their own ceremony
+-- after the card (EggWindow waits for ChestReveal.busy()).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -62,7 +63,8 @@ local function describe(parts: { any }): string
 	return table.concat(lines, "\n")
 end
 
--- Shows the card now. Returns nothing; the card hides itself.
+-- Shows the card now (ChestReveal.queue decides when). Returns nothing; the
+-- card hides itself.
 function ChestReveal.show(chestId: string, parts: { any })
 	token += 1
 	local mine = token
@@ -92,6 +94,52 @@ end
 -- Whether a chest card is on screen.
 function ChestReveal.isShowing(): boolean
 	return card ~= nil and card.Visible
+end
+
+-- Cards waiting to show, in order: the one way any chest card reaches the
+-- screen (voyage chests, the crab's chest). One at a time, never during an
+-- egg ceremony.
+local waiting: { { chestId: string, parts: { any }, at: number } } = {}
+local working = false
+-- While this returns true the next card waits (EggWindow sets it: a chest
+-- that comes back during an egg ceremony shows after it, not under it).
+local blocker: () -> boolean = function()
+	return false
+end
+
+-- A card is coming or on screen. Eggs from the same chest wait for this
+-- (their event arrives before the chest's, in the same sync).
+function ChestReveal.busy(): boolean
+	return #waiting > 0 or ChestReveal.isShowing()
+end
+
+function ChestReveal.setBlocker(isBlocked: () -> boolean)
+	blocker = isBlocked
+end
+
+-- Queues a chest card to show `delaySeconds` from now, after any card
+-- before it and outside egg ceremonies.
+function ChestReveal.queue(chestId: string, parts: { any }, delaySeconds: number)
+	table.insert(waiting, { chestId = chestId, parts = parts, at = os.clock() + delaySeconds })
+	if working then
+		return
+	end
+	working = true
+	task.spawn(function()
+		while #waiting > 0 do
+			local entry = waiting[1]
+			while os.clock() < entry.at or blocker() or ChestReveal.isShowing() do
+				task.wait(0.1)
+			end
+			table.remove(waiting, 1)
+			-- A bad card must not stall the queue (and every egg behind it).
+			local ok, err = pcall(ChestReveal.show, entry.chestId, entry.parts)
+			if not ok then
+				warn(`[ChestReveal] card for {entry.chestId} failed: {err}`)
+			end
+		end
+		working = false
+	end)
 end
 
 function ChestReveal.init()
@@ -144,7 +192,7 @@ function ChestReveal.init()
 
 	State.onEvent(function(event)
 		if event.kind == "chest" then
-			task.delay(ChestReveal.DELAY_SECONDS, ChestReveal.show, event.chest, event.parts or {})
+			ChestReveal.queue(event.chest, event.parts or {}, ChestReveal.DELAY_SECONDS)
 		elseif event.kind == "cargo" and event.mutation ~= nil then
 			Juice.toast(if event.mutation == "gold" then Strings.chests.golden else Strings.chests.rainbow)
 			Juice.play("chord", if event.mutation == "gold" then 1 else 1.2)

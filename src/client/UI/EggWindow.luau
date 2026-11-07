@@ -18,6 +18,7 @@ local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
 local Layout = require(script.Parent.Layout)
+local ChestReveal = require(script.Parent.ChestReveal)
 local Juice = require(script.Parent.Juice)
 local ItemView = require(script.Parent.ItemView)
 
@@ -26,7 +27,6 @@ local make = Build.make
 local EggWindow = {}
 
 local WOBBLE_SECONDS = 0.8
-local CHEST_EGG_DELAY = 5.5 -- after ChestReveal's card
 -- The find card (its texts end at 176, the buttons sit at the bottom) and
 -- the egg, which grows from EGG_SIZE to EGG_CRACK as it cracks. Layout.ceremony
 -- places them below windowTop.
@@ -130,7 +130,12 @@ local function reveal(event: { [string]: any })
 end
 
 local function play(event: { [string]: any })
+	-- Claim the screen first (chest cards wait while `playing`), then let
+	-- a chest card already showing finish: never one over the other.
 	playing = true
+	while ChestReveal.isShowing() do
+		task.wait(0.1)
+	end
 	current = event
 	skipRequested = false
 	overlay.Visible = true
@@ -336,6 +341,11 @@ function EggWindow.init()
 		finish()
 	end)
 
+	-- A chest that comes back during a ceremony shows its card after it.
+	ChestReveal.setBlocker(function()
+		return playing
+	end)
+
 	local function enqueue(event)
 		if playing then
 			table.insert(queue, event)
@@ -347,9 +357,17 @@ function EggWindow.init()
 		if event.kind ~= "egg" then
 			return
 		end
-		-- Eggs from a voyage chest open after the chest card.
+		-- Eggs from a voyage chest open after the chest card. Their event
+		-- comes before the chest's in the same sync, so wait a frame for the
+		-- chest to register, then until its card has come and gone.
 		if event.source == "chest" then
-			task.delay(CHEST_EGG_DELAY, enqueue, event)
+			task.spawn(function()
+				task.wait()
+				while ChestReveal.busy() do
+					task.wait(0.1)
+				end
+				enqueue(event)
+			end)
 		else
 			enqueue(event)
 		end
