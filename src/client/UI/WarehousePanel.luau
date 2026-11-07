@@ -57,7 +57,7 @@ local function refresh(data: { [string]: any })
 			})
 		end
 	end
-	frame.Size = UDim2.fromOffset(210, 34 + lines * LINE_HEIGHT)
+	frame.Size = UDim2.fromOffset(Theme.coinPanelWidth, 34 + lines * LINE_HEIGHT)
 	sellButton.Visible = anyStock
 end
 
@@ -88,11 +88,11 @@ function WarehousePanel.init()
 	})
 	frame = make("Frame", {
 		Name = "Warehouse",
-		Position = UDim2.fromOffset(12, 76),
-		Size = UDim2.fromOffset(210, 58),
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(Theme.coinPanelWidth, 58),
 		BackgroundColor3 = Theme.panel,
 		BackgroundTransparency = Theme.panelTransparency,
-		Parent = Hud.gui,
+		Parent = Hud.leftColumn,
 	}, {
 		Build.corner(12),
 		make("TextLabel", {

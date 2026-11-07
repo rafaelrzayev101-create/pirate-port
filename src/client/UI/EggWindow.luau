@@ -17,6 +17,7 @@ local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
+local Layout = require(script.Parent.Layout)
 local Juice = require(script.Parent.Juice)
 local ItemView = require(script.Parent.ItemView)
 
@@ -26,6 +27,13 @@ local EggWindow = {}
 
 local WOBBLE_SECONDS = 0.8
 local CHEST_EGG_DELAY = 5.5 -- after ChestReveal's card
+-- The find card (its texts end at 176, the buttons sit at the bottom) and
+-- the egg, which grows from EGG_SIZE to EGG_CRACK as it cracks. Layout.ceremony
+-- places them below windowTop.
+local CARD_WIDTH, CARD_HEIGHT = 340, 264
+local EGG_SIZE = Vector2.new(120, 152)
+local EGG_CRACK = Vector2.new(162, 200)
+local SKIP_HEIGHT = 56
 local CRACK_SECONDS = 0.4
 
 local overlay: Frame
@@ -111,8 +119,13 @@ local function reveal(event: { [string]: any })
 	Juice.play(cue.sound, cue.pitch)
 	Juice.flash(color, cue.flash)
 	cameraCue(cue)
-	cardFrame.Size = UDim2.fromOffset(300, 300)
-	TweenService:Create(cardFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(340, 340) })
+	cardFrame.Size = UDim2.fromOffset(CARD_WIDTH - 40, CARD_HEIGHT - 40)
+	TweenService
+		:Create(
+			cardFrame,
+			TweenInfo.new(0.25, Enum.EasingStyle.Back),
+			{ Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT) }
+		)
 		:Play()
 end
 
@@ -124,7 +137,7 @@ local function play(event: { [string]: any })
 	cardFrame.Visible = false
 	egg.Visible = true
 	egg.Rotation = 0
-	egg.Size = UDim2.fromOffset(150, 190)
+	egg.Size = UDim2.fromOffset(EGG_SIZE.X, EGG_SIZE.Y)
 	egg.BackgroundColor3 = if event.eggId and string.find(event.eggId, "gold")
 		then Theme.gold
 		elseif event.eggId and string.find(event.eggId, "silver") then Theme.egg.silver
@@ -143,7 +156,12 @@ local function play(event: { [string]: any })
 	end
 	-- 2. Crack: the egg swells and bursts in the rarity colour.
 	if not skipRequested then
-		TweenService:Create(egg, TweenInfo.new(CRACK_SECONDS), { Size = UDim2.fromOffset(210, 260), Rotation = 0 })
+		TweenService
+			:Create(
+				egg,
+				TweenInfo.new(CRACK_SECONDS),
+				{ Size = UDim2.fromOffset(EGG_CRACK.X, EGG_CRACK.Y), Rotation = 0 }
+			)
 			:Play()
 		waitUnlessSkipped(CRACK_SECONDS)
 	end
@@ -193,14 +211,15 @@ function EggWindow.init()
 		Name = "Egg",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(150, 190),
+		Size = UDim2.fromOffset(EGG_SIZE.X, EGG_SIZE.Y),
 		BackgroundColor3 = Theme.egg.basic,
 	}, {
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		make("UIStroke", { Thickness = 4, Color = Theme.egg.stroke }),
 	})
 	cardTitle = label({ Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 56) })
-	cardRarity = label({ Position = UDim2.fromOffset(16, 20), Size = UDim2.new(1, -32, 0, 40) })
+	-- Narrower than the card: the NEW badge sits in the top-right corner.
+	cardRarity = label({ Position = UDim2.fromOffset(86, 16), Size = UDim2.new(1, -172, 0, 40) })
 	cardEffect = label({
 		Position = UDim2.fromOffset(16, 136),
 		Size = UDim2.new(1, -32, 0, 40),
@@ -208,8 +227,9 @@ function EggWindow.init()
 		TextColor3 = Theme.gold,
 	})
 	newBadge = label({
+		Name = "NewBadge",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 10, 0, -10),
+		Position = UDim2.new(1, -8, 0, 8),
 		Size = UDim2.fromOffset(70, 34),
 		BackgroundTransparency = 0,
 		BackgroundColor3 = Theme.red,
@@ -235,8 +255,8 @@ function EggWindow.init()
 	cardFrame = make("Frame", {
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(340, 340),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
 		BackgroundColor3 = Theme.panel,
 		Visible = false,
 	}, {
@@ -251,24 +271,15 @@ function EggWindow.init()
 	})
 	skipButton = Hud.button({
 		Name = "Skip",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -90),
-		Size = UDim2.fromOffset(200, 56),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.fromOffset(200, SKIP_HEIGHT),
 		BackgroundColor3 = Theme.panelLight,
 		Text = Strings.eggs.skip,
 	})
 	-- Short phone screens: shrink the card and the egg, never below 0.8 so
 	-- the 56 px buttons stay above the 44 px minimum.
 	local scale = make("UIScale", { Scale = 1 })
-	local function fit()
-		local camera = workspace.CurrentCamera
-		local height = if camera then camera.ViewportSize.Y else 720
-		scale.Scale = math.clamp(height / 450, 0.8, 1)
-	end
-	fit()
-	if workspace.CurrentCamera ~= nil then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
-	end
 	overlay = make("Frame", {
 		Name = "EggWindow",
 		Size = UDim2.fromScale(1, 1),
@@ -279,16 +290,35 @@ function EggWindow.init()
 		ZIndex = Theme.zIndex.egg,
 		Parent = Hud.overlay,
 	}, {
-		-- The scale sits on a centred container, so the dark backdrop still
-		-- covers the whole screen.
+		-- The scale sits on the content, so the dark backdrop still covers
+		-- the whole screen. The content starts at windowTop: the top row (the
+		-- coins and the toast zone) stays clear of the card.
 		make("Frame", {
 			Name = "Content",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, Theme.windowTop),
+			Size = UDim2.new(1, 0, 1, -(Theme.windowTop + Theme.edgeMargin)),
 			BackgroundTransparency = 1,
 		}, { egg, cardFrame, skipButton, scale }),
 	})
+	-- Layout.ceremony: one scale that fits the card into the area below
+	-- windowTop (never below 0.8, so the buttons stay at least 44 px); the
+	-- card centred, or held at the top; the egg above "Пропустить".
+	local function fit()
+		local layout = Layout.ceremony(overlay.AbsoluteSize.Y - Theme.windowTop - Theme.edgeMargin, {
+			cardHeight = CARD_HEIGHT,
+			eggCrackHeight = EGG_CRACK.Y,
+			skipHeight = SKIP_HEIGHT,
+			gap = Theme.gap,
+			minScale = 0.8,
+		})
+		scale.Scale = layout.scale
+		cardFrame.Position = UDim2.new(0.5, 0, 0, layout.cardCenter)
+		egg.Position = UDim2.new(0.5, 0, 0, layout.eggCenter)
+		skipButton.Position = UDim2.new(0.5, 0, 0, layout.skipTop)
+	end
+	fit()
+	overlay:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
 	skipButton.Activated:Connect(function()
 		skipRequested = true

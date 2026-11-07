@@ -94,11 +94,22 @@ Theme.menuButtonHeightTouch = 48 -- still above the 44 px minimum
 Theme.menuButtonPadding = 10
 Theme.menuGap = 10
 Theme.coinPanelHeight = 56
+-- The left column (coins, warehouse) is this wide.
+Theme.coinPanelWidth = 210
 Theme.goalBarHeight = 58
 -- Windows sit between the top HUD row (coins) and the goal bar, so the
 -- goal bar stays visible while a window is open.
 Theme.windowTop = Theme.edgeMargin + Theme.coinPanelHeight + Theme.gap
 Theme.windowBottom = Theme.edgeMargin + Theme.goalBarHeight + Theme.gap
+-- Toasts (Juice.toast) have their own zone: the top row right of the coin
+-- panel, above windowTop, where windows and ceremony cards start -- so a
+-- toast never covers a window or a card (Layout.toastZone). The left
+-- column holds the warehouse and the boosts; coin numbers fall there.
+Theme.toastZone =
+	{ top = Theme.edgeMargin, height = Theme.coinPanelHeight, maxWidth = 560, minTextSize = 14, maxTextSize = 26 }
+-- Roblox's player list (CoreGui, top right on PC, about 165 px wide in
+-- Studio) is drawn over every ScreenGui; the toast zone stops before it.
+Theme.playerListReserve = 180
 -- Roblox's touch jump button (PlayerModule TouchJump): on screens whose
 -- short side is at most 500 px it starts 90 px above the bottom, else
 -- 210 px. The menu column sits above it on touch devices.
@@ -107,8 +118,9 @@ Theme.touchJump = { smallScreenMax = 500, smallTop = 90, bigTop = 210 }
 -- ScreenGui stacking: HUD, windows, overlay, then the Studio panel.
 -- Ceremonies, flashes and floating numbers draw above windows.
 Theme.displayOrder = { hud = 10, windows = 20, overlay = 30, dev = 100 }
--- Order inside the overlay: chest card, egg ceremony, flash, floating
--- numbers, toasts.
+-- Order inside the overlay: chest card, egg ceremony, flash, toasts. Coin
+-- numbers ("popups") use the same order value on the HUD layer, under
+-- windows.
 Theme.zIndex = { chest = 30, egg = 40, flash = 50, popups = 60, toast = 70 }
 -- Inner padding of HUD buttons (left/right and top/bottom).
 Theme.buttonPadding = { x = 8, y = 4 }

@@ -32,21 +32,23 @@ local function refresh()
 		end
 	end
 	label.Visible = #lines > 0
-	label.Text = table.concat(lines, "   ")
+	label.Text = table.concat(lines, "\n")
 end
 
 function BoostBar.init()
 	label = make("TextLabel", {
 		Name = "Boosts",
-		Position = UDim2.fromOffset(232, 16),
-		Size = UDim2.fromOffset(300, 30),
+		-- In the left column under the warehouse (the top row is the toast
+		-- zone): one line per active boost.
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 48),
 		BackgroundTransparency = 1,
 		Font = Theme.font,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Theme.green,
 		Visible = false,
-		Parent = Hud.gui,
+		Parent = Hud.leftColumn,
 	}, { make("UIStroke", { Thickness = 2, Transparency = 0.3 }) })
 	task.spawn(function()
 		while true do

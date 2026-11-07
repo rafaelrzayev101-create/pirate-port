@@ -24,6 +24,9 @@ Hud.gui = nil :: ScreenGui?
 Hud.windows = nil :: ScreenGui?
 Hud.overlay = nil :: ScreenGui?
 Hud.coinPanel = nil :: Frame?
+-- The left column under the coins: the warehouse, then the boosts.
+Hud.leftColumn = nil :: Frame?
+Hud.menuColumn = nil :: Frame?
 
 local menuColumn: Frame
 local menuButtons: { TextButton } = {}
@@ -304,11 +307,21 @@ function Hud.init()
 	Hud.coinPanel = make("Frame", {
 		Name = "Coins",
 		Position = UDim2.fromOffset(Theme.edgeMargin, Theme.edgeMargin),
-		Size = UDim2.fromOffset(210, Theme.coinPanelHeight),
+		Size = UDim2.fromOffset(Theme.coinPanelWidth, Theme.coinPanelHeight),
 		BackgroundColor3 = Theme.panel,
 		BackgroundTransparency = Theme.panelTransparency,
 		Parent = gui,
 	}, { Build.corner(14), coinIcon, coinsLabel })
+	Hud.leftColumn = make("Frame", {
+		Name = "LeftColumn",
+		Position = UDim2.fromOffset(Theme.edgeMargin, Theme.windowTop),
+		Size = UDim2.fromOffset(Theme.coinPanelWidth, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, Theme.gap) }),
+	})
 
 	touch = isTouchFirst()
 	menuColumn = make("Frame", {
@@ -326,6 +339,7 @@ function Hud.init()
 			Padding = UDim.new(0, Theme.menuGap),
 		}),
 	})
+	Hud.menuColumn = menuColumn
 
 	-- Up to four actions can show at once (fight, claim, send, sell): a
 	-- grid growing from the bottom-right corner, left of the menu column,
@@ -372,6 +386,12 @@ function Hud.init()
 			TweenService:Create(coinValue, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Value = target }):Play()
 		end
 	end)
+end
+
+-- Touch-first device (phone, tablet): the menu column stands above the
+-- jump button and the toast zone stops before it.
+function Hud.isTouch(): boolean
+	return touch
 end
 
 return Hud

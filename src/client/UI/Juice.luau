@@ -15,6 +15,7 @@ local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
+local Layout = require(script.Parent.Layout)
 
 local make = Build.make
 
@@ -31,7 +32,10 @@ local lastSeriesAt = -math.huge
 local flashFrame: Frame
 local popupLayer: Frame
 local toastLabel: TextLabel
+-- Coin numbers start under the counter's digits (right of the coin icon).
+local POPUP_INDENT = 64
 local toastToken = 0
+local toastFade: Tween? = nil
 
 local function settings(): { [string]: any }
 	local data = State.data
@@ -74,18 +78,20 @@ function Juice.flash(color: Color3?, strength: number?)
 	TweenService:Create(flashFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 end
 
--- A number that floats up from the coin counter and fades.
+-- A number that falls from under the coin counter down the left column
+-- (over the warehouse for a second) and fades; the top row is the toast
+-- zone.
 function Juice.popup(text: string, color: Color3?, big: boolean?)
 	local coinPanel = Hud.coinPanel :: Frame
 	-- Relative to the popup layer, so screen insets (phone notches, top bar)
 	-- don't shift it away from the counter.
 	local start = coinPanel.AbsolutePosition
 		- popupLayer.AbsolutePosition
-		+ Vector2.new(coinPanel.AbsoluteSize.X + 8, 4)
+		+ Vector2.new(POPUP_INDENT, coinPanel.AbsoluteSize.Y - 8)
 	local label = make("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(start.X, start.Y),
-		Size = UDim2.fromOffset(if big then 220 else 150, if big then 56 else 38),
+		Size = UDim2.fromOffset(Theme.coinPanelWidth - POPUP_INDENT, if big then 56 else 38),
 		Font = Theme.font,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -116,17 +122,33 @@ function Juice.coins(amount: number)
 	Juice.flash(Theme.gold, if big then 0.45 else 0.2)
 end
 
--- A short message at the top of the screen (game refusals, hints).
+-- A short message in the toast zone (Theme.toastZone: the top row right of
+-- the coins, never over a window or a card) -- game refusals, hints.
 function Juice.toast(text: string)
 	toastToken += 1
 	local token = toastToken
+	-- A fade still running would dim the new text.
+	if toastFade ~= nil then
+		toastFade:Cancel()
+		toastFade = nil
+	end
 	toastLabel.Text = text
 	toastLabel.Visible = true
 	toastLabel.TextTransparency = 0
+	toastLabel.BackgroundTransparency = Theme.panelTransparency
 	task.delay(2.2, function()
-		if token == toastToken then
-			TweenService:Create(toastLabel, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		if token ~= toastToken then
+			return
 		end
+		local fade =
+			TweenService:Create(toastLabel, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 })
+		toastFade = fade
+		fade.Completed:Once(function()
+			if token == toastToken then
+				toastLabel.Visible = false
+			end
+		end)
+		fade:Play()
 	end)
 end
 
@@ -168,21 +190,62 @@ function Juice.init()
 		BackgroundTransparency = 1,
 		ZIndex = Theme.zIndex.popups,
 		Active = false,
+		-- On the HUD layer, above its panels but under windows: a number
+		-- never covers a window (on phones a window covers the left column).
+		Parent = Hud.gui,
+	})
+	local zone = Theme.toastZone
+	local toastZone = make("Frame", {
+		Name = "ToastZone",
+		Position = UDim2.fromOffset(Theme.edgeMargin + Theme.coinPanelWidth + Theme.gap, zone.top),
+		Size = UDim2.fromOffset(0, zone.height),
+		BackgroundTransparency = 1,
+		ZIndex = Theme.zIndex.toast,
+		Active = false,
 		Parent = gui,
 	})
+	-- Its width follows the screen and, on touch, the menu column.
+	local function placeZone()
+		local menu = Hud.menuColumn
+		local area = Layout.toastZone(gui.AbsoluteSize.X, Hud.isTouch(), if menu then menu.AbsoluteSize.X else 0, {
+			edgeMargin = Theme.edgeMargin,
+			gap = Theme.gap,
+			coinPanelWidth = Theme.coinPanelWidth,
+			playerListReserve = Theme.playerListReserve,
+		})
+		toastZone.Position = UDim2.fromOffset(area.left, zone.top)
+		toastZone.Size = UDim2.fromOffset(area.width, zone.height)
+	end
+	placeZone()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeZone)
+	if Hud.menuColumn ~= nil then
+		Hud.menuColumn:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeZone)
+	end
 	toastLabel = make("TextLabel", {
 		Name = "Toast",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 64),
-		Size = UDim2.fromOffset(420, 40),
-		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.panel,
+		BackgroundTransparency = Theme.panelTransparency,
 		Font = Theme.font,
 		TextScaled = true,
+		TextWrapped = true,
 		TextColor3 = Theme.text,
 		Visible = false,
 		ZIndex = Theme.zIndex.toast,
-		Parent = gui,
-	}, { make("UIStroke", { Thickness = 2, Transparency = 0.1 }) })
+		Parent = toastZone,
+	}, {
+		Build.corner(12),
+		make("UISizeConstraint", { MaxSize = Vector2.new(zone.maxWidth, zone.height) }),
+		make("UITextSizeConstraint", { MinTextSize = zone.minTextSize, MaxTextSize = zone.maxTextSize }),
+		make("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 4),
+			PaddingBottom = UDim.new(0, 4),
+		}),
+	})
 	State.onEvent(onEvent)
 end
 

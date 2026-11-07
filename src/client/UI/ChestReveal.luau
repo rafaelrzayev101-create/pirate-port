@@ -13,6 +13,7 @@ local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
+local Layout = require(script.Parent.Layout)
 local ItemView = require(script.Parent.ItemView)
 
 local make = Build.make
@@ -24,6 +25,8 @@ ChestReveal.DELAY_SECONDS = 4.5
 -- Seconds the card stays on screen.
 ChestReveal.SHOW_SECONDS = 3
 
+-- The card's full size (it grows into it from 5/6).
+local CARD_WIDTH, CARD_HEIGHT = 360, 180
 local CHEST_COLORS = Theme.chests
 local CHEST_SOUNDS = {
 	wooden_chest = "chime",
@@ -68,8 +71,10 @@ function ChestReveal.show(chestId: string, parts: { any })
 	titleLabel.TextColor3 = color
 	linesLabel.Text = describe(parts)
 	card.Visible = true
-	card.Size = UDim2.fromOffset(300, 150)
-	TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(360, 180) }):Play()
+	card.Size = UDim2.fromOffset(CARD_WIDTH * 5 / 6, CARD_HEIGHT * 5 / 6)
+	TweenService
+		:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT) })
+		:Play()
 	Juice.play(CHEST_SOUNDS[chestId] or "chime")
 	Juice.flash(color, 0.35)
 	for _, part in parts do
@@ -108,16 +113,34 @@ function ChestReveal.init()
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Text = "",
 	})
+	-- The card is centred in the window area (below the top row and its
+	-- toast zone, above the goal bar) and shrinks only if it does not fit.
+	local area = make("Frame", {
+		Name = "ChestArea",
+		Position = UDim2.fromOffset(0, Theme.windowTop),
+		Size = UDim2.new(1, 0, 1, -(Theme.windowTop + Theme.windowBottom)),
+		BackgroundTransparency = 1,
+		Active = false,
+		ZIndex = Theme.zIndex.chest,
+		Parent = Hud.overlay,
+	})
+	local fitScale = make("UIScale", { Scale = 1 })
 	card = make("Frame", {
 		Name = "ChestReveal",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.35),
-		Size = UDim2.fromOffset(360, 180),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
 		BackgroundColor3 = Theme.panel,
 		Visible = false,
 		ZIndex = Theme.zIndex.chest,
-		Parent = Hud.overlay,
-	}, { Build.corner(16), make("UIStroke", { Thickness = 4, Color = Theme.gold }), titleLabel, linesLabel })
+		Parent = area,
+	}, { Build.corner(16), make("UIStroke", { Thickness = 4, Color = Theme.gold }), titleLabel, linesLabel, fitScale })
+	local function fit()
+		local size = area.AbsoluteSize
+		fitScale.Scale = Layout.chestScale(size.X, size.Y, CARD_WIDTH, CARD_HEIGHT)
+	end
+	fit()
+	area:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
 	State.onEvent(function(event)
 		if event.kind == "chest" then
