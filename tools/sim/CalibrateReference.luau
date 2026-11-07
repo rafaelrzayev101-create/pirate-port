@@ -5,10 +5,11 @@
 -- the held-out check in ReferencePlayer, not a target here.
 --
 -- Usage: lune run tools/sim/CalibrateReference.luau [trials]
--- Prints one row per (r, c0) pair, best first (scored by the mean, as the
--- +/-20% criterion is), with the median delta of each sea next to the
--- mean. 200 trajectories by default: medians need them. Changes nothing
--- on disk.
+-- Prints one row per (r, c0) pair, best first. The +/-20% term of the
+-- score is on the median (the criterion since 2026-11-07, owner); the
+-- 30-40% savings term stays on the mean, as ReferencePlayer reports it.
+-- The mean delta of each sea is printed next to the median. 200
+-- trajectories by default: medians need them. Changes nothing on disk.
 
 local process = require("@lune/process")
 local CostCurve = require("../../src/shared/logic/CostCurve")
@@ -59,7 +60,7 @@ for _, r in R_VALUES do
 		local worst, savingsText, savingsPenalty = 0, {}, 0
 		for _, sea in CALIBRATION_SEAS do
 			local row = withUpgrades.rows[sea]
-			worst = math.max(worst, math.abs(row.delta))
+			worst = math.max(worst, math.abs(row.medianDelta))
 			local savings = 1 - row.measuredMinutes / noPurchases.rows[sea].measuredMinutes
 			table.insert(savingsText, string.format("%.0f%%", savings * 100))
 			savingsPenalty += math.max(0, 0.30 - savings) + math.max(0, savings - 0.40)

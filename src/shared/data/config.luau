@@ -20,9 +20,11 @@ config.market = {
 -- level 0, in units per minute. The fleet is the sum of its ships (two
 -- from sea 2 on). Calibrated with costCurve.c0 on seas 2-3 of the
 -- reference player (tools/sim/CalibrateReference.luau): r = 84 lands them
--- at -7.0% / -0.4%. The closest fit, r = 80 (-3.2% / +2.7%), put held-out
--- sea 7 at +21.6%, so the owner chose 84 (SPEC_SYSTEMS §11, open question
--- for stage 3).
+-- at -7.0% / -0.4% by the mean (-3.7% / +5.6% by the median). The closest
+-- fit by the mean, r = 80 (-3.2% / +2.7%), put held-out sea 7 at +21.6%,
+-- so the owner chose 84; by the median (the criterion since 2026-11-07)
+-- at c0 = 10 the closest fit is r = 86, level with 84 (SPEC_SYSTEMS §1,
+-- §11).
 config.economy = {
 	referenceIncomePerMinuteAtSea1 = 333.3,
 	simpleEggEffortSeconds = 20,
