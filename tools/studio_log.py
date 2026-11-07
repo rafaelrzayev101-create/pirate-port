@@ -2,12 +2,16 @@
 
 Studio under Vinegar writes one log per Studio launch, live, to
 ~/.var/app/org.vinegarhq.Vinegar/data/vinegar/appdata/Roblox/logs/
-(*_Studio_*_last.log). Script output (print/warn/errors) is the
-"[FLog::CreatorOutput]" channel, level Info/Warning/Error.
+(*_Studio_*_last.log). What Output shows comes in three channels:
+print -> "[FLog::CreatorOutput]", warn() and engine warnings (failed assets,
+style rules) -> "[FLog::CreatorWarning]", script and engine errors ->
+"[FLog::CreatorError]" (followed by Info lines with the stack).
 
-Prints the CreatorOutput lines of the last Play -- from a little before the
-last "[RequireCheck server]" or "[PiratePort] server ready" line -- and a
-count of warnings and errors. With no Play in the log, the last 80 lines.
+Prints all three for the last Play -- from a little before the last
+"[RequireCheck server]" or "[PiratePort] server ready" line -- and counts
+warnings and errors. Known warnings that don't come from this project
+(EXTERNAL below) are marked and counted apart. With no Play in the log,
+the last 80 lines.
 
 Usage: python3 tools/studio_log.py [log file]
 """
@@ -19,7 +23,32 @@ from datetime import datetime, timedelta
 
 LOG_DIR = os.path.expanduser("~/.var/app/org.vinegarhq.Vinegar/data/vinegar/appdata/Roblox/logs")
 MARKERS = ("[RequireCheck server]", "[PiratePort] server ready")
-LINE = re.compile(r"^(\S+?),[^,]*,[^,]*,[^,\s]*,?(\w*) \[FLog::CreatorOutput\] (.*)$")
+LINE = re.compile(r"^(\S+?),[^,]*,[^,]*,[^,\s]*,?(\w*) \[FLog::Creator(Output|Warning|Error)\] (.*)$")
+# Warnings and errors Studio shows that our code can't fix: (substring, source).
+EXTERNAL = (
+    # Rojo plugin's notification sound (Rojo.Plugin.Config.Sounds), an
+    # audio asset Roblox has moderated; requested on every Play.
+    ("rbxassetid://203785492", "Rojo plugin sound"),
+    # The Rojo plugin while `rojo serve` isn't running.
+    ("[Rojo-Warn]", "Rojo plugin"),
+    # Studio's own built-in UI style sheet.
+    ("'>> .RoundedCorner8 ::UICorner'", "Studio UI"),
+    # Studio's own web requests when the network hiccups.
+    ("Failed loading universe parameters", "Studio network"),
+    ("Failed to store camera position", "Studio network"),
+    # Pressing Stop: Studio cancels every task still scheduled after its
+    # shutdown deadline (our play-time loop included). ProfileStore reports
+    # a failed save with its own warning, which is not matched here.
+    ("Not running script because past shutdown deadline", "Studio stop"),
+    ("Cancelling remaining scheduled operations due to shutdown deadline", "Studio stop"),
+)
+
+
+def external_source(message):
+    for needle, source in EXTERNAL:
+        if needle in message:
+            return source
+    return None
 
 if len(sys.argv) > 1:
     path = sys.argv[1]
@@ -34,7 +63,10 @@ with open(path, encoding="utf-8", errors="replace") as handle:
     for raw in handle:
         match = LINE.match(raw.rstrip("\n"))
         if match:
-            stamp, level, message = match.groups()
+            stamp, level, channel, message = match.groups()
+            if channel in ("Warning", "Error"):
+                level = channel
+            message = re.sub(r"^(Info|Warning|Error): ", "", message)
             try:
                 when = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ")
             except ValueError:
@@ -53,9 +85,15 @@ if marks:
 shown = entries[start:]
 print(f"== {path}")
 print(f"== {len(shown)} script output lines" + ("" if marks else " (no Play marker found: last lines)"))
+warnings = errors = external = 0
 for when, level, message in shown:
-    tag = "" if level == "Info" else f"{level.upper()}: "
+    source = external_source(message) if level != "Info" else None
+    if source:
+        external += 1
+        tag = f"EXTERNAL ({source}) {level.upper()}: "
+    else:
+        tag = "" if level == "Info" else f"{level.upper()}: "
+        warnings += level == "Warning"
+        errors += level == "Error"
     print(f"{when.strftime('%H:%M:%S') if when else '--:--:--'} {tag}{message}")
-warnings = sum(1 for _, level, _ in shown if level == "Warning")
-errors = sum(1 for _, level, _ in shown if level == "Error")
-print(f"== warnings: {warnings}, errors: {errors}")
+print(f"== warnings: {warnings}, errors: {errors}" + (f" (plus {external} external, not ours)" if external else ""))

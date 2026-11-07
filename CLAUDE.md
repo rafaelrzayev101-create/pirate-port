@@ -15,7 +15,7 @@
 - Опыт Roblox «Pirate Port»: Universe ID 10774448510, Place ID 113001353685657.
 - В дизайне 10 морей. К запуску делаем моря 1–7 (этап 3), 8–10 выходят обновлениями; конфиг и симуляции считают все 10.
 - Язык Luau. Файлы синхронизируются со Studio через Rojo. Studio запущена на Ubuntu через Vinegar (Wine); Studio MCP не подключён, плейтесты делает человек.
-- Лог Studio (Vinegar выносит его из префикса Wine): `~/.var/app/org.vinegarhq.Vinegar/data/vinegar/appdata/Roblox/logs/`, самый свежий `*_Studio_*_last.log`, один файл на запуск Studio, пишется вживую, время в UTC. Вывод скриптов (print, warn, ошибки) — строки `[FLog::CreatorOutput]`. Когда владелец пишет «посмотри лог», запусти `python3 tools/studio_log.py`: он показывает вывод последнего Play (от строк `[RequireCheck …]` и `[PiratePort] server ready`) и число предупреждений и ошибок.
+- Лог Studio (Vinegar выносит его из префикса Wine): `~/.var/app/org.vinegarhq.Vinegar/data/vinegar/appdata/Roblox/logs/`, самый свежий `*_Studio_*_last.log`, один файл на запуск Studio, пишется вживую, время в UTC. Вывод в Output — три канала: print — `[FLog::CreatorOutput]`, warn и предупреждения движка — `[FLog::CreatorWarning]`, ошибки — `[FLog::CreatorError]`. Когда владелец пишет «посмотри лог», запусти `python3 tools/studio_log.py`: он показывает вывод последнего Play (от строк `[RequireCheck …]` и `[PiratePort] server ready`) и число предупреждений и ошибок.
 - С владельцем общайся по-русски. Идентификаторы, имена файлов и комментарии в коде — по-английски.
 
 ## Команды
