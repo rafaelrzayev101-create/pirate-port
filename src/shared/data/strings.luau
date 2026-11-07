@@ -137,6 +137,7 @@ strings.eggs = {
 	oddsSoon = "Окно шансов скоро появится",
 	free = "Бесплатное яйцо!",
 	freeLine = "Внутри точно редкая находка",
+	open = "Открыть", -- the free egg's button, as on the goal bar
 	skip = "Пропустить",
 	equip = "Надеть",
 	ok = "Отлично",

@@ -26,7 +26,7 @@ local EggPanel = {}
 local panel: Panel.PanelHandle
 local hudButton: TextButton
 
-local function text(props: { [string]: any }): TextLabel
+local function text(props: { [string]: any }, children: { Instance }?): TextLabel
 	local base = {
 		BackgroundTransparency = 1,
 		Font = Theme.font,
@@ -37,10 +37,18 @@ local function text(props: { [string]: any }): TextLabel
 	for key, value in props do
 		base[key] = value
 	end
-	return make("TextLabel", base)
+	return make("TextLabel", base, children)
 end
 
+-- Row geometry: the egg at the left, the price button (and "Шансы") at the
+-- right; the texts end before the buttons that are actually in the row.
+local TEXT_LEFT = 76
+local BUY_WIDTH, ODDS_WIDTH, BUTTON_GAP = 120, 100, 10
+local ROW_HEIGHT = 104
+
 local function eggCard(order: number, spec: { [string]: any })
+	local buttonsWidth = BUTTON_GAP + BUY_WIDTH + (if spec.withOdds then BUTTON_GAP + ODDS_WIDTH else 0)
+	local textWidth = UDim2.new(1, -(TEXT_LEFT + buttonsWidth + 12), 0, 0)
 	local children = {
 		Build.corner(12),
 		make("UIStroke", { Thickness = if spec.highlight then 3 else 0, Color = Theme.gold }),
@@ -50,20 +58,42 @@ local function eggCard(order: number, spec: { [string]: any })
 			Size = UDim2.fromOffset(52, 66),
 			BackgroundColor3 = spec.eggColor,
 		}, { make("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
-		text({ Position = UDim2.fromOffset(76, 10), Size = UDim2.new(1, -300, 0, 32), Text = spec.title }),
 		text({
-			Position = UDim2.fromOffset(76, 48),
-			Size = UDim2.new(1, -300, 0, 36),
+			Position = UDim2.fromOffset(TEXT_LEFT, 8),
+			Size = textWidth + UDim2.fromOffset(0, 32),
+			Text = spec.title,
+		}),
+		text({
+			Name = "Line",
+			Position = UDim2.fromOffset(TEXT_LEFT, 42),
+			Size = textWidth + UDim2.fromOffset(0, if spec.pity then 22 else 40),
 			Font = Theme.fontBody,
 			TextColor3 = if spec.highlight then Theme.gold else Theme.textDim,
 			Text = spec.line,
-		}),
+		}, { make("UITextSizeConstraint", { MinTextSize = 14 }) }),
 	}
+	if spec.pity then
+		-- The pity countdown has its own line under the description: up to
+		-- two lines, never below 14 px.
+		table.insert(
+			children,
+			text({
+				Name = "Pity",
+				Position = UDim2.fromOffset(TEXT_LEFT, 66),
+				Size = textWidth + UDim2.fromOffset(0, 32),
+				Font = Theme.fontBody,
+				TextColor3 = Theme.textDim,
+				TextWrapped = true,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Text = spec.pity,
+			}, { make("UITextSizeConstraint", { MinTextSize = 14 }) })
+		)
+	end
 	local buy = Hud.button({
 		Name = "Open",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -10, 0.5, 0),
-		Size = UDim2.fromOffset(120, 56),
+		Position = UDim2.new(1, -BUTTON_GAP, 0.5, 0),
+		Size = UDim2.fromOffset(BUY_WIDTH, 56),
 		BackgroundColor3 = if spec.enabled then Theme.gold else Theme.disabled,
 		TextColor3 = if spec.enabled then Theme.textOnGold else Theme.text,
 		Text = spec.buttonText,
@@ -81,8 +111,8 @@ local function eggCard(order: number, spec: { [string]: any })
 		local odds = Hud.button({
 			Name = "Odds",
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -140, 0.5, 0),
-			Size = UDim2.fromOffset(100, 56),
+			Position = UDim2.new(1, -(2 * BUTTON_GAP + BUY_WIDTH), 0.5, 0),
+			Size = UDim2.fromOffset(ODDS_WIDTH, 56),
 			BackgroundColor3 = Theme.panel,
 			Text = Strings.eggs.odds,
 		})
@@ -94,7 +124,7 @@ local function eggCard(order: number, spec: { [string]: any })
 	make("Frame", {
 		Name = spec.name,
 		LayoutOrder = order,
-		Size = UDim2.new(1, -8, 0, 96),
+		Size = UDim2.new(1, -8, 0, ROW_HEIGHT),
 		BackgroundColor3 = Theme.panelLight,
 		Parent = panel.content,
 	}, children)
@@ -126,7 +156,7 @@ function EggPanel.refresh()
 			eggColor = Theme.gold,
 			highlight = true,
 			enabled = true,
-			buttonText = "0",
+			buttonText = Strings.eggs.open,
 			onOpen = function()
 				panel.close()
 				State.send("Reward_Claim", "ftue", "free_egg")
@@ -139,7 +169,8 @@ function EggPanel.refresh()
 	eggCard(2, {
 		name = "BasicEgg",
 		title = Strings.eggs.names[egg.id] or egg.id,
-		line = `{Strings.eggs.shopLine} · {string.format(Strings.eggs.pity, pityLeft)}`,
+		line = Strings.eggs.shopLine,
+		pity = string.format(Strings.eggs.pity, pityLeft),
 		eggColor = Theme.egg.basic,
 		enabled = data.coins >= price,
 		reason = Strings.refused.not_enough_coins,
