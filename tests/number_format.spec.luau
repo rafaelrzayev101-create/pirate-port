@@ -34,4 +34,12 @@ t:test("negative numbers and NaN", function()
 	Testkit.expectEqual(short(0 / 0), "0")
 end)
 
+t:test("clock shows whole seconds as M:SS", function()
+	Testkit.expectEqual(NumberFormat.clock(0), "0:00")
+	Testkit.expectEqual(NumberFormat.clock(181.9), "3:01")
+	Testkit.expectEqual(NumberFormat.clock(539), "8:59")
+	Testkit.expectEqual(NumberFormat.clock(3600), "60:00")
+	Testkit.expectEqual(NumberFormat.clock(-5), "0:00")
+end)
+
 return t

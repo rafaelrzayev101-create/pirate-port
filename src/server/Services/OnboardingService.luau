@@ -6,8 +6,10 @@
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local NumberFormat = require(Shared.logic.NumberFormat)
 local Onboarding = require(Shared.logic.Onboarding)
 local items = require(Shared.data.items)
 local PlayerData = require(script.Parent.PlayerData)
@@ -15,6 +17,13 @@ local PlayerData = require(script.Parent.PlayerData)
 local OnboardingService = {}
 
 local function logStep(player: Player, step: number, name: string)
+	-- Studio only: play time at each step, to hold a Play test against the
+	-- SPEC_ENGAGEMENT §2 timeline (tools/studio_log.py shows it).
+	if RunService:IsStudio() then
+		local data = PlayerData.get(player)
+		local played = if data ~= nil then NumberFormat.clock(data.stats.playSeconds) else "?"
+		print(`[Funnel] step {step} {name} · play {played}`)
+	end
 	local ok, err = pcall(function()
 		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
 	end)

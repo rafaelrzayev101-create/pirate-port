@@ -33,4 +33,10 @@ function NumberFormat.short(value: number): string
 	return sign .. text .. SUFFIXES[tier]
 end
 
+-- Whole seconds as "M:SS" (play time in Studio output, timers).
+function NumberFormat.clock(seconds: number): string
+	local whole = math.max(0, math.floor(seconds))
+	return string.format("%d:%02d", whole // 60, whole % 60)
+end
+
 return NumberFormat

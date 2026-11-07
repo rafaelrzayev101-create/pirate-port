@@ -4,8 +4,10 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local NumberFormat = require(Shared.logic.NumberFormat)
 local Gates = require(Shared.logic.Gates)
 local config = require(Shared.data.config)
 local Remotes = require(script.Parent.Remotes)
@@ -42,6 +44,12 @@ local function unlock(player: Player, seaId: number)
 	end
 	PlotService.syncPlot(player)
 	PlayerData.pushEvent(player, { kind = "gate_unlocked", seaId = result.seaId })
+	-- Studio only: play time at each gate (SPEC_ENGAGEMENT §2 timeline).
+	if RunService:IsStudio() then
+		local data = PlayerData.get(player)
+		local played = if data ~= nil then NumberFormat.clock(data.stats.playSeconds) else "?"
+		print(`[Gates] sea {result.seaId} · play {played}`)
+	end
 	for _, listener in gateListeners do
 		task.spawn(listener, player, result)
 	end
