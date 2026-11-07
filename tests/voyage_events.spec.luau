@@ -126,4 +126,17 @@ t:test("Chests.open returns the symbolic entry as-is for non-coin rolls", functi
 	Testkit.expectEqual(result.multiplier, 2)
 end)
 
+t:test("hintFor: chest for any chest, mutation for golden and rainbow, nothing otherwise", function()
+	for _, chest in { "wooden_chest", "silver_chest", "gold_chest", "cursed_chest" } do
+		Testkit.expectEqual(VoyageEvents.hintFor(chest), "chest", chest)
+	end
+	Testkit.expectEqual(VoyageEvents.hintFor("golden_mutation"), "mutation")
+	Testkit.expectEqual(VoyageEvents.hintFor("rainbow_mutation"), "mutation")
+	Testkit.expectEqual(VoyageEvents.hintFor("nothing"), nil)
+	Testkit.expectEqual(VoyageEvents.hintFor(nil), nil)
+	for _, outcome in VoyageEvents.OUTCOMES do
+		Testkit.expectTrue(outcome == "nothing" or VoyageEvents.hintFor(outcome) ~= nil, `{outcome} has a hint`)
+	end
+end)
+
 return t

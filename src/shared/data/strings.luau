@@ -52,6 +52,11 @@ strings.voyage = {
 	warehouse = "Склад",
 	warehouseLine = "%s: %d / %d",
 	sellAll = "Продать всё",
+	-- The hint as a boat leaves with a rolled event (never which one).
+	hints = {
+		chest = "Над лодкой кружат чайки…",
+		mutation = "Вода за кормой блестит…",
+	},
 }
 
 strings.refused = {

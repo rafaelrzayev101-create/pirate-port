@@ -29,6 +29,19 @@ VoyageEvents.OUTCOMES = {
 -- not chests and never count toward resetting the counter.
 local CHEST_RANK = { wooden_chest = 1, silver_chest = 2, gold_chest = 3, cursed_chest = 4 }
 
+-- The hint shown as a boat leaves (owner, stage 2½): "chest" for any
+-- chest, "mutation" for a golden or rainbow batch, nil for nothing. It
+-- says that something will come back, never which chest or how much: the
+-- reveal stays on the return (SPEC_ENGAGEMENT §6.4).
+function VoyageEvents.hintFor(outcome: string?): ("chest" | "mutation")?
+	if outcome ~= nil and CHEST_RANK[outcome] ~= nil then
+		return "chest"
+	elseif outcome == "golden_mutation" or outcome == "rainbow_mutation" then
+		return "mutation"
+	end
+	return nil
+end
+
 function VoyageEvents.isSilverOrBetterChest(outcome: string): boolean
 	local rank = CHEST_RANK[outcome]
 	return rank ~= nil and rank >= CHEST_RANK.silver_chest

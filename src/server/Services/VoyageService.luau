@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
 local VoyageRewards = require(Shared.logic.VoyageRewards)
 local Departures = require(Shared.logic.Departures)
+local VoyageEvents = require(Shared.logic.VoyageEvents)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Remotes = require(script.Parent.Remotes)
@@ -59,6 +60,13 @@ local function send(player: Player, shipId: string): (boolean, string?, boolean?
 	forcedEvents[player] = nil
 	PlotService.syncPlot(player)
 	PlayerData.pushEvent(player, { kind = "voyage_sent", shipId = shipId, seaId = result.seaId })
+	-- A hint of the rolled event, never the event itself.
+	local data = PlayerData.get(player)
+	local voyage = data and data.ships[shipId].voyage
+	local hint = VoyageEvents.hintFor(voyage and voyage.event)
+	if hint ~= nil then
+		PlayerData.pushEvent(player, { kind = "voyage_hint", shipId = shipId, hint = hint })
+	end
 	for _, listener in sentListeners do
 		task.spawn(listener, player, result)
 	end

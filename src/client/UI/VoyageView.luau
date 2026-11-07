@@ -210,7 +210,7 @@ local function anchorOf(name: string): BasePart?
 end
 
 -- A short world-space number rising over `anchor`.
-local function worldPopup(anchor: BasePart, text: string, color: Color3)
+local function worldPopup(anchor: BasePart, text: string, color: Color3, seconds: number?)
 	local label = make("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -227,7 +227,7 @@ local function worldPopup(anchor: BasePart, text: string, color: Color3)
 		Adornee = anchor,
 		Parent = fxFolder,
 	}, { label })
-	local info = TweenInfo.new(1.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local info = TweenInfo.new(seconds or 1.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(gui, info, { StudsOffset = Vector3.new(0, 13, 0) }):Play()
 	TweenService:Create(label, info, { TextTransparency = 1 }):Play()
 	task.delay(info.Time + 0.1, function()
@@ -287,6 +287,13 @@ local function onEvent(event: { [string]: any })
 	elseif event.kind == "voyage_sent" then
 		Juice.play("splash")
 		Juice.play("whoosh", 0.9)
+	elseif event.kind == "voyage_hint" then
+		local boats = ownPlot and ownPlot:FindFirstChild("Boats")
+		local boat = boats and boats:FindFirstChild(event.shipId) :: Model?
+		local text = Strings.voyage.hints[event.hint]
+		if boat ~= nil and boat.PrimaryPart ~= nil and text ~= nil then
+			worldPopup(boat.PrimaryPart, text, Theme.gold, 3.5)
+		end
 	end
 end
 
