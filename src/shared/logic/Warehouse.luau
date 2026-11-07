@@ -38,6 +38,24 @@ function Warehouse.stock(data, resourceId: string): number
 	return entry.units + entry.goldUnits + entry.rainbowUnits
 end
 
+-- The resource the automatic first sale (SPEC_ENGAGEMENT §2, 0:30) still
+-- owes, or nil: nothing was ever sold and something is in stock. The
+-- server sells it 5 s after the first unload and, if the player left in
+-- those seconds, again on the next join -- so the first sale is never lost
+-- and never happens twice (stats.sales is saved with the profile).
+function Warehouse.firstSaleDue(data, cfg): string?
+	if data.stats.sales > 0 then
+		return nil
+	end
+	for seaId = 1, #cfg.seas do
+		local resourceId = cfg.seas[seaId].resourceId
+		if Warehouse.stock(data, resourceId) > 0 then
+			return resourceId
+		end
+	end
+	return nil
+end
+
 -- Revenue multiplier for this sale apart from mutations.
 function Warehouse.saleMultiplier(data, seaId: number, now: number, cfg): number
 	local multiplier = 1

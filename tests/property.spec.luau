@@ -11,6 +11,12 @@
 --   3. ftueBoost multiplies fish only, and only before flags.ftueBoostEnded
 --      (checked against an independent revenue computation), and the flag
 --      never goes back;
+--   4. one-off events happen at most once and match their profile flags,
+--      across random rejoins (the profile is copied and migrated, session
+--      state is dropped): free egg <-> rewards.free_egg, crab chest <->
+--      bosses.old_crab, scripted chest <-> its key; voyage chests equal the
+--      first unloads that rolled one; ships equal docks (at most 2); at most
+--      2 boards come from rewards; the first sale happens once;
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity.
 
@@ -30,6 +36,7 @@ local Onboarding = require("../src/shared/logic/Onboarding")
 local FtueEvents = require("../src/shared/logic/FtueEvents")
 local Slots = require("../src/shared/logic/Slots")
 local Market = require("../src/shared/logic/Market")
+local VoyageRewards = require("../src/shared/logic/VoyageRewards")
 local config = require("../src/shared/data/config")
 local items = require("../src/shared/data/items")
 local eggs = require("../src/shared/data/eggs")
@@ -61,6 +68,7 @@ local REMOTES = {
 	"Gate_Unlock",
 	"Shipyard_Buy",
 	"Ship_Upgrade",
+	"Boss_Fight",
 	"Boss_Fight",
 	"Reward_Claim",
 }
@@ -162,6 +170,14 @@ local function runSequence(seed: number)
 	local market = {}
 	local boardsGranted = 0
 	local boostEndedSeen = false
+	-- One-off events, counted by the test itself.
+	local scriptedKey = config.ftue.quietEvents.scriptedChest.key
+	local grantsByKey: { [string]: number } = {}
+	local freeEggOpens = 0
+	local voyageChestsRolled, voyageChestsGranted = 0, 0
+	local firstSales = 0
+	-- Session state, dropped on rejoin: the 5-second first-sale timer.
+	local firstSaleAt: number? = nil
 
 	local function ctx()
 		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = data.seaUnlocked }
@@ -170,6 +186,9 @@ local function runSequence(seed: number)
 	local function grant(reward)
 		local ok, parts = Rewards.grant(data, reward, ctx())
 		if ok then
+			if reward.key ~= nil then
+				grantsByKey[reward.key] = (grantsByKey[reward.key] or 0) + 1
+			end
 			for _, part in parts do
 				if part.kind == "item" and part.itemId == "plank_pine" then
 					boardsGranted += part.count
@@ -212,6 +231,62 @@ local function runSequence(seed: number)
 				`{where}: warehouse {resourceId} over capacity`
 			)
 		end
+		-- 4. One-off events.
+		Testkit.expectTrue(freeEggOpens <= 1, `{where}: free egg opened {freeEggOpens} times`)
+		Testkit.expectEqual(freeEggOpens == 1, data.rewards.free_egg == "claimed", `{where}: free egg vs its flag`)
+		local crabGrants = grantsByKey.boss_old_crab or 0
+		Testkit.expectTrue(crabGrants <= 1, `{where}: crab chest given {crabGrants} times`)
+		Testkit.expectEqual(crabGrants == 1, data.bosses.old_crab == "defeated", `{where}: crab chest vs its flag`)
+		local scriptedGrants = grantsByKey[scriptedKey] or 0
+		Testkit.expectTrue(scriptedGrants <= 1, `{where}: scripted chest given {scriptedGrants} times`)
+		Testkit.expectEqual(
+			scriptedGrants == 1,
+			data.rewards[scriptedKey] == "claimed",
+			`{where}: scripted chest vs its key`
+		)
+		local chestsAtSea = 0
+		for _, ship in data.ships do
+			local voyage = ship.voyage
+			if voyage ~= nil and config.voyage.chestContents[voyage.event] ~= nil and not voyage.unloadStarted then
+				chestsAtSea += 1
+			end
+		end
+		Testkit.expectEqual(
+			voyageChestsGranted + chestsAtSea,
+			voyageChestsRolled,
+			`{where}: voyage chests granted + still at sea vs rolled at departure`
+		)
+		local shipCount = 0
+		for _ in data.ships do
+			shipCount += 1
+		end
+		Testkit.expectEqual(shipCount, data.docks, `{where}: {shipCount} ships for {data.docks} docks`)
+		Testkit.expectTrue(data.docks <= 2, `{where}: {data.docks} docks`)
+		Testkit.expectTrue(boardsGranted <= 2, `{where}: {boardsGranted} boards from rewards`)
+		Testkit.expectTrue(firstSales <= 1, `{where}: {firstSales} automatic first sales`)
+	end
+
+	-- Sells resourceId through the shared market, as SellService does.
+	local function sell(resourceId: string, amount: number | string)
+		local S = supply(resourceId)
+		local ok, result = Warehouse.sell(data, S, resourceId, amount, now, config)
+		if ok then
+			market[resourceId] = { S = result.newS, at = now }
+		end
+		return ok, result, S
+	end
+
+	-- A rejoin: the saved profile comes back through migrate, session state
+	-- is gone, and an owed first sale happens on join (SellService).
+	local function rejoin()
+		local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+		Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
+		data = loaded
+		firstSaleAt = nil
+		local due = Warehouse.firstSaleDue(data, config)
+		if due ~= nil and sell(due, "all") then
+			firstSales += 1
+		end
 	end
 
 	for step = 1, STEPS do
@@ -237,32 +312,67 @@ local function runSequence(seed: number)
 			grant({ kind = "coins", amount = math.random() * 20000 })
 		end
 
+		if math.random() < 0.04 then
+			rejoin()
+			check(`step {step} (rejoin)`)
+		end
+		-- The first sale's 5-second timer (SellService), if still running.
+		if firstSaleAt ~= nil and now >= firstSaleAt then
+			firstSaleAt = nil
+			local due = Warehouse.firstSaleDue(data, config)
+			if due ~= nil and sell(due, "all") then
+				firstSales += 1
+			end
+		end
+
 		local name, args = randomCall()
+		if name == "Ship_Equip" and math.random() < 0.5 then
+			-- The "Надеть" button: an owned copy into its best slot, as the
+			-- client sends it (keeps sequences reaching the crab).
+			local owned = {}
+			for itemId, entry in data.inventory do
+				for _, variant in Items.VARIANTS do
+					if entry[variant] > 0 then
+						table.insert(owned, { itemId, variant })
+					end
+				end
+			end
+			if #owned > 0 then
+				local choice = pick(owned)
+				local shipId, slotId = Items.bestSlot(data, choice[1], choice[2], config, items)
+				if shipId ~= nil then
+					args = table.pack(shipId, slotId, choice[1], choice[2])
+				end
+			end
+		end
 		if RemoteGuard.validate(RemoteSchemas[name], args) then
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
 			if name == "Voyage_Send" then
-				Ships.send(data, a1, now, rng, config, items, FtueEvents.forcedDeparture(data, config))
+				if Ships.send(data, a1, now, rng, config, items, FtueEvents.forcedDeparture(data, config)) then
+					if config.voyage.chestContents[data.ships[a1].voyage.event] ~= nil then
+						voyageChestsRolled += 1
+					end
+				end
 			elseif name == "Voyage_Claim" then
 				local ok, result = Ships.claim(data, a1, now, config)
-				if ok and result.firstUnload then
-					local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
-					local _, scripted = FtueEvents.scriptedChest(data, V, config)
-					if scripted ~= nil then
-						grant(scripted)
+				if ok then
+					if data.stats.sales == 0 and firstSaleAt == nil then
+						firstSaleAt = now + config.ftue.autoSellDelaySeconds
 					end
-					if config.voyage.chestContents[result.event] ~= nil then
-						grant(Rewards.fromChest(result.event, V, rng, config))
+					for _, chest in VoyageRewards.afterClaim(data, result, rng, config) do
+						if chest.source == "voyage" then
+							voyageChestsGranted += 1
+						end
+						grant(chest.reward)
 					end
 				end
 			elseif name == "Warehouse_Sell" then
 				if Warehouse.seaOf(a1, config) ~= nil then
-					local S = supply(a1)
 					local entry = data.warehouse[a1]
 					local snapshot = if entry then table.clone(entry) else nil
 					local boostEnded = data.flags.ftueBoostEnded
-					local ok, result = Warehouse.sell(data, S, a1, a2, now, config)
+					local ok, result, S = sell(a1, a2)
 					if ok then
-						market[a1] = { S = result.newS, at = now }
 						local expected = expectedRevenue(snapshot, S, a1, a2, boostEnded, data, now)
 						Testkit.expectClose(
 							result.revenue,
@@ -299,7 +409,9 @@ local function runSequence(seed: number)
 				end
 			elseif name == "Reward_Claim" then
 				if a1 == "ftue" and a2 == "free_egg" then
-					FtueEvents.claimFreeEgg(data, rng, config, eggs, items, now)
+					if FtueEvents.claimFreeEgg(data, rng, config, eggs, items, now) then
+						freeEggOpens += 1
+					end
 				end
 			end
 		end
@@ -318,7 +430,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	end
 	-- The sequences must actually reach the interesting states.
 	Testkit.expectTrue(reachedSea2 > SEQUENCES / 4, `only {reachedSea2} sequences opened sea 2`)
-	Testkit.expectTrue(defeatedCrab > 0, "no sequence beat the crab")
+	Testkit.expectTrue(defeatedCrab >= SEQUENCES / 10, `only {defeatedCrab} sequences beat the crab`)
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 end)
 

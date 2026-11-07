@@ -58,19 +58,25 @@ function SellService.init()
 	end)
 
 	-- The very first unload sells itself once the crates reach the
-	-- warehouse; every later sale is the player's.
-	VoyageService.onClaimed(function(player, result)
+	-- warehouse; every later sale is the player's. If the player left
+	-- before that, the sale happens on the next join (Warehouse.firstSaleDue).
+	local function sellFirstIfDue(player: Player)
+		local data = PlayerData.get(player)
+		local resourceId = if data ~= nil then Warehouse.firstSaleDue(data, config) else nil
+		if resourceId ~= nil then
+			sell(player, resourceId, "all", true)
+		end
+	end
+	VoyageService.onClaimed(function(player)
 		local data = PlayerData.get(player)
 		if data == nil or data.stats.sales > 0 then
 			return
 		end
 		task.delay(config.ftue.autoSellDelaySeconds, function()
-			local current = PlayerData.get(player)
-			if current ~= nil and current.stats.sales == 0 then
-				sell(player, result.resourceId, "all", true)
-			end
+			sellFirstIfDue(player)
 		end)
 	end)
+	PlayerData.onLoaded(sellFirstIfDue)
 end
 
 return SellService

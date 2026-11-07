@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
-local Rewards = require(Shared.logic.Rewards)
+local VoyageRewards = require(Shared.logic.VoyageRewards)
 local FtueEvents = require(Shared.logic.FtueEvents)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -87,27 +87,18 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 		units = result.moved,
 		mutation = result.mutation,
 	})
-	-- A chest opens with the first unload; the client shows it after the
+	-- Chests open with the first unload; the client shows them after the
 	-- crates (SPEC_ENGAGEMENT §6.4, peak-end).
-	local V = (result.moved + result.remaining) * config.seas[result.seaId].baseValue
-	if result.firstUnload then
-		local data = PlayerData.get(player)
-		local chestId, scripted = nil, nil
-		if data ~= nil then
-			chestId, scripted = FtueEvents.scriptedChest(data, V, config)
-		end
-		if chestId ~= nil and scripted ~= nil then
-			local grantedOk, parts = RewardService.grant(player, scripted, "chest", result.seaId)
+	local data = PlayerData.get(player)
+	if data ~= nil then
+		for _, chest in VoyageRewards.afterClaim(data, result, rng, config) do
+			local grantedOk, parts = RewardService.grant(player, chest.reward, "chest", result.seaId)
 			if grantedOk then
-				PlayerData.pushEvent(player, { kind = "chest", chest = chestId, parts = RewardService.summary(parts) })
+				PlayerData.pushEvent(
+					player,
+					{ kind = "chest", chest = chest.chestId, parts = RewardService.summary(parts) }
+				)
 			end
-		end
-	end
-	if result.firstUnload and config.voyage.chestContents[result.event] ~= nil then
-		local reward = Rewards.fromChest(result.event, V, rng, config)
-		local grantedOk, parts = RewardService.grant(player, reward, "chest", result.seaId)
-		if grantedOk then
-			PlayerData.pushEvent(player, { kind = "chest", chest = result.event, parts = RewardService.summary(parts) })
 		end
 	end
 	for _, listener in claimedListeners do

@@ -120,4 +120,28 @@ t:test("selling more than held or from an empty warehouse is a game refusal", fu
 	Testkit.expectEqual(reason2, "nothing_to_sell")
 end)
 
+t:test("firstSaleDue: nothing before the first unload, the stock after it, never after a sale", function()
+	local data = ProfileSchema.template()
+	Testkit.expectEqual(Warehouse.firstSaleDue(data, config), nil, "empty warehouse before any claim")
+	data.warehouse.fish = { units = 28, goldUnits = 0, rainbowUnits = 0 }
+	Testkit.expectEqual(Warehouse.firstSaleDue(data, config), "fish", "first unload, nothing sold yet")
+	Warehouse.sell(data, 0, "fish", "all", NOW, config)
+	Testkit.expectEqual(data.stats.sales, 1)
+	data.warehouse.fish.units = 28
+	Testkit.expectEqual(Warehouse.firstSaleDue(data, config), nil, "after a sale the player sells")
+end)
+
+t:test("a player who left 2 s after the first unload gets exactly one first sale on join", function()
+	local data = ProfileSchema.template()
+	data.warehouse.fish = { units = 28, goldUnits = 0, rainbowUnits = 0 }
+	-- The 5-second timer never fired; the profile was saved like this.
+	local _, joined = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+	local due = Warehouse.firstSaleDue(joined, config)
+	Testkit.expectEqual(due, "fish")
+	Testkit.expectTrue((Warehouse.sell(joined, 0, due :: string, "all", NOW, config)))
+	Testkit.expectEqual(joined.stats.sales, 1)
+	local _, again = ProfileSchema.migrate(ProfileSchema.deepCopy(joined))
+	Testkit.expectEqual(Warehouse.firstSaleDue(again, config), nil, "a second join sells nothing")
+end)
+
 return t
