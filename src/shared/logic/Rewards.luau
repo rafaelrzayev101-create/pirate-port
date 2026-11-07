@@ -79,6 +79,11 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 		local itemId = EggShop.pick(egg, rarity, ctx.rng)
 		local isNew = Items.add(data, itemId, "normal")
 		table.insert(granted, { kind = "item", itemId = itemId, variant = "normal", count = 1, isNew = isNew })
+	elseif kind == "forcedEgg" then
+		-- An egg opened at a set rarity (the free egg of the first minutes):
+		-- no price, no pity change.
+		local result = EggShop.openForced(data, reward.eggId, reward.rarity, ctx.rng, ctx.eggs)
+		table.insert(granted, { kind = "egg", result = result, forced = true })
 	elseif kind == "egg" then
 		local eggId = Rewards.eggIdFor(ctx.seaId or 1, reward.tier, ctx.eggs)
 		for _ = 1, reward.count or 1 do

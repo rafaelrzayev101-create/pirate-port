@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EggShop = require(Shared.logic.EggShop)
+local FtueEvents = require(Shared.logic.FtueEvents)
 local Items = require(Shared.logic.Items)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -25,7 +26,7 @@ local EggService = {}
 
 type Listener = (player: Player, result: { [string]: any }) -> ()
 
-local FREE_EGG = "free_egg"
+local FREE_EGG = FtueEvents.FREE_EGG_KEY
 
 local rng = Random.new()
 local openedListeners: { Listener } = {}
@@ -65,21 +66,15 @@ local function open(player: Player, eggId: string, count: number)
 end
 
 local function claimFreeEgg(player: Player)
-	local data = PlayerData.get(player)
-	if data == nil then
+	if PlayerData.get(player) == nil then
 		return false, "not_loaded"
 	end
-	local state = data.rewards[FREE_EGG]
-	if state == "claimed" then
-		return false, "already_claimed"
-	elseif state ~= "ready" then
-		return false, "reward_not_ready", true
-	end
-	local freeEgg = config.ftue.freeEgg
-	local result = PlayerData.update(player, function(profile)
-		profile.rewards[FREE_EGG] = "claimed"
-		return EggShop.openForced(profile, freeEgg.eggId, freeEgg.rarity, rng, eggs)
+	local ok, result, invalid = PlayerData.update(player, function(profile)
+		return FtueEvents.claimFreeEgg(profile, rng, config, eggs, items, os.time())
 	end)
+	if not ok then
+		return false, result, invalid
+	end
 	EggService.announce(player, result, "free")
 	return true
 end

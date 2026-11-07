@@ -26,7 +26,6 @@ local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local Ships = require("../../src/shared/logic/Ships")
 local Warehouse = require("../../src/shared/logic/Warehouse")
 local Shipyard = require("../../src/shared/logic/Shipyard")
-local EggShop = require("../../src/shared/logic/EggShop")
 local Items = require("../../src/shared/logic/Items")
 local Gates = require("../../src/shared/logic/Gates")
 local Boss = require("../../src/shared/logic/Boss")
@@ -280,9 +279,8 @@ function Ftue.simulate(opts: Options)
 			marks.freeEggAt == nil
 			and held(player, "eggWait", data.rewards.free_egg == "ready", t, timing.hintActionSeconds)
 		then
-			data.rewards.free_egg = "claimed"
-			local free = cfg.ftue.freeEgg
-			marks.freeItem = EggShop.openForced(data, free.eggId, free.rarity, player.eggRng, eggs).itemId
+			local _, result = FtueEvents.claimFreeEgg(data, player.eggRng, cfg, eggs, items, now)
+			marks.freeItem = result.itemId
 			marks.freeEggAt = t
 		end
 		if marks.freeEggAt ~= nil and marks.equippedAt == nil and t >= marks.freeEggAt + timing.hintActionSeconds then

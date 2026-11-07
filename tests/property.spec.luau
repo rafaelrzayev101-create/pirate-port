@@ -298,10 +298,8 @@ local function runSequence(seed: number)
 					grant(result.reward)
 				end
 			elseif name == "Reward_Claim" then
-				if a1 == "ftue" and a2 == "free_egg" and data.rewards.free_egg == "ready" then
-					data.rewards.free_egg = "claimed"
-					local free = config.ftue.freeEgg
-					EggShop.openForced(data, free.eggId, free.rarity, rng, eggs)
+				if a1 == "ftue" and a2 == "free_egg" then
+					FtueEvents.claimFreeEgg(data, rng, config, eggs, items, now)
 				end
 			end
 		end
