@@ -37,3 +37,4 @@ wally_installed.lock
 # validate tests write temporary models here
 /tests/.tmp/
 __pycache__/
+.claude/settings.local.json

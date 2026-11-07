@@ -40,8 +40,10 @@ Screen captures show the interface only (Studio draws no 3D world in them).
   egg ceremony was on screen with the chest card already gone.
 - Output: `[RequireCheck server] all 53 modules load`, `[RequireCheck client]
   all 60 modules load`, no warning or error from our code; the only other line
-  is the Rojo plugin's notification sound (`rbxassetid://203785492`, Rojo ->
-  Settings -> Play Sounds).
+  is the Rojo plugin's sound `rbxassetid://203785492`. With Rojo's "Play
+  Sounds" off (owner) it comes once per Play instead of three times: Rojo's
+  `preloadAssets` loads it at every start (`ContentProvider:PreloadAsync`),
+  which the setting does not turn off.
 
 ## Rejoin in the middle of a voyage
 
@@ -59,15 +61,25 @@ back and sent boat 1 only (the intents a player sends), so boat 2 stood idle
 at its dock. Chest pity moved 3 -> 4: the boat sent on leave rolled its
 departure event (after 10:00, as any departure does).
 
-### Not run yet (plan, «Проверки в Play», Б)
+## Rejoin variants (`run_rejoin_variants.py`, one new player)
 
-- Stop right after the first claim, before the automatic first sale: coins
-  arrive once.
-- Away for 11 minutes: the "Корабли вернулись" window with its list, never
-  over another window; two chests -- both cards seen.
-- Rejoin between gate 2 and 4:00: the dock build goes on, boat 2 appears once.
-- Rejoin after the crab and the scripted chest: the crab does not come back,
-  the chest and the free egg are not given again.
+| Variant | Check | Result |
+| --- | --- | --- |
+| Stop right after the first claim, before the automatic sale | the owed sale happens once on join: sales 0 -> 1, fish 28 -> 0 | PASS |
+| | coins = one sale (116 = the game's own sale function on the profile before) | PASS |
+| Rejoin between gate 2 and 4:00 | the second dock is built (docks 2) | PASS |
+| | the second boat appears once (ship_1, ship_2; boats in the world ship_1, ship_2) | PASS |
+| Rejoin after the crab and the scripted chest | the crab stays beaten | PASS |
+| | the free egg and the scripted chest stay claimed | PASS |
+| | nothing is given again: coins 6381 -> 6381, inventory the same, no boss, chest or egg events in 20 s | PASS |
+| Away for 11 minutes, a silver chest on each boat | the "Корабли вернулись" window opens | PASS |
+| | "Забрать всё": both chest cards, one after the other | PASS |
+| | a chest card is never on screen with an egg ceremony (the first chest's egg played between the two cards) | PASS |
+
+Caveats: "nothing is given again" rests on the profile (coins, inventory, the
+crab and reward flags) and on the absence of `boss_available`, `chest` and
+`egg` events; the expected first sale (116) was worked out on the client's
+profile copy just before Stop, at that moment's own fish price.
 
 ## Layout: the toast zone
 

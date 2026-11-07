@@ -24,6 +24,10 @@ local devRemotes = ReplicatedStorage:WaitForChild("DevRemotes")
 -- the policy is regenerated, update it here too). The first voyage goes at
 -- once (the sim waits firstSendSeconds = 5).
 local CLAIM_DELAY, SELL_DELAY, HINT_DELAY, GATE_DELAY = 1, 5, 15, 3
+-- true: start a new player (Studio reset); false: go on with this profile
+-- (a full sync is asked for with Dev_Resync). tools/play/run_rejoin_variants.py
+-- sets it to false when it resumes after a rejoin.
+local RESET = true
 local SEA2_LIST = { "speed", "board_boat2" }
 for _ = 1, 8 do
 	table.insert(SEA2_LIST, "speed")
@@ -210,8 +214,13 @@ local function step(d)
 	end
 end
 
-devRemotes:WaitForChild("Dev_ResetProfile"):FireServer()
-log("reset requested")
+if RESET then
+	devRemotes:WaitForChild("Dev_ResetProfile"):FireServer()
+	log("reset requested")
+else
+	devRemotes:WaitForChild("Dev_Resync"):FireServer()
+	log("resumed with this profile")
+end
 task.spawn(function()
 	while not pp.stop and not pp.done do
 		local d = pp.data

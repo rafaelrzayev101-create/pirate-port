@@ -27,8 +27,9 @@ LINE = re.compile(r"^(\S+?),[^,]*,[^,]*,[^,\s]*,?(\w*) \[FLog::Creator(Output|Wa
 # Warnings and errors Studio shows that our code can't fix: (substring, source).
 EXTERNAL = (
     # The Rojo plugin's notification sound (Rojo.Plugin.Assets, line 67 in
-    # Rojo 7.7.1), requested whenever the plugin shows a notification; the
-    # asset no longer loads as audio. Off with Rojo -> Settings -> Play Sounds.
+    # Rojo 7.7.1); the asset no longer loads as audio. Rojo -> Settings ->
+    # Play Sounds stops it on notifications, but Rojo.Plugin.preloadAssets
+    # still preloads it once per Play.
     ("rbxassetid://203785492", "Rojo plugin notification sound (Rojo -> Settings -> Play Sounds)"),
     # The Rojo plugin while `rojo serve` isn't running.
     ("[Rojo-Warn]", "Rojo plugin"),
