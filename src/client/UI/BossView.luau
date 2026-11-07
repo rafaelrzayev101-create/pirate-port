@@ -45,7 +45,8 @@ local function bossSpot(): BasePart?
 	end
 	for _, plot in plots:GetChildren() do
 		if plot:GetAttribute("OwnerUserId") == localPlayer.UserId then
-			return plot:FindFirstChild("BossSpot", true) :: BasePart?
+			local anchors = plot:FindFirstChild("Anchors")
+			return anchors and anchors:FindFirstChild("BossSpot") :: BasePart?
 		end
 	end
 	return nil

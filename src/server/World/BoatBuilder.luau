@@ -1,8 +1,17 @@
--- A boat built from simple parts (CLAUDE.md rule 5). Faces +Z (out to
--- sea); the hull is the PrimaryPart, so Model:PivotTo moves it whole.
--- Everything is anchored: boats are moved by tweening the pivot.
+-- A boat (CLAUDE.md rule 5). The world slot Boat_1 (docs/WORLD_SLOTS.md):
+-- a hand-made model of that name in assets/ is used when there is one,
+-- else a boat from simple parts. Faces +Z (out to sea); the part named
+-- Hull is the PrimaryPart, so Model:PivotTo moves it whole. Everything is
+-- anchored: boats are moved by tweening the pivot.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Parts = require(ReplicatedStorage:WaitForChild("Shared").util.Parts)
+local Assets = require(script.Parent.Assets)
 
 local BoatBuilder = {}
+
+local SLOT = "Boat_1"
 
 local WOOD = Color3.fromRGB(122, 82, 48)
 local DECK = Color3.fromRGB(176, 128, 82)
@@ -35,8 +44,24 @@ local function part(props: { [string]: any }, parent: Instance): BasePart
 	return instance
 end
 
--- Builds a boat at `pivot` (the hull's centre at the waterline).
+-- A boat at `pivot` (the hull's centre at the waterline): the Boat_1
+-- asset if it exists and has a Hull, else the placeholder.
 function BoatBuilder.build(name: string, pivot: CFrame): Model
+	local asset = Assets.clone(SLOT)
+	local hull = Parts.find(asset, "Hull")
+	if asset ~= nil and hull ~= nil then
+		asset.Name = name
+		asset.PrimaryPart = hull
+		asset:PivotTo(pivot)
+		return asset
+	elseif asset ~= nil then
+		Assets.warnMissing(SLOT, { "Hull" })
+	end
+	return BoatBuilder.placeholder(name, pivot)
+end
+
+-- The boat from simple parts.
+function BoatBuilder.placeholder(name: string, pivot: CFrame): Model
 	local model = Instance.new("Model")
 	model.Name = name
 
@@ -92,14 +117,27 @@ function BoatBuilder.build(name: string, pivot: CFrame): Model
 	return model
 end
 
--- Recolours the hull to show the equipped board's variant (or none).
+-- Recolours the boat to show the equipped board's variant (or none): the
+-- parts named HullTrim if the model has any (so a hand-painted hull keeps
+-- its colours), else Hull and Bow.
 function BoatBuilder.setHull(model: Model, variant: string?)
 	local color = BoatBuilder.HULL_COLORS[variant or "none"] or BoatBuilder.HULL_COLORS.none
-	for _, name in { "Hull", "Bow" } do
-		local piece = model:FindFirstChild(name) :: BasePart?
-		if piece ~= nil then
-			piece.Color = color
+	local trims = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant.Name == "HullTrim" then
+			table.insert(trims, descendant)
 		end
+	end
+	if #trims == 0 then
+		-- The PrimaryPart is the Hull (BoatBuilder.build sets it).
+		for _, piece in { model.PrimaryPart, Parts.find(model, "Bow") } do
+			if piece ~= nil then
+				table.insert(trims, piece)
+			end
+		end
+	end
+	for _, piece in trims do
+		piece.Color = color
 	end
 end
 

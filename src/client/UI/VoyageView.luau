@@ -11,6 +11,9 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
+local Parts = require(Shared.util.Parts)
+local WorldSlots = require(Shared.logic.WorldSlots)
+local worldSlots = require(Shared.data.worldSlots)
 local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
@@ -196,11 +199,14 @@ local function findOwnPlot()
 	end
 end
 
+-- A named part of the own plot, looked up where the server takes it from:
+-- inside its own slot model, or the plot's Anchors folder.
 local function anchorOf(name: string): BasePart?
 	if ownPlot == nil then
 		return nil
 	end
-	return ownPlot:FindFirstChild(name, true) :: BasePart?
+	local slot = WorldSlots.slotOf(name, worldSlots)
+	return Parts.find(ownPlot:FindFirstChild(slot or "Anchors"), name)
 end
 
 -- A short world-space number rising over `anchor`.

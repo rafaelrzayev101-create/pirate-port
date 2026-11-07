@@ -1,14 +1,31 @@
--- Builds the port in code (CLAUDE.md rule 5): terrain for sea and shore,
--- then eight player plots along the shore. Land is at z < 0, the sea at
--- z > 0, and every plot faces +Z. Named invisible anchor parts mark the
--- spots other code needs (dock slots, conveyor ends, spawn, boss spot),
--- so the client can find them by name instead of repeating the layout.
+-- Builds the port (CLAUDE.md rule 5): terrain for sea and shore, eight
+-- player plots along the shore and a town behind them. Land is at z < 0,
+-- the sea at z > 0, every plot faces +Z.
+--
+-- World slots (docs/WORLD_SLOTS.md, src/shared/data/worldSlots.luau): each
+-- plot is a Dock, a Warehouse, a Conveyor and a Shipyard. A hand-made model
+-- of that name in assets/ (ServerStorage.Assets) fills the slot; without
+-- one, the code builds a placeholder from simple parts. Code finds what it
+-- needs by part name inside the models (Dock1, CratePile, Counter, ...),
+-- never by coordinates, so a model can be redrawn freely as long as those
+-- parts keep their names. The town is built once: every House_* asset at
+-- its own position, or placeholder houses.
+
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local WorldSlots = require(Shared.logic.WorldSlots)
+local worldSlots = require(Shared.data.worldSlots)
+local Parts = require(Shared.util.Parts)
+local Assets = require(script.Parent.Assets)
 
 local PortBuilder = {}
 
 PortBuilder.PLOT_COUNT = 8
 local PLOT_SPACING = 85
 local WATER_LEVEL = -2
+local WATERLINE = WATER_LEVEL + 0.4
 
 local WOOD = Color3.fromRGB(130, 92, 58)
 local DARK_WOOD = Color3.fromRGB(92, 64, 40)
@@ -16,6 +33,21 @@ local PLANKS = Color3.fromRGB(168, 124, 80)
 local STONE = Color3.fromRGB(150, 146, 136)
 local ROOF = Color3.fromRGB(160, 60, 45)
 local BELT = Color3.fromRGB(45, 45, 50)
+local SIGN_SIZE = Vector2.new(10, 2)
+
+-- Where each required part sits, relative to the plot origin. Placeholders
+-- are built at these spots, and a hand-made model missing one of them gets
+-- an invisible stand-in here (with a Studio warning).
+local SPOTS: { [string]: CFrame } = {
+	Dock1 = CFrame.new(-11, WATERLINE, 26),
+	Dock2 = CFrame.new(11, WATERLINE, 26),
+	Dock2Site = CFrame.new(5.5, 0.65, 26),
+	NameSign = CFrame.new(0, 7, -1),
+	CratePile = CFrame.new(0, 1.5, -34),
+	ConveyorStart = CFrame.new(0, 1.7, -2),
+	ConveyorEnd = CFrame.new(0, 1.7, -23),
+	Counter = CFrame.new(-24, 2, -11),
+}
 
 export type Plot = {
 	index: number,
@@ -52,37 +84,53 @@ local function anchor(name: string, cframe: CFrame, parent: Instance): BasePart
 	}, parent)
 end
 
--- A board with text on its Front face (-Z of `cframe`). Signs read from
--- the sea side are turned by pi around Y.
-local function sign(text: string, cframe: CFrame, size: Vector2, parent: Instance): BasePart
-	local board = part({
-		Name = "Sign",
-		Size = Vector3.new(size.X, size.Y, 0.3),
-		CFrame = cframe,
-		Color = DARK_WOOD,
-		Material = Enum.Material.Wood,
-		CanCollide = false,
-	}, parent)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 40
-	gui.Parent = board
-	local label = Instance.new("TextLabel")
-	label.Name = "Text"
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.TextScaled = true
-	label.Font = Enum.Font.FredokaOne
-	label.TextColor3 = Color3.fromRGB(255, 236, 190)
-	label.Text = text
-	label.Parent = gui
+-- The text label of a sign board: the first TextLabel of the board's own
+-- SurfaceGui if a hand-made NameSign has one, else one created on its
+-- Front face (-Z).
+local function signLabel(board: BasePart): TextLabel
+	local gui = board:FindFirstChildOfClass("SurfaceGui")
+	if gui == nil then
+		local created = Instance.new("SurfaceGui")
+		created.Name = "SignGui"
+		created.Face = Enum.NormalId.Front
+		created.PixelsPerStud = 40
+		created.Parent = board
+		gui = created
+	end
+	local label = (gui :: SurfaceGui):FindFirstChildWhichIsA("TextLabel", true)
+	if label ~= nil then
+		return label
+	end
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextScaled = true
+	text.Font = Enum.Font.FredokaOne
+	text.TextColor3 = Color3.fromRGB(255, 236, 190)
 	-- Keep the text off the board's edges (and off anything framing it).
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0.05, 0)
 	padding.PaddingRight = UDim.new(0.05, 0)
 	padding.PaddingTop = UDim.new(0.1, 0)
 	padding.PaddingBottom = UDim.new(0.1, 0)
-	padding.Parent = label
+	padding.Parent = text
+	text.Parent = gui
+	return text
+end
+
+-- A board with text on its Front face (-Z of `cframe`). Signs read from
+-- the sea side are turned by pi around Y.
+local function sign(name: string, text: string, cframe: CFrame, size: Vector2, parent: Instance): BasePart
+	local board = part({
+		Name = name,
+		Size = Vector3.new(size.X, size.Y, 0.3),
+		CFrame = cframe,
+		Color = DARK_WOOD,
+		Material = Enum.Material.Wood,
+		CanCollide = false,
+	}, parent)
+	signLabel(board).Text = text
 	return board
 end
 
@@ -96,7 +144,7 @@ local function buildTerrain()
 end
 
 -- Grass decoration grows blades up through parts that sit just above the
--- terrain (the plot's plank ground is 0.1 stud higher), so under a plot
+-- terrain (the plot's plank ground is 0.1 stud higher), so under buildings
 -- the grass becomes Ground, which has no blades.
 local function clearGrassUnder(cframe: CFrame, size: Vector3)
 	local half = size / 2
@@ -105,16 +153,23 @@ local function clearGrassUnder(cframe: CFrame, size: Vector3)
 	workspace.Terrain:ReplaceMaterial(region:ExpandToGrid(4), 4, Enum.Material.Grass, Enum.Material.Ground)
 end
 
-local function buildPier(folder: Folder, origin: CFrame)
-	local pier = Instance.new("Model")
-	pier.Name = "Pier"
+local function clearGrassUnderModel(model: Model)
+	local cframe, size = model:GetBoundingBox()
+	clearGrassUnder(cframe, size)
+end
+
+-- Placeholders: the slot's model from simple parts, at the plot origin.
+
+local function placeholderDock(origin: CFrame): Model
+	local dock = Instance.new("Model")
+	dock.Name = "Dock"
 	part({
 		Name = "Deck",
 		Size = Vector3.new(6, 0.6, 40),
 		CFrame = origin * CFrame.new(0, 0.7, 18),
 		Color = PLANKS,
 		Material = Enum.Material.WoodPlanks,
-	}, pier)
+	}, dock)
 	for z = 2, 38, 9 do
 		for _, x in { -2.6, 2.6 } do
 			part({
@@ -124,7 +179,7 @@ local function buildPier(folder: Folder, origin: CFrame)
 				CFrame = origin * CFrame.new(x, -6, z) * CFrame.Angles(0, 0, math.rad(90)),
 				Color = DARK_WOOD,
 				Material = Enum.Material.Wood,
-			}, pier)
+			}, dock)
 		end
 	end
 	-- Dock 1 arm, to the left of the pier.
@@ -134,28 +189,41 @@ local function buildPier(folder: Folder, origin: CFrame)
 		CFrame = origin * CFrame.new(-5.5, 0.65, 26),
 		Color = PLANKS,
 		Material = Enum.Material.WoodPlanks,
-	}, pier)
-	pier.Parent = folder
+	}, dock)
+	-- The arch with the owner's name. Posts flank the board, outside its
+	-- edges and in its own plane, so they never cover the text.
+	sign("NameSign", "Свободный причал", origin * SPOTS.NameSign, SIGN_SIZE, dock)
+	for _, side in { -1, 1 } do
+		part({
+			Name = "SignPost",
+			Size = Vector3.new(0.6, 8, 0.6),
+			CFrame = origin * CFrame.new(side * (SIGN_SIZE.X / 2 + 0.3), 4, -1),
+			Color = DARK_WOOD,
+			Material = Enum.Material.Wood,
+		}, dock)
+	end
+	for _, name in { "Dock1", "Dock2", "Dock2Site" } do
+		anchor(name, origin * SPOTS[name], dock)
+	end
+	return dock
 end
 
-local function buildWarehouse(folder: Folder, origin: CFrame)
+local function placeholderWarehouse(origin: CFrame): Model
 	local warehouse = Instance.new("Model")
 	warehouse.Name = "Warehouse"
 	local base = origin * CFrame.new(0, 0, -32)
 	part({
 		Name = "Floor",
 		Size = Vector3.new(18, 1, 16),
-		CFrame = base * CFrame.new(0, 0, 0),
+		CFrame = base,
 		Color = STONE,
 		Material = Enum.Material.Cobblestone,
 	}, warehouse)
-	local wallProps = { Color = WOOD, Material = Enum.Material.WoodPlanks }
 	local function wall(name: string, size: Vector3, offset: CFrame)
-		local props = table.clone(wallProps)
-		props.Name = name
-		props.Size = size
-		props.CFrame = base * offset
-		part(props, warehouse)
+		part(
+			{ Name = name, Size = size, CFrame = base * offset, Color = WOOD, Material = Enum.Material.WoodPlanks },
+			warehouse
+		)
 	end
 	wall("BackWall", Vector3.new(18, 9, 1), CFrame.new(0, 5, -7.5))
 	wall("LeftWall", Vector3.new(1, 9, 16), CFrame.new(-8.5, 5, 0))
@@ -175,12 +243,18 @@ local function buildWarehouse(folder: Folder, origin: CFrame)
 			Material = Enum.Material.Slate,
 		}, warehouse)
 	end
-	sign("СКЛАД", base * CFrame.new(0, 8, 8.2) * CFrame.Angles(0, math.pi, 0), Vector2.new(7, 2), warehouse)
-	anchor("CratePile", base * CFrame.new(0, 1.5, -2), warehouse)
-	warehouse.Parent = folder
+	sign(
+		"Sign",
+		"СКЛАД",
+		base * CFrame.new(0, 8, 8.2) * CFrame.Angles(0, math.pi, 0),
+		Vector2.new(7, 2),
+		warehouse
+	)
+	anchor("CratePile", origin * SPOTS.CratePile, warehouse)
+	return warehouse
 end
 
-local function buildConveyor(folder: Folder, origin: CFrame)
+local function placeholderConveyor(origin: CFrame): Model
 	local conveyor = Instance.new("Model")
 	conveyor.Name = "Conveyor"
 	part({
@@ -199,12 +273,12 @@ local function buildConveyor(folder: Folder, origin: CFrame)
 			Material = Enum.Material.Metal,
 		}, conveyor)
 	end
-	anchor("ConveyorStart", origin * CFrame.new(0, 1.7, -2), conveyor)
-	anchor("ConveyorEnd", origin * CFrame.new(0, 1.7, -23), conveyor)
-	conveyor.Parent = folder
+	anchor("ConveyorStart", origin * SPOTS.ConveyorStart, conveyor)
+	anchor("ConveyorEnd", origin * SPOTS.ConveyorEnd, conveyor)
+	return conveyor
 end
 
-local function buildShipyard(folder: Folder, origin: CFrame)
+local function placeholderShipyard(origin: CFrame): Model
 	local shipyard = Instance.new("Model")
 	shipyard.Name = "Shipyard"
 	local base = origin * CFrame.new(-24, 0, -14)
@@ -215,10 +289,10 @@ local function buildShipyard(folder: Folder, origin: CFrame)
 		Color = PLANKS,
 		Material = Enum.Material.WoodPlanks,
 	}, shipyard)
-	local counter = part({
+	part({
 		Name = "Counter",
 		Size = Vector3.new(10, 3, 2),
-		CFrame = base * CFrame.new(0, 2, 3),
+		CFrame = origin * SPOTS.Counter,
 		Color = WOOD,
 		Material = Enum.Material.Wood,
 	}, shipyard)
@@ -240,10 +314,117 @@ local function buildShipyard(folder: Folder, origin: CFrame)
 		Color = Color3.fromRGB(40, 90, 150),
 		Material = Enum.Material.Fabric,
 	}, shipyard)
-	sign("ВЕРФЬ", base * CFrame.new(0, 10.3, 6.2) * CFrame.Angles(0, math.pi, 0), Vector2.new(7, 2), shipyard)
-	-- The shop prompt hangs off the counter; the shipyard commit wires it.
-	counter:SetAttribute("ShopCounter", true)
-	shipyard.Parent = folder
+	sign(
+		"Sign",
+		"ВЕРФЬ",
+		base * CFrame.new(0, 10.3, 6.2) * CFrame.Angles(0, math.pi, 0),
+		Vector2.new(7, 2),
+		shipyard
+	)
+	return shipyard
+end
+
+local PLACEHOLDERS: { [string]: (origin: CFrame) -> Model } = {
+	Dock = placeholderDock,
+	Warehouse = placeholderWarehouse,
+	Conveyor = placeholderConveyor,
+	Shipyard = placeholderShipyard,
+}
+
+-- A stand-in for a required part a hand-made model lacks.
+local function standIn(name: string, origin: CFrame, model: Model)
+	if name == "NameSign" then
+		sign("NameSign", "", origin * SPOTS.NameSign, SIGN_SIZE, model)
+	elseif name == "Counter" then
+		part({
+			Name = "Counter",
+			Size = Vector3.new(10, 3, 2),
+			CFrame = origin * SPOTS.Counter,
+			Transparency = 1,
+			CanCollide = false,
+		}, model)
+	else
+		anchor(name, origin * (SPOTS[name] or CFrame.new()), model)
+	end
+end
+
+-- Fills one plot slot: the asset model if there is one, else the
+-- placeholder. Returns the model, parented.
+local function placeSlot(name: string, origin: CFrame, parent: Instance): Model
+	local model = Assets.clone(name)
+	if model ~= nil then
+		model.Name = name
+		-- Built around the scene origin; keep its offset from it.
+		model:PivotTo(origin * model:GetPivot())
+		local missing = WorldSlots.missing(name, Assets.partNames(model), worldSlots)
+		Assets.warnMissing(name, missing)
+		for _, partName in missing do
+			standIn(partName, origin, model)
+		end
+	else
+		model = PLACEHOLDERS[name](origin)
+	end
+	local placed = model :: Model
+	if name == "Shipyard" then
+		-- ShipyardService puts the shop prompt on this part.
+		(Parts.find(placed, "Counter") :: BasePart):SetAttribute("ShopCounter", true)
+	elseif name == "Dock" then
+		signLabel(Parts.find(placed, "NameSign") :: BasePart)
+	end
+	placed.Parent = parent
+	clearGrassUnderModel(placed)
+	return placed
+end
+
+local function placeholderHouse(index: number, cframe: CFrame, parent: Instance)
+	local house = Instance.new("Model")
+	house.Name = `House_{index}`
+	local body = part({
+		Name = "Body",
+		Size = Vector3.new(10, 7, 9),
+		CFrame = cframe * CFrame.new(0, 3.5, 0),
+		Color = if index % 2 == 0 then PLANKS else STONE,
+		Material = if index % 2 == 0 then Enum.Material.WoodPlanks else Enum.Material.Cobblestone,
+	}, house)
+	for _, side in { -1, 1 } do
+		part({
+			ClassName = "WedgePart",
+			Name = "Roof",
+			Size = Vector3.new(11, 3, 5),
+			CFrame = cframe * CFrame.new(0, 8.5, side * 2.5) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0),
+			Color = ROOF,
+			Material = Enum.Material.Slate,
+		}, house)
+	end
+	part({
+		Name = "Door",
+		Size = Vector3.new(2.2, 4, 0.2),
+		CFrame = cframe * CFrame.new(0, 2, body.Size.Z / 2 + 0.1),
+		Color = DARK_WOOD,
+		Material = Enum.Material.Wood,
+	}, house)
+	house.Parent = parent
+	clearGrassUnderModel(house)
+end
+
+-- The town, once: hand-made House_* models where they were built, or a
+-- few placeholder houses around the arrival point.
+local function buildTown(port: Instance)
+	local town = Instance.new("Folder")
+	town.Name = "Town"
+	town.Parent = port
+	local names = Assets.ofKind("town")
+	if #names > 0 then
+		for _, name in names do
+			local house = Assets.clone(name) :: Model
+			house.Parent = town
+			clearGrassUnderModel(house)
+		end
+		return
+	end
+	for index, x in { -60, -25, 25, 60 } do
+		placeholderHouse(index, CFrame.new(x, 0, -105), town)
+	end
 end
 
 local function buildPlot(index: number, parent: Instance): Plot
@@ -264,43 +445,26 @@ local function buildPlot(index: number, parent: Instance): Plot
 	}, folder)
 	clearGrassUnder(ground.CFrame, ground.Size)
 
-	buildPier(folder, origin)
-	buildWarehouse(folder, origin)
-	buildConveyor(folder, origin)
-	buildShipyard(folder, origin)
-
-	local signWidth = 10
-	local nameSign =
-		sign("Свободный причал", origin * CFrame.new(0, 7, -1), Vector2.new(signWidth, 2), folder)
-	nameSign.Name = "NameSign"
-	-- Posts flank the board, outside its edges and in its own plane, so
-	-- they never cover the text or cut through the board.
-	for _, side in { -1, 1 } do
-		part({
-			Name = "SignPost",
-			Size = Vector3.new(0.6, 8, 0.6),
-			CFrame = origin * CFrame.new(side * (signWidth / 2 + 0.3), 4, -1),
-			Color = DARK_WOOD,
-			Material = Enum.Material.Wood,
-		}, folder)
+	local slots: { [string]: Model } = {}
+	for _, name in worldSlots.plotOrder do
+		slots[name] = placeSlot(name, origin, folder)
 	end
 
+	-- Plot anchors that belong to no model.
 	local anchors = Instance.new("Folder")
 	anchors.Name = "Anchors"
 	anchors.Parent = folder
-	local waterline = WATER_LEVEL + 0.4
 	local byName = {
-		Dock1 = anchor("Dock1", origin * CFrame.new(-11, waterline, 26), anchors),
-		Dock2 = anchor("Dock2", origin * CFrame.new(11, waterline, 26), anchors),
-		SeaExit = anchor("SeaExit", origin * CFrame.new(0, waterline, 260), anchors),
+		SeaExit = anchor("SeaExit", origin * CFrame.new(0, WATERLINE, 260), anchors),
 		Spawn = anchor("Spawn", origin * CFrame.new(10, 3.5, -10), anchors),
 		BossSpot = anchor("BossSpot", origin * CFrame.new(0, WATER_LEVEL, 60), anchors),
-		Dock2Site = anchor("Dock2Site", origin * CFrame.new(5.5, 0.65, 26), anchors),
 	}
-	for _, name in { "ConveyorStart", "ConveyorEnd" } do
-		byName[name] = (folder:FindFirstChild("Conveyor") :: Model):FindFirstChild(name) :: BasePart
+	-- The rest by name inside their own slot model.
+	for slot, def in worldSlots.plot do
+		for _, name in def.required do
+			byName[name] = Parts.find(slots[slot], name) :: BasePart
+		end
 	end
-	byName.CratePile = (folder:FindFirstChild("Warehouse") :: Model):FindFirstChild("CratePile") :: BasePart
 
 	local boats = Instance.new("Folder")
 	boats.Name = "Boats"
@@ -324,8 +488,17 @@ local function removeTemplateParts()
 	end
 end
 
--- Builds terrain and all plots once. Returns the plots in index order.
+-- Builds terrain, the town and all plots once. Returns the plots in order.
 function PortBuilder.build(): { Plot }
+	if RunService:IsStudio() then
+		for _, name in worldSlots.plotOrder do
+			assert(PLACEHOLDERS[name] ~= nil, `world slot {name} has no placeholder`)
+			for _, partName in worldSlots.plot[name].required do
+				assert(SPOTS[partName] ~= nil, `required part {partName} of {name} has no spot in SPOTS`)
+			end
+		end
+	end
+	Assets.reportScripts()
 	removeTemplateParts()
 	buildTerrain()
 
@@ -346,6 +519,7 @@ function PortBuilder.build(): { Plot }
 	spawn.Duration = 0
 	spawn.Parent = port
 
+	buildTown(port)
 	local plots = {}
 	for index = 1, PortBuilder.PLOT_COUNT do
 		table.insert(plots, buildPlot(index, plotsFolder))
@@ -356,8 +530,8 @@ end
 
 -- Shows or hides the second dock arm.
 function PortBuilder.setDock2(plot: Plot, built: boolean)
-	local pier = plot.folder:FindFirstChild("Pier") :: Model
-	local arm = pier:FindFirstChild("Dock2Arm") :: BasePart?
+	local dock = plot.folder:FindFirstChild("Dock") :: Model
+	local arm = dock:FindFirstChild("Dock2Arm") :: BasePart?
 	if built and arm == nil then
 		part({
 			Name = "Dock2Arm",
@@ -365,7 +539,7 @@ function PortBuilder.setDock2(plot: Plot, built: boolean)
 			CFrame = plot.anchors.Dock2Site.CFrame,
 			Color = PLANKS,
 			Material = Enum.Material.WoodPlanks,
-		}, pier)
+		}, dock)
 	elseif not built and arm ~= nil then
 		arm:Destroy()
 	end
@@ -447,9 +621,8 @@ function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)
 end
 
 function PortBuilder.setOwnerName(plot: Plot, name: string?)
-	local nameSign = plot.folder:FindFirstChild("NameSign") :: BasePart
-	local label = (nameSign:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui):FindFirstChild("Text") :: TextLabel
-	label.Text = if name then `Причал {name}` else "Свободный причал"
+	local nameSign = plot.anchors.NameSign
+	signLabel(nameSign).Text = if name then `Причал {name}` else "Свободный причал"
 end
 
 return PortBuilder

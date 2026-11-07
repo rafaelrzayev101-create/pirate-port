@@ -2,8 +2,13 @@
 -- time): a bobbing arrow over a named spot of the player's own plot.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Parts = require(Shared.util.Parts)
+local WorldSlots = require(Shared.logic.WorldSlots)
+local worldSlots = require(Shared.data.worldSlots)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
 
@@ -37,8 +42,7 @@ local function targetPosition(name: string): Vector3?
 		return nil
 	end
 	if name == "Shipyard" then
-		local shipyard = plot:FindFirstChild("Shipyard")
-		local counter = shipyard and shipyard:FindFirstChild("Counter") :: BasePart?
+		local counter = Parts.find(plot:FindFirstChild("Shipyard"), "Counter")
 		return if counter then counter.Position + Vector3.new(0, 6, 0) else nil
 	end
 	if name == "Dock1" then
@@ -48,7 +52,9 @@ local function targetPosition(name: string): Vector3?
 			return boat:GetPivot().Position + Vector3.new(0, 12, 0)
 		end
 	end
-	local anchor = plot:FindFirstChild(name, true) :: BasePart?
+	-- Where the server takes it from: its own slot model, or Anchors.
+	local slot = WorldSlots.slotOf(name, worldSlots)
+	local anchor = Parts.find(plot:FindFirstChild(slot or "Anchors"), name)
 	return if anchor then anchor.Position + Vector3.new(0, 10, 0) else nil
 end
 
