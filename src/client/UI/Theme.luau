@@ -110,14 +110,18 @@ Theme.toastZone =
 -- Roblox's player list (CoreGui, top right on PC, about 165 px wide in
 -- Studio) is drawn over every ScreenGui; the toast zone stops before it.
 Theme.playerListReserve = 180
+-- The Studio test panel: a column at the bottom left, above the goal bar,
+-- folded into a 44 px "Dev" button when it does not fit (phones).
+Theme.devPanel = { buttonHeight = 40, statusHeight = 48 }
 -- Roblox's touch jump button (PlayerModule TouchJump): on screens whose
 -- short side is at most 500 px it starts 90 px above the bottom, else
 -- 210 px. The menu column sits above it on touch devices.
 Theme.touchJump = { smallScreenMax = 500, smallTop = 90, bigTop = 210 }
 
--- ScreenGui stacking: HUD, windows, overlay, then the Studio panel.
--- Ceremonies, flashes and floating numbers draw above windows.
-Theme.displayOrder = { hud = 10, windows = 20, overlay = 30, dev = 100 }
+-- ScreenGui stacking: the Studio panel under everything, then HUD,
+-- windows, overlay. Ceremonies, flashes, floating numbers and toasts draw
+-- above windows; the test panel never covers the game's own UI.
+Theme.displayOrder = { dev = 5, hud = 10, windows = 20, overlay = 30 }
 -- Order inside the overlay: chest card, egg ceremony, flash, toasts. Coin
 -- numbers ("popups") use the same order value on the HUD layer, under
 -- windows.
