@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Ships = require(Shared.logic.Ships)
 local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
@@ -90,12 +91,10 @@ local function ownShips(): { [string]: any }
 	return if data ~= nil and data.ships ~= nil then data.ships else {}
 end
 
+-- Same rule as the server (Ships.state on whole seconds); callers pass
+-- State.gameNow(), which lags the server clock slightly.
 local function shipState(ship, now: number): string
-	local voyage = ship.voyage
-	if voyage == nil then
-		return "Idle"
-	end
-	return if now < voyage.departedAt + voyage.duration then "AtSea" else "Ready"
+	return Ships.state(ship, now)
 end
 
 local function billboardFor(model: Model)
@@ -155,7 +154,7 @@ local function updateOwnBoats(now: number)
 			board.gui.Enabled = state ~= "Idle"
 			if state == "AtSea" then
 				local voyage = ship.voyage
-				local left = math.max(0, voyage.departedAt + voyage.duration - now)
+				local left = math.max(0, Ships.readyAt(voyage) - now)
 				board.label.Text = string.format(Strings.voyage.atSea, math.ceil(left))
 				board.label.TextColor3 = Theme.text
 				board.fill.Size = UDim2.fromScale(math.clamp(1 - left / voyage.duration, 0, 1), 1)
@@ -185,7 +184,7 @@ local function animateBoats()
 			end
 		end
 	end
-	updateOwnBoats(now)
+	updateOwnBoats(State.gameNow())
 end
 
 local function findOwnPlot()
@@ -286,7 +285,7 @@ local function onEvent(event: { [string]: any })
 end
 
 local function sendAll(wantedState: string, remoteName: string)
-	local now = State.serverNow()
+	local now = State.gameNow()
 	for shipId, ship in ownShips() do
 		if shipState(ship, now) == wantedState then
 			State.send(remoteName, shipId)

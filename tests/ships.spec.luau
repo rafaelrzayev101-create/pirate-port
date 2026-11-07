@@ -27,6 +27,14 @@ local function expectedBase(seaId: number): number
 	return config.economy.shipUnitsPerMinute * config.seas[seaId].voyageSeconds / 60
 end
 
+t:test("readyAt rounds a fractional voyage up to whole seconds (45 / 1.4 = 32.14 s)", function()
+	local ship = { voyage = { departedAt = T0, duration = 45 / 1.4 } }
+	Testkit.expectEqual(Ships.readyAt(ship.voyage), T0 + 33)
+	Testkit.expectEqual(Ships.state(ship, T0 + 32), "AtSea", "the server's os.time() at +32 still says at sea")
+	Testkit.expectEqual(Ships.state(ship, T0 + 33), "Ready")
+	Testkit.expectEqual(Ships.readyAt({ departedAt = T0, duration = 20 }), T0 + 20, "whole durations are unchanged")
+end)
+
 t:test("a new ship is Idle; after send it is AtSea, then Ready on arrival", function()
 	local data = fresh()
 	Testkit.expectEqual(Ships.state(data.ships.ship_1, T0), "Idle")

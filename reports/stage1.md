@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-06 11:43:11 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-07 13:41:44 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -304,11 +304,11 @@ Timing: first send 5s, claim 1s after return, sale 5s after claim, hint -> actio
 | ftueBoost | 4.17 | 4.20 | -- | 3.42 | 4.17 | < 5 | PASS |
 | Board price | 105 | 106 | -- | 86 | 105 | ~0.9 x first voyage | info |
 | Gate 2 | 3:01.0 | 3:01.0 | 1:58.0 .. 3:01.0 | 3:01.0 | 3:01.0 | 3:00 +/- 20s | PASS |
-| Gate 3 | 9:00.2 | 8:33.2 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
+| Gate 3 | 8:54.2 | 8:33.2 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
 | Frozen list = re-derived (the game now) | identical | -- | -- | -- | -- | identical | PASS |
 
 First voyage: 28 fish, 116.7 coins with the checked boost.
-Timeline (the game now): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 9:00.2; levels at gate 3: cargo 6, speed 11.
+Timeline (the game now): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 8:54.2; levels at gate 3: cargo 6, speed 11.
 Largest single voyage: 130 units (warehouse 200); claims that overflowed: 1.
 
 Sea-2 purchase list, frozen: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> cargo -> cargo -> cargo -> cargo -> speed

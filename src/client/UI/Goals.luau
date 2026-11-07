@@ -89,7 +89,7 @@ function Goals.refresh()
 	if data == nil then
 		return
 	end
-	local goal = Onboarding.goal(data, config, items, { now = State.serverNow(), dockReadyAt = dockReadyAt() })
+	local goal = Onboarding.goal(data, config, items, { now = State.gameNow(), dockReadyAt = dockReadyAt() })
 	if goal == nil then
 		GoalBar.set(nil)
 		Arrow.point(nil)

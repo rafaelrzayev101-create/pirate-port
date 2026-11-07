@@ -2,7 +2,7 @@
 -- (ProfileSchema shape); `now` is always passed in (os.time() on the
 -- server), so a voyage started before logout resolves the same at login.
 --
--- States (§6.1): Idle (no voyage) -> AtSea (before departedAt + duration)
+-- States (§6.1): Idle (no voyage) -> AtSea (before readyAt)
 -- -> Ready (arrived, cargo on board) -> Idle once all cargo is unloaded.
 -- Cargo is fixed at departure (§6.2, rule until stage 3):
 --   floor(r * voyageSeconds(sea) / 60 * (1 + board bonus) * 2^(L/25))
@@ -32,8 +32,11 @@ export type ItemDef = {
 
 Ships.VARIANT_TIER = { normal = 1, gold = 2, rainbow = 3 }
 
-function Ships.arrivalTime(voyage: { departedAt: number, duration: number }): number
-	return voyage.departedAt + voyage.duration
+-- The first whole second at which the ship is back. The server decides
+-- with os.time() (whole seconds) and speed levels make durations
+-- fractional (45 / 1.4 = 32.14 s), so server and client both round up.
+function Ships.readyAt(voyage: { departedAt: number, duration: number }): number
+	return math.ceil(voyage.departedAt + voyage.duration)
 end
 
 function Ships.state(ship: { voyage: any }, now: number): "Idle" | "AtSea" | "Ready"
@@ -41,7 +44,7 @@ function Ships.state(ship: { voyage: any }, now: number): "Idle" | "AtSea" | "Re
 	if voyage == nil then
 		return "Idle"
 	end
-	if now < Ships.arrivalTime(voyage) then
+	if now < Ships.readyAt(voyage) then
 		return "AtSea"
 	end
 	return "Ready"

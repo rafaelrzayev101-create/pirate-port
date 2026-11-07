@@ -208,7 +208,8 @@ function Ftue.simulate(opts: Options)
 	local function act(player, t: number)
 		local data = player.data
 		local marks = player.marks
-		local now = T0 + t
+		-- The server's clock is os.time(): whole seconds.
+		local now = T0 + math.floor(t)
 		data.stats.playSeconds = t
 
 		-- Server timers.

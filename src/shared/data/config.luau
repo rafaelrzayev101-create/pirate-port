@@ -228,11 +228,12 @@ config.ftue = {
 	-- returning after afterSeconds -- tied to time, not a voyage number, so
 	-- a slow player gets it at the same moment. afterSeconds 450 (7:30) is
 	-- the middle of the longest pause of the SPEC_ENGAGEMENT §2 timeline
-	-- (6:00 first merge -> 9:00 gate 3). vMultiple 2 (a silver chest's low
-	-- end) is the smallest putting gate 3 at 9:00 in the scenario simulation.
+	-- (6:00 first merge -> 9:00 gate 3). vMultiple 2.5 (inside a silver
+	-- chest's 2-6 V) is the smallest putting gate 3 closest to 9:00 in the
+	-- scenario simulation, which plays on whole seconds like os.time().
 	quietEvents = {
 		untilSeconds = 600,
-		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 2 },
+		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 2.5 },
 	},
 }
 

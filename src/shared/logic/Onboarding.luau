@@ -200,7 +200,7 @@ local function voyageGoal(data, now: number): Goal?
 	end
 	if #atSea > 0 then
 		local voyage = data.ships[atSea[1]].voyage
-		local left = math.max(0, voyage.departedAt + voyage.duration - now)
+		local left = math.max(0, Ships.readyAt(voyage) - now)
 		return { id = "at_sea", progress = 1 - left / voyage.duration, secondsLeft = math.ceil(left) }
 	end
 	return nil

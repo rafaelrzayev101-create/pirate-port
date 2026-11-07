@@ -56,6 +56,15 @@ function State.serverNow(): number
 	return workspace:GetServerTimeNow()
 end
 
+-- Server time as the server's os.time() will see it when a request lands:
+-- GetServerTimeNow can run a fraction of a second ahead, so anything that
+-- lights a button for a server-side check (a boat ready to claim) uses
+-- this, and the server never answers "not ready" to the first press.
+State.CLOCK_MARGIN = 0.25
+function State.gameNow(): number
+	return workspace:GetServerTimeNow() - State.CLOCK_MARGIN
+end
+
 -- Sends an intent; the server decides the outcome (CLAUDE.md, rule 2).
 function State.send(remoteName: string, ...: any)
 	local event = remotes:FindFirstChild(remoteName) :: RemoteEvent?
