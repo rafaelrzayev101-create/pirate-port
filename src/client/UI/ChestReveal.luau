@@ -21,6 +21,8 @@ local ChestReveal = {}
 
 -- Seconds from the unload to the chest card: the crates' ride.
 ChestReveal.DELAY_SECONDS = 4.5
+-- Seconds the card stays on screen.
+ChestReveal.SHOW_SECONDS = 3
 
 local CHEST_COLORS = Theme.chests
 local CHEST_SOUNDS = {
@@ -75,11 +77,16 @@ function ChestReveal.show(chestId: string, parts: { any })
 			Juice.coins(part.amount)
 		end
 	end
-	task.delay(3, function()
+	task.delay(ChestReveal.SHOW_SECONDS, function()
 		if mine == token then
 			card.Visible = false
 		end
 	end)
+end
+
+-- Whether a chest card is on screen.
+function ChestReveal.isShowing(): boolean
+	return card ~= nil and card.Visible
 end
 
 function ChestReveal.init()

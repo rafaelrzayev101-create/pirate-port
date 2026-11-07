@@ -169,7 +169,7 @@ local function updateOwnBoats(now: number)
 		end
 	end
 	sendButton.Visible = anyIdle
-	claimButton.Visible = anyReady
+	claimButton.Visible = anyReady and not Hud.isSuppressed("claim")
 end
 
 local function animateBoats()

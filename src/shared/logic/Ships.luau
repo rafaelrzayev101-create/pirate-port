@@ -14,6 +14,8 @@
 -- is an ordinary game one ("ship at sea", "warehouse full").
 
 local CostCurve = require("./CostCurve")
+local ProfileSchema = require("./ProfileSchema")
+local Slots = require("./Slots")
 local Voyage = require("./Voyage")
 local VoyageEvents = require("./VoyageEvents")
 
@@ -188,6 +190,80 @@ function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boo
 			event = event,
 			firstUnload = firstUnload,
 		}
+end
+
+export type AwayVoyage = {
+	shipId: string,
+	seaId: number,
+	resourceId: string,
+	cargo: number, -- units this claim moves or leaves on board
+	toWarehouse: number,
+	onBoard: number,
+	event: string,
+}
+
+-- The "Корабли вернулись" window (SPEC_ENGAGEMENT §3.4): every ready
+-- voyage (back while the player was away or before), or nil when there is
+-- nothing to show -- no ready voyage, away for less than
+-- cfg.returnScreen.minAwaySeconds, or lastLeftAt = 0 (never left, or a
+-- profile from before it was kept).
+--
+-- Order: plain voyages first, then golden/rainbow batches, then chests,
+-- each group in dock order -- "Забрать всё" claims in this order, so the
+-- chest cards come last (SPEC_ENGAGEMENT §6.4). A voyage that already
+-- started unloading has had its chest; it shows no event. The split
+-- between warehouse and hold is what claiming in this order gives, so it
+-- is worked out by doing exactly that on a copy of the profile.
+function Ships.awaySummary(data, now: number, cfg): { voyages: { AwayVoyage }, total: number }?
+	local lastLeftAt = data.stats.lastLeftAt or 0
+	if lastLeftAt == 0 or now - lastLeftAt < cfg.returnScreen.minAwaySeconds then
+		return nil
+	end
+	local copy = ProfileSchema.deepCopy(data)
+	local ready = {}
+	for dockIndex, shipId in Slots.shipOrder(copy.ships) do
+		local ship = copy.ships[shipId]
+		if Ships.state(ship, now) == "Ready" then
+			local voyage = ship.voyage
+			local event = voyage.event
+			if voyage.unloadStarted and cfg.voyage.chestContents[event] ~= nil then
+				event = "nothing"
+			end
+			local hint = VoyageEvents.hintFor(event)
+			local rank = if hint == "chest" then 3 elseif hint == "mutation" then 2 else 1
+			table.insert(ready, { shipId = shipId, event = event, rank = rank, dockIndex = dockIndex })
+		end
+	end
+	if #ready == 0 then
+		return nil
+	end
+	table.sort(ready, function(a, b)
+		if a.rank ~= b.rank then
+			return a.rank < b.rank
+		end
+		return a.dockIndex < b.dockIndex
+	end)
+	local voyages: { AwayVoyage } = {}
+	local total = 0
+	for _, entry in ready do
+		local voyage = copy.ships[entry.shipId].voyage
+		local seaId = voyage.seaId
+		local ok, result = Ships.claim(copy, entry.shipId, now, cfg)
+		local moved = if ok then result.moved else 0
+		-- voyage.cargo is what is still on board (a full warehouse refuses).
+		local onBoard = if ok then result.remaining else voyage.cargo
+		table.insert(voyages, {
+			shipId = entry.shipId,
+			seaId = seaId,
+			resourceId = cfg.seas[seaId].resourceId,
+			cargo = moved + onBoard,
+			toWarehouse = moved,
+			onBoard = onBoard,
+			event = entry.event,
+		})
+		total += moved + onBoard
+	end
+	return { voyages = voyages, total = total }
 end
 
 return Ships

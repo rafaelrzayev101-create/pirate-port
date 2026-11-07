@@ -32,6 +32,7 @@ local touch = false
 local actionsByKind: { [string]: TextButton } = {}
 local actionListeners: { () -> () } = {}
 local openWindow: GuiObject? = nil
+local suppressed: { [string]: boolean? } = {}
 local windowConnections: { RBXScriptConnection } = {}
 local actionsChangePending = false
 local actionRow: Frame
@@ -200,6 +201,19 @@ function Hud.isActionShown(goalKind: string): boolean
 		return false
 	end
 	return openWindow == nil or not overlaps(instance, openWindow)
+end
+
+-- While a window offers an action itself (the away window's "Забрать
+-- всё"), neither the HUD nor the goal bar shows that action.
+function Hud.suppress(goalKind: string, on: boolean)
+	if (suppressed[goalKind] == true) ~= on then
+		suppressed[goalKind] = if on then true else nil
+		fireActionsChanged()
+	end
+end
+
+function Hud.isSuppressed(goalKind: string): boolean
+	return suppressed[goalKind] == true
 end
 
 -- Called when any HUD action button shows, hides or moves, or a window

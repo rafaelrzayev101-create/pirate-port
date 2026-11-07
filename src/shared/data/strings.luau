@@ -59,6 +59,17 @@ strings.voyage = {
 	},
 }
 
+-- SPEC_ENGAGEMENT §3.4: back after 10 minutes or more.
+strings.away = {
+	title = "Корабли вернулись",
+	line = "%s · %d %s",
+	onBoard = " (%d ждут на борту)",
+	events = { chest = " · сундук!", mutation = " · особый груз!" },
+	total = "Всего груза: %d",
+	claimAll = "Забрать всё",
+	later = "Позже",
+}
+
 strings.refused = {
 	warehouse_full = "Склад полон — продай груз",
 	not_ready = "Лодка ещё в море",

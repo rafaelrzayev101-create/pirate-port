@@ -1,5 +1,6 @@
 local Testkit = require("./testkit")
 local Ships = require("../src/shared/logic/Ships")
+local VoyageEvents = require("../src/shared/logic/VoyageEvents")
 local ProfileSchema = require("../src/shared/logic/ProfileSchema")
 local config = require("../src/shared/data/config")
 
@@ -197,6 +198,72 @@ t:test("a gold board and cargo level 25 stack, and the warehouse still caps the 
 	Testkit.expectTrue(ok)
 	Testkit.expectEqual(result.moved, config.warehouse.capacityPerResource)
 	Testkit.expectEqual(result.remaining, 220 - config.warehouse.capacityPerResource, "the rest waits on board")
+end)
+
+local AWAY = config.returnScreen.minAwaySeconds
+
+-- Two boats back from sea 2 with 150 bananas each, the player away since T0.
+local function backFromAway()
+	local data = fresh()
+	data.docks = 2
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	data.ships.ship_1.voyage = { seaId = 2, departedAt = T0, duration = 45, cargo = 150, event = "wooden_chest" }
+	data.ships.ship_2.voyage = { seaId = 2, departedAt = T0, duration = 45, cargo = 150, event = "nothing" }
+	data.stats.lastLeftAt = T0
+	return data
+end
+
+t:test("awaySummary: nothing without a ready voyage, after a short absence, or with no leave time", function()
+	local data = backFromAway()
+	Testkit.expectEqual(Ships.awaySummary(data, T0 + AWAY - 1, config), nil, "away less than the threshold")
+	data.stats.lastLeftAt = 0
+	Testkit.expectEqual(Ships.awaySummary(data, T0 + AWAY * 10, config), nil, "lastLeftAt 0: never left")
+	local idle = fresh()
+	idle.stats.lastLeftAt = T0
+	Testkit.expectEqual(Ships.awaySummary(idle, T0 + AWAY * 10, config), nil, "no ready voyage")
+end)
+
+t:test("awaySummary: chests last; 150 + 150 bananas split over a 200 warehouse exactly as claiming does", function()
+	local data = backFromAway()
+	local now = T0 + AWAY
+	local summary = Ships.awaySummary(data, now, config)
+	assert(summary ~= nil, "a summary")
+	Testkit.expectEqual(#summary.voyages, 2)
+	Testkit.expectEqual(summary.total, 300)
+	Testkit.expectEqual(summary.voyages[1].shipId, "ship_2", "the plain voyage first")
+	Testkit.expectEqual(summary.voyages[1].toWarehouse, 150)
+	Testkit.expectEqual(summary.voyages[2].shipId, "ship_1", "the chest last")
+	Testkit.expectEqual(summary.voyages[2].event, "wooden_chest")
+	Testkit.expectEqual(summary.voyages[2].toWarehouse, 50)
+	Testkit.expectEqual(summary.voyages[2].onBoard, 100)
+	Testkit.expectEqual(summary.voyages[2].resourceId, "banana")
+	Testkit.expectEqual(data.ships.ship_1.voyage.cargo, 150, "the profile itself is untouched")
+	local _, first = Ships.claim(data, "ship_2", now, config)
+	local _, second = Ships.claim(data, "ship_1", now, config)
+	Testkit.expectEqual(first.moved, summary.voyages[1].toWarehouse)
+	Testkit.expectEqual(second.moved, summary.voyages[2].toWarehouse)
+	Testkit.expectEqual(second.remaining, summary.voyages[2].onBoard)
+end)
+
+t:test("awaySummary promises no chest for a voyage that already started unloading", function()
+	local data = backFromAway()
+	data.ships.ship_2.voyage = nil
+	data.ships.ship_1.voyage.unloadStarted = true
+	local summary = Ships.awaySummary(data, T0 + AWAY, config)
+	assert(summary ~= nil, "a summary")
+	Testkit.expectEqual(VoyageEvents.hintFor(summary.voyages[1].event), nil, "its chest came with the first unload")
+end)
+
+t:test("awaySummary orders plain voyages, then batches, then chests", function()
+	local data = backFromAway()
+	data.docks = 3
+	data.ships.ship_3 = { class = "boat", equipped = {}, crew = {} }
+	data.ships.ship_3.voyage = { seaId = 2, departedAt = T0, duration = 45, cargo = 20, event = "golden_mutation" }
+	local summary = Ships.awaySummary(data, T0 + AWAY, config)
+	assert(summary ~= nil, "a summary")
+	Testkit.expectEqual(summary.voyages[1].event, "nothing")
+	Testkit.expectEqual(summary.voyages[2].event, "golden_mutation")
+	Testkit.expectEqual(summary.voyages[3].event, "wooden_chest")
 end)
 
 return t

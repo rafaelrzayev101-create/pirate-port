@@ -284,6 +284,12 @@ config.warehouse = {
 	capacityPerResource = 200,
 }
 
+-- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"
+-- window lists the voyages that finished meanwhile.
+config.returnScreen = {
+	minAwaySeconds = 600,
+}
+
 -- SPEC_SYSTEMS §9: a token bucket per player and Remote (capacity 10,
 -- refill 5/s; calls over it are dropped without a strike). Strikes come
 -- only from garbage or foreign arguments; strikesToBlock of them within

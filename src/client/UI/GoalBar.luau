@@ -130,7 +130,8 @@ end
 
 -- The action button, hidden while the HUD shows the same action.
 function layoutAction(goal: Goal)
-	local duplicate = goal.actionKind ~= nil and Hud.isActionShown(goal.actionKind)
+	local duplicate = goal.actionKind ~= nil
+		and (Hud.isActionShown(goal.actionKind) or Hud.isSuppressed(goal.actionKind))
 	local hasAction = goal.actionText ~= nil and not duplicate
 	actionButton.Visible = hasAction
 	actionButton.Text = goal.actionText or ""

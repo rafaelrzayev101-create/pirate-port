@@ -283,6 +283,11 @@ local function refresh()
 	end
 end
 
+-- Whether the crab fight is playing.
+function BossView.isFighting(): boolean
+	return fighting
+end
+
 function BossView.init()
 	fightButton = Hud.addAction("Fight", Strings.bosses.fight, 0, function()
 		local required = config.bosses[BOSS_ID].requiredPower
