@@ -1,6 +1,7 @@
--- Centered windows. Only one is open at a time: opening a panel closes
--- the previous one (SPEC_ENGAGEMENT §6.6: one screen, one task; windows
--- never stack).
+-- Windows. Only one is open at a time: opening a panel closes the
+-- previous one (SPEC_ENGAGEMENT §6.6: one screen, one task; windows never
+-- stack). They are opaque, live in the Windows ScreenGui above the HUD and
+-- fit between the top HUD row and the goal bar, which stays visible.
 
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
@@ -55,14 +56,13 @@ function Panel.create(name: string, titleText: string, closeText: string, onClos
 	})
 	local frame = make("Frame", {
 		Name = name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.9, 0.8),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, Theme.windowTop),
+		Size = UDim2.new(0.9, 0, 1, -(Theme.windowTop + Theme.windowBottom)),
 		BackgroundColor3 = Theme.panel,
-		BackgroundTransparency = 0.05,
+		BackgroundTransparency = 0,
 		Visible = false,
-		ZIndex = 20,
-		Parent = Hud.gui,
+		Parent = Hud.windows,
 	}, {
 		Build.corner(16),
 		make("UIStroke", { Thickness = 3, Color = Theme.panelLight }),
@@ -86,12 +86,14 @@ function Panel.create(name: string, titleText: string, closeText: string, onClos
 			end
 			openPanel = handle
 			frame.Visible = true
+			Hud.setWindowOpen(frame)
 		end,
 		close = function()
 			frame.Visible = false
 			if openPanel == handle then
 				openPanel = nil
 			end
+			Hud.setWindowOpen(if openPanel ~= nil then openPanel.frame else nil)
 			if onClose ~= nil then
 				onClose()
 			end

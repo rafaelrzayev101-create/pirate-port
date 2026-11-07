@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -18,9 +19,21 @@ local make = Build.make
 local Hud = {}
 
 Hud.gui = nil :: ScreenGui?
+-- Windows (Panel) live in their own ScreenGui above the HUD; ceremonies
+-- (egg, chest) and Juice effects in the overlay above windows.
+Hud.windows = nil :: ScreenGui?
+Hud.overlay = nil :: ScreenGui?
 Hud.coinPanel = nil :: Frame?
 
 local menuColumn: Frame
+local menuButtons: { TextButton } = {}
+local touch = false
+-- Action buttons that repeat a goal-bar action, by goal action kind.
+local actionsByKind: { [string]: TextButton } = {}
+local actionListeners: { () -> () } = {}
+local openWindow: GuiObject? = nil
+local windowConnections: { RBXScriptConnection } = {}
+local actionsChangePending = false
 local actionRow: Frame
 local coinsLabel: TextLabel
 local shownCoins = 0
@@ -57,22 +70,89 @@ local function button(props: { [string]: any }): TextButton
 end
 Hud.button = button
 
--- A menu button in the right column (64x64, above the 44 px minimum).
+local function menuButtonHeight(): number
+	return if touch then Theme.menuButtonHeightTouch else Theme.menuButtonHeight
+end
+
+-- Every menu button gets the width of the longest label at one fixed text
+-- size, so "Инвентарь" is as readable as "Верфь" (no TextScaled shrinking).
+-- On touch devices the column stands just above the jump button instead of
+-- at mid-height, so it never covers it.
+local function fitMenuColumn()
+	local height = menuButtonHeight()
+	local width = 72
+	for _, menuButton in menuButtons do
+		local size = TextService:GetTextSize(menuButton.Text, Theme.menuTextSize, Theme.font, Vector2.new(1000, height))
+		width = math.max(width, math.ceil(size.X) + 2 * Theme.menuButtonPadding)
+	end
+	local count = #menuButtons
+	menuColumn.Size = UDim2.fromOffset(width, math.max(0, count * height + (count - 1) * Theme.menuGap))
+	for _, menuButton in menuButtons do
+		menuButton.Size = UDim2.fromOffset(width, height)
+	end
+	if touch then
+		local screen = (Hud.gui :: ScreenGui).AbsoluteSize
+		local jump = Theme.touchJump
+		local jumpTop = if math.min(screen.X, screen.Y) <= jump.smallScreenMax then jump.smallTop else jump.bigTop
+		menuColumn.AnchorPoint = Vector2.new(1, 1)
+		menuColumn.Position = UDim2.new(1, -Theme.edgeMargin, 1, -(jumpTop + Theme.gap))
+	else
+		menuColumn.AnchorPoint = Vector2.new(1, 0.5)
+		menuColumn.Position = UDim2.new(1, -Theme.edgeMargin, 0.45, 0)
+	end
+	-- The action grid stays left of the column.
+	actionRow.Position = UDim2.new(1, -(width + 2 * Theme.edgeMargin), 1, actionRow.Position.Y.Offset)
+end
+
+-- Batched with task.defer, so several changes in one step re-lay the goal
+-- bar once. The grid may move its cells later than that; their
+-- AbsolutePosition signals (and the window's) fire this again then.
+local function fireActionsChanged()
+	if actionsChangePending then
+		return
+	end
+	actionsChangePending = true
+	task.defer(function()
+		actionsChangePending = false
+		for _, listener in actionListeners do
+			listener()
+		end
+	end)
+end
+
+local function overlaps(a: GuiObject, b: GuiObject): boolean
+	local aMin, bMin = a.AbsolutePosition, b.AbsolutePosition
+	local aMax, bMax = aMin + a.AbsoluteSize, bMin + b.AbsoluteSize
+	return aMin.X < bMax.X and bMin.X < aMax.X and aMin.Y < bMax.Y and bMin.Y < aMax.Y
+end
+
+-- A menu button in the right column, pinned to the safe area's right edge.
 function Hud.addButton(id: string, text: string, order: number, onClick: () -> ()): TextButton
 	local instance = button({
 		Name = id,
 		Text = text,
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(72, 64),
+		Size = UDim2.fromOffset(72, menuButtonHeight()),
 		BackgroundColor3 = Theme.panelLight,
+		TextScaled = false,
+		TextSize = Theme.menuTextSize,
 	})
+	local padding = instance:FindFirstChildOfClass("UIPadding")
+	if padding ~= nil then
+		padding.PaddingLeft = UDim.new(0, Theme.menuButtonPadding)
+		padding.PaddingRight = UDim.new(0, Theme.menuButtonPadding)
+	end
 	instance.Activated:Connect(onClick)
 	instance.Parent = menuColumn
+	table.insert(menuButtons, instance)
+	fitMenuColumn()
 	return instance
 end
 
--- A main action button in the bottom-right row.
-function Hud.addAction(id: string, text: string, order: number, onClick: () -> ()): TextButton
+-- A main action button in the bottom-right row. `goalKind` names the
+-- goal-bar action it repeats (send, claim, fight): while it is shown, the
+-- goal bar hides its own button (one action, one place on screen).
+function Hud.addAction(id: string, text: string, order: number, onClick: () -> (), goalKind: string?): TextButton
 	local instance = button({
 		Name = id,
 		Text = text,
@@ -82,7 +162,62 @@ function Hud.addAction(id: string, text: string, order: number, onClick: () -> (
 	})
 	instance.Activated:Connect(onClick)
 	instance.Parent = actionRow
+	if goalKind ~= nil then
+		actionsByKind[goalKind] = instance
+	end
+	-- Any button showing, hiding or moving (the grid re-lays its cells)
+	-- re-lays the goal bar's button, so the two never show together and a
+	-- button under a window always has its twin in the goal bar.
+	instance:GetPropertyChangedSignal("Visible"):Connect(fireActionsChanged)
+	instance:GetPropertyChangedSignal("AbsolutePosition"):Connect(fireActionsChanged)
 	return instance
+end
+
+-- Whether a bottom-right action button for this goal action kind is shown
+-- and reachable: visible and not under an open window (on phones a window
+-- covers the whole row; on a short desktop viewport it can cover cells).
+function Hud.isActionShown(goalKind: string): boolean
+	local instance = actionsByKind[goalKind]
+	if instance == nil or not instance.Visible then
+		return false
+	end
+	return openWindow == nil or not overlaps(instance, openWindow)
+end
+
+-- Called when any HUD action button shows, hides or moves, or a window
+-- opens, closes, moves or resizes.
+function Hud.onActionsChanged(listener: () -> ())
+	table.insert(actionListeners, listener)
+end
+
+-- Panel reports the open window's frame, or nil when none is open.
+function Hud.setWindowOpen(frame: GuiObject?)
+	if frame == openWindow then
+		return
+	end
+	for _, connection in windowConnections do
+		connection:Disconnect()
+	end
+	table.clear(windowConnections)
+	openWindow = frame
+	if frame ~= nil then
+		table.insert(windowConnections, frame:GetPropertyChangedSignal("AbsolutePosition"):Connect(fireActionsChanged))
+		table.insert(windowConnections, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fireActionsChanged))
+	end
+	fireActionsChanged()
+end
+
+-- ScreenGui settings shared by every HUD layer: sibling z-order (children
+-- always draw above their parent) and the core-UI safe area.
+function Hud.screenGui(name: string, displayOrder: number, parent: Instance): ScreenGui
+	return make("ScreenGui", {
+		Name = name,
+		ResetOnSpawn = false,
+		DisplayOrder = displayOrder,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		Parent = parent,
+	})
 end
 
 local function showCoins(value: number)
@@ -91,8 +226,10 @@ end
 
 function Hud.init()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local gui = make("ScreenGui", { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 10, Parent = playerGui })
+	local gui = Hud.screenGui("Hud", Theme.displayOrder.hud, playerGui)
 	Hud.gui = gui
+	Hud.windows = Hud.screenGui("Windows", Theme.displayOrder.windows, playerGui)
+	Hud.overlay = Hud.screenGui("Overlay", Theme.displayOrder.overlay, playerGui)
 
 	coinsLabel = make("TextLabel", {
 		Name = "Amount",
@@ -123,39 +260,39 @@ function Hud.init()
 	})
 	Hud.coinPanel = make("Frame", {
 		Name = "Coins",
-		Position = UDim2.fromOffset(12, 12),
-		Size = UDim2.fromOffset(210, 56),
+		Position = UDim2.fromOffset(Theme.edgeMargin, Theme.edgeMargin),
+		Size = UDim2.fromOffset(210, Theme.coinPanelHeight),
 		BackgroundColor3 = Theme.panel,
 		BackgroundTransparency = Theme.panelTransparency,
 		Parent = gui,
 	}, { Build.corner(14), coinIcon, coinsLabel })
 
+	touch = isTouchFirst()
 	menuColumn = make("Frame", {
 		Name = "Menu",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.45, 0),
-		Size = UDim2.fromOffset(72, 300),
+		Position = UDim2.new(1, -Theme.edgeMargin, 0.45, 0),
+		Size = UDim2.fromOffset(72, 0),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
 		make("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 10),
+			Padding = UDim.new(0, Theme.menuGap),
 		}),
 	})
 
 	-- Up to four actions can show at once (fight, claim, send, sell): a
 	-- grid growing from the bottom-right corner, left of the menu column,
 	-- two per row on phones so it stays between the controls.
-	local touch = isTouchFirst()
 	local cell = if touch then Vector2.new(132, 52) else Vector2.new(170, 60)
 	local perRow = if touch then 2 else 3
 	actionRow = make("Frame", {
 		Name = "Actions",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -96, 1, if touch then -150 else -84),
+		Position = UDim2.new(1, -(72 + 2 * Theme.edgeMargin), 1, if touch then -150 else -84),
 		Size = UDim2.fromOffset(perRow * cell.X + (perRow - 1) * 8, 2 * cell.Y + 8),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -171,6 +308,13 @@ function Hud.init()
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
+
+	-- The column follows the screen (orientation, emulator device), and so
+	-- does what a window covers.
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		fitMenuColumn()
+		fireActionsChanged()
+	end)
 
 	-- Counters glide to the new value over 0.25 s (SPEC_ENGAGEMENT §6.3).
 	coinValue.Changed:Connect(showCoins)

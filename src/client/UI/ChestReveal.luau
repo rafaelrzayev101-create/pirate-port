@@ -115,7 +115,7 @@ function ChestReveal.init()
 		BackgroundColor3 = Theme.panel,
 		Visible = false,
 		ZIndex = 30,
-		Parent = Hud.gui,
+		Parent = Hud.overlay,
 	}, { Build.corner(16), make("UIStroke", { Thickness = 4, Color = Theme.gold }), titleLabel, linesLabel })
 
 	State.onEvent(function(event)

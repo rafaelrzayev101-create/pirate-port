@@ -277,7 +277,7 @@ function EggWindow.init()
 		Visible = false,
 		Active = true,
 		ZIndex = 40,
-		Parent = Hud.gui,
+		Parent = Hud.overlay,
 	}, {
 		-- The scale sits on a centred container, so the dark backdrop still
 		-- covers the whole screen.

@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
+local Theme = require(script.Parent.Theme)
 local Juice = require(script.Parent.Juice)
 
 local make = Build.make
@@ -82,7 +83,9 @@ function DevPanel.init()
 	make("ScreenGui", {
 		Name = "DevPanel",
 		ResetOnSpawn = false,
-		DisplayOrder = 100,
+		DisplayOrder = Theme.displayOrder.dev,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		Parent = playerGui,
 	}, {
 		make("Frame", {

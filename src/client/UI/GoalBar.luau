@@ -1,6 +1,9 @@
 -- The single "next goal" bar at the bottom of the screen
 -- (SPEC_ENGAGEMENT §2, §6.3): exactly one goal at a time. Pulses from 80%
--- progress; at 100% its action button lights up.
+-- progress; at 100% its action button lights up. When the bottom-right
+-- action row already shows the same action (send, claim, fight), the bar
+-- keeps its text and hides its button: one action, one place on screen,
+-- and main actions belong bottom-right (§6.6).
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -19,6 +22,7 @@ export type Goal = {
 	progress: number?, -- 0..1; nil hides the bar fill
 	valueText: string?, -- e.g. "570 / 1K"
 	actionText: string?,
+	actionKind: string?, -- Onboarding action kind, to spot a HUD duplicate
 	onAction: (() -> ())?,
 }
 
@@ -31,6 +35,7 @@ local stroke: UIStroke
 local actionButton: TextButton
 local current: Goal? = nil
 local pulseTween: Tween? = nil
+local layoutAction: (goal: Goal) -> ()
 
 local function setPulse(on: boolean)
 	if on and pulseTween == nil then
@@ -95,7 +100,7 @@ function GoalBar.init()
 		Name = "GoalBar",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.new(if touch then 0.46 else 0.5, 0, 0, 58),
+		Size = UDim2.new(if touch then 0.46 else 0.5, 0, 0, Theme.goalBarHeight),
 		BackgroundColor3 = Theme.panel,
 		BackgroundTransparency = Theme.panelTransparency,
 		Visible = false,
@@ -103,7 +108,10 @@ function GoalBar.init()
 	}, {
 		Build.corner(14),
 		stroke,
-		make("UISizeConstraint", { MinSize = Vector2.new(280, 58), MaxSize = Vector2.new(640, 58) }),
+		make("UISizeConstraint", {
+			MinSize = Vector2.new(280, Theme.goalBarHeight),
+			MaxSize = Vector2.new(640, Theme.goalBarHeight),
+		}),
 		label,
 		track,
 		actionButton,
@@ -113,6 +121,22 @@ function GoalBar.init()
 			current.onAction()
 		end
 	end)
+	Hud.onActionsChanged(function()
+		if current ~= nil then
+			layoutAction(current)
+		end
+	end)
+end
+
+-- The action button, hidden while the HUD shows the same action.
+function layoutAction(goal: Goal)
+	local duplicate = goal.actionKind ~= nil and Hud.isActionShown(goal.actionKind)
+	local hasAction = goal.actionText ~= nil and not duplicate
+	actionButton.Visible = hasAction
+	actionButton.Text = goal.actionText or ""
+	local rightInset = if hasAction then 140 else 12
+	label.Size = UDim2.new(1, -12 - rightInset, 0, 24)
+	track.Size = UDim2.new(1, -12 - rightInset, 0, 18)
 end
 
 -- Shows `goal`, or hides the bar when nil.
@@ -125,12 +149,7 @@ function GoalBar.set(goal: Goal?)
 	end
 	frame.Visible = true
 	label.Text = goal.text
-	local hasAction = goal.actionText ~= nil
-	actionButton.Visible = hasAction
-	actionButton.Text = goal.actionText or ""
-	local rightInset = if hasAction then 140 else 12
-	label.Size = UDim2.new(1, -12 - rightInset, 0, 24)
-	track.Size = UDim2.new(1, -12 - rightInset, 0, 18)
+	layoutAction(goal)
 
 	local progress = goal.progress
 	track.Visible = progress ~= nil

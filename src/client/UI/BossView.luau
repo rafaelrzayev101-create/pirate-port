@@ -299,7 +299,7 @@ function BossView.init()
 			end
 		end)
 		State.send("Boss_Fight", BOSS_ID)
-	end)
+	end, "fight")
 	fightButton.BackgroundColor3 = Theme.red
 	fightButton.Visible = false
 

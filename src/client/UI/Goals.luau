@@ -104,6 +104,7 @@ function Goals.refresh()
 			then `{NumberFormat.short(goal.current)} / {NumberFormat.short(goal.target)}`
 			else nil,
 		actionText = if action ~= nil then Strings.goals.actions[action.kind] else nil,
+		actionKind = if action ~= nil then action.kind else nil,
 		onAction = if action ~= nil
 			then function()
 				Juice.play("click")

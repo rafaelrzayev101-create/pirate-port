@@ -306,10 +306,10 @@ function VoyageView.init()
 
 	sendButton = Hud.addAction("Send", Strings.voyage.send, 2, function()
 		sendAll("Idle", "Voyage_Send")
-	end)
+	end, "send")
 	claimButton = Hud.addAction("Claim", Strings.voyage.claim, 1, function()
 		sendAll("Ready", "Voyage_Claim")
-	end)
+	end, "claim")
 	claimButton.BackgroundColor3 = Theme.gold
 	claimButton.TextColor3 = Color3.fromRGB(40, 30, 0)
 	sendButton.Visible = false

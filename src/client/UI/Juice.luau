@@ -152,7 +152,7 @@ function Juice.init()
 		templates[name] = sound
 	end
 
-	local gui = Hud.gui :: ScreenGui
+	local gui = Hud.overlay :: ScreenGui
 	flashFrame = make("Frame", {
 		Name = "Flash",
 		Size = UDim2.fromScale(1, 1),

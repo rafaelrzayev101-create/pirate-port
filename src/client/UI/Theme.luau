@@ -31,4 +31,28 @@ Theme.rarity = {
 -- Smallest tap target on phones, in pixels (SPEC_ENGAGEMENT §6.6).
 Theme.minTouch = 44
 
+-- Layout. Every ScreenGui uses the core-UI safe area, so these offsets are
+-- measured from its edges (SPEC_ENGAGEMENT §6.6).
+Theme.edgeMargin = 12
+Theme.gap = 8
+Theme.menuTextSize = 20
+Theme.menuButtonHeight = 64
+Theme.menuButtonHeightTouch = 48 -- still above the 44 px minimum
+Theme.menuButtonPadding = 10
+Theme.menuGap = 10
+Theme.coinPanelHeight = 56
+Theme.goalBarHeight = 58
+-- Windows sit between the top HUD row (coins) and the goal bar, so the
+-- goal bar stays visible while a window is open.
+Theme.windowTop = Theme.edgeMargin + Theme.coinPanelHeight + Theme.gap
+Theme.windowBottom = Theme.edgeMargin + Theme.goalBarHeight + Theme.gap
+-- Roblox's touch jump button (PlayerModule TouchJump): on screens whose
+-- short side is at most 500 px it starts 90 px above the bottom, else
+-- 210 px. The menu column sits above it on touch devices.
+Theme.touchJump = { smallScreenMax = 500, smallTop = 90, bigTop = 210 }
+
+-- ScreenGui stacking: HUD, windows, overlay, then the Studio panel.
+-- Ceremonies, flashes and floating numbers draw above windows.
+Theme.displayOrder = { hud = 10, windows = 20, overlay = 30, dev = 100 }
+
 return Theme
