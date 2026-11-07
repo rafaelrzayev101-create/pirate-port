@@ -33,6 +33,12 @@ function DevService.init()
 		print(`[Dev] profile of {player.Name} reset to a new player`)
 	end)
 
+	-- A full State_Sync on request, for Play checks through MCP that connect
+	-- after the join's own (tools/play). Changes no data.
+	remote(folder, "Dev_Resync", function(player)
+		PlayerData.resyncForStudio(player)
+	end)
+
 	-- The next departure gets this outcome (chests and mutations are rare).
 	remote(folder, "Dev_ForceEvent", function(player, outcome)
 		if typeof(outcome) == "string" and table.find(VoyageEvents.OUTCOMES, outcome) ~= nil then

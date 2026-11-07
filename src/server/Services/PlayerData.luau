@@ -235,6 +235,15 @@ function PlayerData.resetForStudio(player: Player)
 	flush(player, true)
 end
 
+-- Studio only: sends the whole profile copy again (a full State_Sync), for
+-- checks that connect after the join's own full sync (tools/play, MCP).
+function PlayerData.resyncForStudio(player: Player)
+	assert(RunService:IsStudio(), "resync is Studio-only")
+	if profiles[player] ~= nil then
+		flush(player, true)
+	end
+end
+
 function PlayerData.init()
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
