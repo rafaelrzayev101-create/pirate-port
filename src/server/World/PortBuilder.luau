@@ -76,6 +76,13 @@ local function sign(text: string, cframe: CFrame, size: Vector2, parent: Instanc
 	label.TextColor3 = Color3.fromRGB(255, 236, 190)
 	label.Text = text
 	label.Parent = gui
+	-- Keep the text off the board's edges (and off anything framing it).
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0.05, 0)
+	padding.PaddingRight = UDim.new(0.05, 0)
+	padding.PaddingTop = UDim.new(0.1, 0)
+	padding.PaddingBottom = UDim.new(0.1, 0)
+	padding.Parent = label
 	return board
 end
 
@@ -86,6 +93,16 @@ local function buildTerrain()
 	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 34, 240), Vector3.new(width + 600, 12, 480), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, -7, 3), Vector3.new(width, 10, 6), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, -6, -55), Vector3.new(width, 12, 110), Enum.Material.Grass)
+end
+
+-- Grass decoration grows blades up through parts that sit just above the
+-- terrain (the plot's plank ground is 0.1 stud higher), so under a plot
+-- the grass becomes Ground, which has no blades.
+local function clearGrassUnder(cframe: CFrame, size: Vector3)
+	local half = size / 2
+	local center = cframe.Position
+	local region = Region3.new(center - Vector3.new(half.X, 4, half.Z), center + Vector3.new(half.X, 4, half.Z))
+	workspace.Terrain:ReplaceMaterial(region:ExpandToGrid(4), 4, Enum.Material.Grass, Enum.Material.Ground)
 end
 
 local function buildPier(folder: Folder, origin: CFrame)
@@ -238,26 +255,31 @@ local function buildPlot(index: number, parent: Instance): Plot
 	folder:SetAttribute("PlotIndex", index)
 	folder:SetAttribute("OwnerUserId", 0)
 
-	part({
+	local ground = part({
 		Name = "Ground",
 		Size = Vector3.new(PLOT_SPACING - 5, 1, 50),
 		CFrame = origin * CFrame.new(0, -0.4, -25),
 		Color = Color3.fromRGB(196, 170, 120),
 		Material = Enum.Material.WoodPlanks,
 	}, folder)
+	clearGrassUnder(ground.CFrame, ground.Size)
 
 	buildPier(folder, origin)
 	buildWarehouse(folder, origin)
 	buildConveyor(folder, origin)
 	buildShipyard(folder, origin)
 
-	local nameSign = sign("Свободный причал", origin * CFrame.new(0, 7, -1), Vector2.new(10, 2), folder)
+	local signWidth = 10
+	local nameSign =
+		sign("Свободный причал", origin * CFrame.new(0, 7, -1), Vector2.new(signWidth, 2), folder)
 	nameSign.Name = "NameSign"
-	for _, offset in { -4.6, 4.6 } do
+	-- Posts flank the board, outside its edges and in its own plane, so
+	-- they never cover the text or cut through the board.
+	for _, side in { -1, 1 } do
 		part({
 			Name = "SignPost",
 			Size = Vector3.new(0.6, 8, 0.6),
-			CFrame = origin * CFrame.new(offset, 4, -1.4),
+			CFrame = origin * CFrame.new(side * (signWidth / 2 + 0.3), 4, -1),
 			Color = DARK_WOOD,
 			Material = Enum.Material.Wood,
 		}, folder)
