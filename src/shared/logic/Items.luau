@@ -167,6 +167,26 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 	if def == nil then
 		return nil, nil
 	end
+	-- While these copies can merge, offer only the merge: equipping one of
+	-- them (say, a crab board onto boat 2's empty hull) would leave two
+	-- equipped copies, and a merge takes at most one, so it could never
+	-- happen again.
+	if Items.mergePlan(data, itemId, variant, cfg) ~= nil then
+		return nil, nil
+	end
+	-- Shipyard goods (boards) also install themselves when bought
+	-- (Shipyard.buyGoods), as normal copies. With one normal copy short of
+	-- a merge, equipping one now would send the next purchase to another
+	-- hull -- again two equipped copies, no merge -- so keep them in the
+	-- hold: the next purchase completes the merge instead.
+	local soldAtShipyard = false
+	for _, goods in cfg.shipyard.goods do
+		soldAtShipyard = soldAtShipyard or goods.itemId == itemId
+	end
+	local needed = cfg.merge.requirements[Ships.VARIANT_TIER.normal]
+	if soldAtShipyard and variant == "normal" and Items.count(data, itemId, variant) >= needed - 1 then
+		return nil, nil
+	end
 	local newPower = Items.power(def, variant, cfg)
 	local weakestShip, weakestSlot, weakestPower = nil, nil, math.huge
 	for _, shipId in Slots.shipOrder(data.ships) do

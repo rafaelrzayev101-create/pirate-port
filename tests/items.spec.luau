@@ -1,6 +1,7 @@
 local Testkit = require("./testkit")
 local Items = require("../src/shared/logic/Items")
 local Ships = require("../src/shared/logic/Ships")
+local Shipyard = require("../src/shared/logic/Shipyard")
 local ProfileSchema = require("../src/shared/logic/ProfileSchema")
 local config = require("../src/shared/data/config")
 local items = require("../src/shared/data/items")
@@ -73,6 +74,50 @@ t:test("a mast never changes cargo", function()
 	data.ships.ship_1.equipped.mast_1 = { id = "mast_spruce_myth", variant = "rainbow" }
 	local _, after = Ships.send(data, "ship_1", T0, calmRng, config, items)
 	Testkit.expectEqual(after.cargo, before.cargo)
+end)
+
+t:test("bestSlot offers no slot while a merge of the same copies is ready (crab boards, boat 2 hull empty)", function()
+	local data = fresh()
+	data.docks = 2
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	Items.add(data, "plank_pine", "normal", 2)
+	Testkit.expectTrue(Items.mergePlan(data, "plank_pine", "normal", config) ~= nil, "the crab boards can merge")
+	Testkit.expectEqual(Items.bestSlot(data, "plank_pine", "normal", config, items), nil, "no Equip while mergeable")
+
+	Testkit.expectTrue(Items.merge(data, "plank_pine", "normal", config, items))
+	Testkit.expectEqual(data.ships.ship_1.equipped.plank_1.variant, "gold")
+	Items.add(data, "plank_pine", "normal")
+	local shipId, slotId = Items.bestSlot(data, "plank_pine", "normal", config, items)
+	Testkit.expectEqual(shipId, "ship_2", "a later board goes to boat 2's hull")
+	Testkit.expectEqual(slotId, "plank_1")
+end)
+
+t:test("crab boards, both hulls empty, none bought: no Equip; the next purchase completes the merge", function()
+	local data = fresh()
+	data.docks = 2
+	data.coins = 1000
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	Items.add(data, "plank_pine", "normal", 2)
+	Testkit.expectEqual(Items.mergePlan(data, "plank_pine", "normal", config), nil, "one board short of a merge")
+	Testkit.expectEqual(Items.bestSlot(data, "plank_pine", "normal", config, items), nil, "no Equip one short")
+
+	local bought, result = Shipyard.buyGoods(data, "plank_pine", config, items)
+	Testkit.expectTrue(bought, tostring(result))
+	Testkit.expectEqual(data.ships.ship_1.equipped.plank_1 ~= nil, true, "the purchase lands on boat 1")
+	Testkit.expectTrue(Items.mergePlan(data, "plank_pine", "normal", config) ~= nil, "now the merge is ready")
+	Testkit.expectTrue(Items.merge(data, "plank_pine", "normal", config, items))
+	Testkit.expectEqual(data.ships.ship_1.equipped.plank_1.variant, "gold")
+	Testkit.expectTrue((Shipyard.buyGoods(data, "plank_pine", config, items)))
+	Testkit.expectEqual(data.ships.ship_2.equipped.plank_1 ~= nil, true, "the next purchase fills boat 2")
+end)
+
+t:test("gold boards one short of a merge still go on: purchases are normal, they can't complete it", function()
+	local data = fresh()
+	Items.add(data, "plank_pine", "gold", 4)
+	local shipId, slotId = Items.bestSlot(data, "plank_pine", "gold", config, items)
+	Testkit.expectEqual(shipId, "ship_1")
+	Testkit.expectEqual(slotId, "plank_1")
 end)
 
 t:test("bestSlot: an empty slot first, then replace the weakest only if stronger", function()
