@@ -58,9 +58,13 @@ model: opus
 stylua --check src tests tools
 selene src tests tools
 lune run tests/run.luau
-lune run tools/validate/run.luau
+lune run tools/validate/run.luau --check
 tools/typecheck.sh
 ```
+
+`--check` — без перезаписи: обычный validate сам удаляет скрипты из
+`assets/*.rbxm`, а тебе файлы менять нельзя. Тесты пишут временные модели
+в `tests/.tmp/` и сами её удаляют.
 
 Если затронуты `src/shared/data`, `src/shared/logic` или `tools/sim`,
 ещё `lune run tools/sim/RunAll.luau` (около 2 минут) и

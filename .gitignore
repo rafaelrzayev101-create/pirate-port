@@ -31,3 +31,6 @@ wally_installed.lock
 # the Rojo sourcemap it generates.
 /.luau-lsp/
 /sourcemap.json
+
+# validate tests write temporary models here
+/tests/.tmp/

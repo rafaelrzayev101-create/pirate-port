@@ -1,13 +1,7 @@
--- lune run tools/validate/run.luau -- prints content problems, exits 1 if any.
+-- lune run tools/validate/run.luau [--check]
+-- Prints content problems and exits 1 if there are any (tools/validate/Main).
 
 local process = require("@lune/process")
-local Validate = require("./Validate")
+local Main = require("./Main")
 
-local problems = Validate.run()
-for _, message in problems do
-	print(`INVALID {message}`)
-end
-print(if #problems == 0 then "validate: OK" else `validate: {#problems} problem(s)`)
-if #problems > 0 then
-	process.exit(1)
-end
+process.exit(Main.run(process.args, "assets"))
