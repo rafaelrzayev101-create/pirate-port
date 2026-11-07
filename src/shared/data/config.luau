@@ -14,7 +14,7 @@ config.market = {
 }
 
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);
--- eggPrice(n, simple) = income(n) * (simpleEggEffortSeconds / 60) -- a
+-- eggPrice(n, basic) = income(n) * (simpleEggEffortSeconds / 60) -- a
 -- simple egg costs 20 seconds of reference income. Used by Economy.luau.
 -- shipUnitsPerMinute is SPEC_SYSTEMS §1's r: one ship's cargo at cargo
 -- level 0, in units per minute. The fleet is the sum of its ships (two

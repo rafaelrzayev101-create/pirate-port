@@ -60,6 +60,22 @@ t:test("boosts start, extend while active and keep the higher multiplier", funct
 	Testkit.expectEqual(data.boosts.luck.expiresAt, NOW + 600)
 	Rewards.grant(data, { kind = "boost", boost = "luck", mult = 2, durationMinutes = 15 }, ctx())
 	Testkit.expectEqual(data.boosts.luck.expiresAt, NOW + 600 + 900)
+	-- A stronger boost of the same kind raises the multiplier ...
+	Rewards.grant(data, { kind = "boost", boost = "luck", mult = 3, durationMinutes = 5 }, ctx())
+	Testkit.expectEqual(data.boosts.luck.mult, 3)
+	Testkit.expectEqual(data.boosts.luck.expiresAt, NOW + 600 + 900 + 300)
+	-- ... and a weaker one while it runs keeps it, adding only time.
+	Rewards.grant(data, { kind = "boost", boost = "luck", mult = 2, durationMinutes = 10 }, ctx())
+	Testkit.expectEqual(data.boosts.luck.mult, 3, "the higher multiplier stays")
+	Testkit.expectEqual(data.boosts.luck.expiresAt, NOW + 600 + 900 + 300 + 600)
+end)
+
+t:test("after a boost expires, a new one starts fresh at its own multiplier", function()
+	local data = ProfileSchema.template()
+	data.boosts.luck = { mult = 3, expiresAt = NOW - 1 }
+	Rewards.grant(data, { kind = "boost", boost = "luck", mult = 2, durationMinutes = 10 }, ctx())
+	Testkit.expectEqual(data.boosts.luck.mult, 2)
+	Testkit.expectEqual(data.boosts.luck.expiresAt, NOW + 600)
 end)
 
 t:test("an egg reward rolls the real egg (pity counts) and adds the find", function()
