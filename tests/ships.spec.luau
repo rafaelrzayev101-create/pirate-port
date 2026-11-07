@@ -184,4 +184,19 @@ t:test("the departure roll advances chest pity; a forced test event does not", f
 	Testkit.expectEqual(data.ships.ship_1.voyage.event, "silver_chest")
 end)
 
+t:test("a gold board and cargo level 25 stack, and the warehouse still caps the unload", function()
+	local data = fresh()
+	data.seaUnlocked = 2
+	data.upgrades.boat.cargo = 25
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "gold" }
+	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
+	Testkit.expectEqual(expectedBase(2), 63, "sea 2: r x 45 / 60")
+	Testkit.expectEqual(sent.cargo, math.floor(63 * 1.75 * 2 + 1e-9), "x1.75 board times x2 level")
+	Testkit.expectEqual(sent.cargo, 220)
+	local ok, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(result.moved, config.warehouse.capacityPerResource)
+	Testkit.expectEqual(result.remaining, 220 - config.warehouse.capacityPerResource, "the rest waits on board")
+end)
+
 return t

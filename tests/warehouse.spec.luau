@@ -92,6 +92,15 @@ t:test("the coins boost multiplies a sale while it lasts", function()
 	Testkit.expectClose(expired.revenue, integral(0, 20, 5), 1e-9)
 end)
 
+t:test("the coins boost and ftueBoost multiply each other on fish", function()
+	local data = withStock("fish", 28)
+	data.boosts.coins = { mult = 2, expiresAt = NOW + 60 }
+	local _, result = Warehouse.sell(data, 0, "fish", "all", NOW, config)
+	local expected = integral(0, 28, 1) * BOOST * 2
+	Testkit.expectClose(result.revenue, expected, 1e-9)
+	Testkit.expectEqual(result.coins, math.floor(expected))
+end)
+
 t:test("garbage amounts and unknown resources are invalid and change nothing", function()
 	for _, bad in { 0, -1, 1.5, 0 / 0, math.huge, "ALL" } :: { any } do
 		local data = withStock("fish", 10)
