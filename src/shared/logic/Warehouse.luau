@@ -1,6 +1,9 @@
--- Selling warehouse stock on the server market (SPEC_SYSTEMS §7), no
--- Roblox API. The caller (MarketService) owns S per resource and passes
--- it in already decayed to now; sell() returns the new S.
+-- Selling warehouse stock on the market (SPEC_SYSTEMS §7), no Roblox API.
+-- A resource's market is its sea's marketScope: "server" -- the caller
+-- (MarketService) owns S and passes it in already decayed to now;
+-- "player" -- the player's own S lives in the profile (data.market) and
+-- sellOnMarket reads and writes it. sell() itself prices against the S it
+-- is given and returns the new S.
 --
 -- Within one resource, plain units sell first, then golden (x5 value),
 -- then rainbow (x20), each through the market integral, so a big batch
@@ -28,6 +31,27 @@ function Warehouse.seaOf(resourceId: string, cfg): number?
 		end
 	end
 	return nil
+end
+
+-- The market a resource sells on: its sea's marketScope.
+function Warehouse.marketScope(resourceId: string, cfg): ("player" | "server")?
+	local seaId = Warehouse.seaOf(resourceId, cfg)
+	if seaId == nil then
+		return nil
+	end
+	return cfg.seas[seaId].marketScope
+end
+
+-- The player's own supply S of `resourceId`, decayed to `now` (os.time()).
+-- Server clocks differ by seconds, so time never runs backwards here: S
+-- only ever decays.
+function Warehouse.ownSupply(data, resourceId: string, now: number, cfg): number
+	local entry = data.market[resourceId]
+	if entry == nil then
+		return 0
+	end
+	local minutes = math.max(0, now - entry.at) / 60
+	return Market.decaySupply(entry.S, minutes, cfg.market.decayPerMinute)
 end
 
 function Warehouse.stock(data, resourceId: string): number
@@ -124,6 +148,34 @@ function Warehouse.sell(
 	data.totalEarned += coins
 	data.stats.sales += 1
 	return true, { coins = coins, units = toSell, revenue = revenue, newS = S, resourceId = resourceId }
+end
+
+-- Sells on the resource's own market. `serverS` is the server's S (decayed
+-- to now) for a "server" resource and is ignored for a "player" one, whose
+-- S comes from and goes back to the profile. Returns what sell() returns;
+-- on success result.newServerS is the server's new S, or nil when the
+-- market is the player's own (the caller then has nothing to store).
+function Warehouse.sellOnMarket(
+	data,
+	serverS: number,
+	resourceId: string,
+	amount: number | string,
+	now: number,
+	cfg
+): (boolean, any, boolean?)
+	local scope = Warehouse.marketScope(resourceId, cfg)
+	local S = if scope == "player" then Warehouse.ownSupply(data, resourceId, now, cfg) else serverS
+	local ok, result, invalid = Warehouse.sell(data, S, resourceId, amount, now, cfg)
+	if not ok then
+		return ok, result, invalid
+	end
+	if scope == "player" then
+		data.market[resourceId] = { S = result.newS, at = now }
+		result.newServerS = nil
+	else
+		result.newServerS = result.newS
+	end
+	return true, result
 end
 
 return Warehouse

@@ -2,7 +2,9 @@
 -- its price down; switching to a different resource recovers a higher
 -- price. Separately: several reference players sharing one sea's market
 -- grind its gate more slowly than one player alone, since they crowd the
--- same supply curve.
+-- same supply curve. A sea with marketScope "player" (sea 1's fish) gives
+-- each player their own S, so crowding does not slow it at all; parts 1-2
+-- use sea 2, the first shared market.
 
 local Market = require("../../src/shared/logic/Market")
 local Voyage = require("../../src/shared/logic/Voyage")
@@ -12,7 +14,8 @@ local ReferenceEconomy = require("./ReferenceEconomy")
 local MarketCrowding = {}
 
 local r = config.economy.shipUnitsPerMinute -- one ship at level 0 (SPEC_SYSTEMS §1), no upgrades
-local SHARED_SEAS = { 1, 4, 7 }
+local SHARED_SEAS = { 1, 2, 4, 7 }
+local FIRST_SHARED_SEA = 2
 local SHARED_PLAYER_COUNTS = { 1, 8 }
 
 -- Time (minutes) for `playerCount` symmetric players (each running
@@ -32,15 +35,21 @@ local function timeToGateSharedMinutes(seaIndex: number, playerCount: number): n
 	local cargoPerTick = math.floor(r * voyageSeconds / 60)
 
 	local coins = table.create(playerCount, 0)
-	local S, elapsedSeconds, crossed = 0, 0, 0
+	-- One S for a shared market; one per player for an own market.
+	local ownMarket = sea.marketScope == "player"
+	local supplies = table.create(if ownMarket then playerCount else 1, 0)
+	local elapsedSeconds, crossed = 0, 0
 
 	while crossed < playerCount do
 		elapsedSeconds += tickSeconds
-		S = Market.decaySupply(S, tickSeconds / 60, decay)
+		for index, value in supplies do
+			supplies[index] = Market.decaySupply(value, tickSeconds / 60, decay)
+		end
 		for i = 1, playerCount do
 			if coins[i] < gateCost then
-				local revenue, newS = Market.sell(S, cargoPerTick, baseValue, K)
-				S = newS
+				local slot = if ownMarket then i else 1
+				local revenue, newS = Market.sell(supplies[slot], cargoPerTick, baseValue, K)
+				supplies[slot] = newS
 				coins[i] += revenue
 				if coins[i] >= gateCost then
 					crossed += 1
@@ -59,9 +68,14 @@ function MarketCrowding.run()
 	-- Part 1: everyone selling the same resource drives its price down.
 	table.insert(lines, "### Selling the same resource repeatedly drives its price down")
 	table.insert(lines, "")
+	table.insert(
+		lines,
+		`Sea {FIRST_SHARED_SEA} ({config.seas[FIRST_SHARED_SEA].resourceId}), the first shared market (marketScope "{config.seas[FIRST_SHARED_SEA].marketScope}").`
+	)
+	table.insert(lines, "")
 	table.insert(lines, "| Sale # | S after sale | price(S) |")
 	table.insert(lines, "| --- | --- | --- |")
-	local base, K = config.seas[1].baseValue, config.market.K
+	local base, K = config.seas[FIRST_SHARED_SEA].baseValue, config.market.K
 	local S = 0
 	local previousPrice = Market.price(S, base, K)
 	local pricesFell = true
@@ -101,28 +115,39 @@ function MarketCrowding.run()
 	-- Part 3: N reference players sharing one market vs. one player alone.
 	table.insert(lines, "### Sharing one sea's market: how much the gate slows down")
 	table.insert(lines, "")
-	table.insert(lines, "| Sea | Solo time, min | Shared time (8 players), min | Slowdown |")
-	table.insert(lines, "| --- | --- | --- | --- |")
-	-- Sharing never pays off (slowdown >= 1x always); at sea 1's small
-	-- scale (cargo tiny relative to K=50000) the congestion is real but
-	-- too small to push the voyage count over an extra whole voyage, so
-	-- it can round away to exactly 1.0x -- that is not a bug.
+	table.insert(lines, "| Sea | Market | Solo time, min | 8 players, min | Slowdown |")
+	table.insert(lines, "| --- | --- | --- | --- | --- |")
+	-- Sharing never pays off (slowdown >= 1x always). Sea 1's fish market
+	-- is each player's own, so its slowdown is exactly 1.0x by design; in
+	-- a small shared sea the congestion can also round away to 1.0x when
+	-- it does not add a whole voyage -- neither is a bug.
 	local slowdownIsReal = true
 	for _, seaIndex in SHARED_SEAS do
 		local soloMinutes = timeToGateSharedMinutes(seaIndex, SHARED_PLAYER_COUNTS[1])
 		local sharedMinutes = timeToGateSharedMinutes(seaIndex, SHARED_PLAYER_COUNTS[2])
 		local slowdown = sharedMinutes / soloMinutes
 		slowdownIsReal = slowdownIsReal and slowdown >= 1 - 1e-9
+		-- An own market (marketScope "player") is not crowded at all.
+		if config.seas[seaIndex].marketScope == "player" then
+			slowdownIsReal = slowdownIsReal and math.abs(slowdown - 1) < 1e-9
+		end
 		table.insert(
 			lines,
-			string.format("| %d | %.1f | %.1f | %.2fx |", seaIndex, soloMinutes, sharedMinutes, slowdown)
+			string.format(
+				"| %d | %s | %.1f | %.1f | %.2fx |",
+				seaIndex,
+				if config.seas[seaIndex].marketScope == "player" then "own per player" else "shared",
+				soloMinutes,
+				sharedMinutes,
+				slowdown
+			)
 		)
 	end
 	passed = passed and slowdownIsReal
 	table.insert(lines, "")
 	table.insert(
 		lines,
-		`Sharing the market never speeds the gate up (>=1x) in every sampled sea -- {if slowdownIsReal
+		`Sharing the market never speeds the gate up (>=1x) in every sampled sea, and an own market is exactly 1.00x -- {if slowdownIsReal
 			then "PASS"
 			else "FAIL"}`
 	)

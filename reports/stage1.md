@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-07 15:33:57 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-07 19:39:47 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -215,34 +215,37 @@ Cumulative time to sea 7: mean 36.3 min, median 37.0 (p10 .. p90 31.2 .. 40.3) (
 
 ### Selling the same resource repeatedly drives its price down
 
+Sea 2 (banana), the first shared market (marketScope "server").
+
 | Sale # | S after sale | price(S) |
 | --- | --- | --- |
-| 1 | 2000 | 0.9615 |
-| 2 | 4000 | 0.9259 |
-| 3 | 6000 | 0.8929 |
-| 4 | 8000 | 0.8621 |
-| 5 | 10000 | 0.8333 |
-| 6 | 12000 | 0.8065 |
-| 7 | 14000 | 0.7812 |
-| 8 | 16000 | 0.7576 |
-| 9 | 18000 | 0.7353 |
-| 10 | 20000 | 0.7143 |
+| 1 | 2000 | 4.8077 |
+| 2 | 4000 | 4.6296 |
+| 3 | 6000 | 4.4643 |
+| 4 | 8000 | 4.3103 |
+| 5 | 10000 | 4.1667 |
+| 6 | 12000 | 4.0323 |
+| 7 | 14000 | 3.9062 |
+| 8 | 16000 | 3.7879 |
+| 9 | 18000 | 3.6765 |
+| 10 | 20000 | 3.5714 |
 
 Price strictly fell on every sale -- PASS
 
 ### Switching resource beats continuing to sell the crowded one
 
-After 10 sales, the crowded resource's price is 0.7143; a fresh resource's price is 1.0000 -- PASS (switching wins)
+After 10 sales, the crowded resource's price is 3.5714; a fresh resource's price is 5.0000 -- PASS (switching wins)
 
 ### Sharing one sea's market: how much the gate slows down
 
-| Sea | Solo time, min | Shared time (8 players), min | Slowdown |
-| --- | --- | --- | --- |
-| 1 | 12.3 | 13.0 | 1.05x |
-| 4 | 50.0 | 67.5 | 1.35x |
-| 7 | 420.0 | 720.0 | 1.71x |
+| Sea | Market | Solo time, min | 8 players, min | Slowdown |
+| --- | --- | --- | --- | --- |
+| 1 | own per player | 12.3 | 12.3 | 1.00x |
+| 2 | shared | 12.4 | 13.9 | 1.12x |
+| 4 | shared | 50.0 | 67.5 | 1.35x |
+| 7 | shared | 420.0 | 720.0 | 1.71x |
 
-Sharing the market never speeds the gate up (>=1x) in every sampled sea -- PASS
+Sharing the market never speeds the gate up (>=1x) in every sampled sea, and an own market is exactly 1.00x -- PASS
 
 ## Sensitivity: +/-20% to K and to decay rate (SPEC_SYSTEMS §11 sim 5)
 

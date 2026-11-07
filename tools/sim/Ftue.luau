@@ -42,8 +42,10 @@ local Ftue = {}
 local DT = 0.25
 local MAX_SECONDS = 20 * 60
 local SEEDS = 300
--- Owner question 1, option (d): boosts from the middle of the plateau.
-local OPTION_D_BOOSTS = { 4.30, 4.50 }
+-- Newcomers per server shown before and after edit 10; CHECKED_CROWD is in
+-- the verdict (owner: three newcomers are the norm of launch day).
+local CROWD_SIZES = { 1, 3, 4, 6, 8 }
+local CHECKED_CROWD = 3
 -- The gate 2 plateau scan (deterministic income: a few seeds are enough).
 local PLATEAU_SCAN = { from = 4.00, to = 5.00, seeds = 5 }
 local T0 = 1_800_000_000
@@ -64,6 +66,9 @@ export type Options = {
 	-- "greedy": buy in sea 2 by the SPEC_SYSTEMS §1 rule on the game's own
 	-- modules instead of the frozen list (re-deriving the list).
 	purchases: ("frozen" | "greedy")?,
+	-- Sea 1's market scope; "server" replays the design before edit 10
+	-- (one fish market per server). Default: config ("player").
+	seaOneMarket: ("player" | "server")?,
 }
 
 local function makeRng(seed: number)
@@ -111,10 +116,17 @@ local function cfgFor(opts: Options)
 			plank_pine = { itemId = "plank_pine", price = opts.boardPrice or config.shipyard.goods.plank_pine.price },
 		},
 	}
+	if opts.seaOneMarket ~= nil then
+		cfg.seas = table.clone(config.seas)
+		cfg.seas[1] = table.clone(config.seas[1])
+		cfg.seas[1].marketScope = opts.seaOneMarket
+	end
 	return cfg
 end
 
--- One server: `players` scripted newcomers from 0:00, one shared market.
+-- One server: `players` scripted newcomers from 0:00. Resources with
+-- marketScope "server" share one market; "player" ones (fish) sell on each
+-- player's own market in their profile (Warehouse.sellOnMarket).
 function Ftue.simulate(opts: Options)
 	local cfg = cfgFor(opts)
 	local delay = opts.extraDelay or 0
@@ -194,10 +206,10 @@ function Ftue.simulate(opts: Options)
 	local function sellAll(player, t: number)
 		for _, sea in cfg.seas do
 			if Warehouse.stock(player.data, sea.resourceId) > 0 then
-				local S = supply(sea.resourceId, t)
-				local ok, result = Warehouse.sell(player.data, S, sea.resourceId, "all", T0 + t, cfg)
-				if ok then
-					market[sea.resourceId] = { S = result.newS, at = t }
+				local serverS = supply(sea.resourceId, t)
+				local ok, result = Warehouse.sellOnMarket(player.data, serverS, sea.resourceId, "all", T0 + t, cfg)
+				if ok and result.newServerS ~= nil then
+					market[sea.resourceId] = { S = result.newServerS, at = t }
 				end
 			end
 		end
@@ -227,7 +239,11 @@ function Ftue.simulate(opts: Options)
 		local data = player.data
 		local sea = data.seaUnlocked
 		local gate = cfg.seas[sea + 1].gateCostToEnter
-		local price = Market.price(supply(cfg.seas[sea].resourceId, t), cfg.seas[sea].baseValue, cfg.market.K)
+		local resourceId = cfg.seas[sea].resourceId
+		local S = if Warehouse.marketScope(resourceId, cfg) == "player"
+			then Warehouse.ownSupply(data, resourceId, T0 + t, cfg)
+			else supply(resourceId, t)
+		local price = Market.price(S, cfg.seas[sea].baseValue, cfg.market.K)
 		local function income(profile): number
 			local total = 0
 			for _, ship in profile.ships do
@@ -541,8 +557,18 @@ function Ftue.run()
 	local random = Ftue.distribution({ design = "random" } :: any, SEEDS)
 	local none = Ftue.distribution({ design = "none" } :: any, SEEDS)
 	local worst = Ftue.distribution({ design = "current", worstEggs = true } :: any, SEEDS)
-	local crowd = Ftue.distribution({ design = "current", players = 3 } :: any, SEEDS)
-	local crowdRandom = Ftue.distribution({ design = "random", players = 3 } :: any, SEEDS)
+	-- Newcomers on one server, before edit 10 (one fish market per server)
+	-- and now (each player's own fish market); banana is shared in both.
+	local crowds = {}
+	for _, count in CROWD_SIZES do
+		crowds[count] = {
+			before = Ftue.distribution({ design = "current", players = count, seaOneMarket = "server" } :: any, SEEDS),
+			after = if count == 1
+				then current
+				else Ftue.distribution({ design = "current", players = count } :: any, SEEDS),
+		}
+	end
+	local crowd = crowds[CHECKED_CROWD].after
 
 	local gate2Median = percentile(current.gate2, 0.5)
 	local gate3Median = percentile(current.gate3, 0.5)
@@ -670,6 +696,13 @@ function Ftue.run()
 			insideShare(current.gate3, GATE3_TARGET, GATE3_TOLERANCE) * 100
 		),
 		string.format(
+			"| %d newcomers on one server, medians | %s; %s | both windows | %s |",
+			CHECKED_CROWD,
+			crowd2Text,
+			crowd3Text,
+			verdict(crowdInside)
+		),
+		string.format(
 			"| Config holds the tuned values | boost %s, board %d, chest %.2f V | boost %s, board %d, chest %.2f V | %s |",
 			tostring(boost),
 			boardPrice,
@@ -711,74 +744,82 @@ function Ftue.run()
 			then "Egg luck never delays the fight or, through its chest, gate 3; in stage 2 egg finds give fleet power only, no income."
 			else "The requirement is ABOVE the worst case (or a player never reached the crab): egg luck can delay the fight and gate 3.",
 		"",
-		"## Three newcomers on one server (shared fish and banana markets)",
+		"## Newcomers on one server: before and after edit 10",
 		"",
-		"| Variant | Gate 2 median | Gate 2 p10 .. p90 | Gate 3 median | Gate 3 p10 .. p90 |",
-		"| --- | --- | --- | --- | --- |",
-		row("The game now, one player", current),
-		row("The game now, three players", crowd),
-		row("Before the decision, three players", crowdRandom),
+		'Before: one fish market per server. After (the game now): each player\'s own fish market (sea 1 marketScope "player", owner 2026-11-07); banana (sea 2) is shared in both. One player and three newcomers are in the verdict; 4-8 newcomers are for information.',
 		"",
-		string.format(
-			"Three players, the game now (median, shift from one player): %s; %s. %s",
-			crowd2Text,
-			crowd3Text,
-			if crowdInside
-				then "Crowding keeps both gates inside their windows."
-				else "Crowding moves a gate out of its window: owner question 1 in docs/plans/stage2.md."
-		),
-		"",
-		"## Owner question 1, option (d): a higher ftueBoost (reference only, not in the verdict)",
-		"",
-		string.format(
-			"The board price follows the boost (Ftue.boardPriceFor); the scripted chest is tuned by the scenario's own rule (Ftue.tuneChest) for each boost, and the game's %.2f V is shown for reference. %d seeds per row.",
-			chest.vMultiple,
-			SEEDS
-		),
-		"",
-		"| ftueBoost | Board | Chest | Players | Gate 2 median | Gate 2 p10 .. p90 | Gate 3 median | Gate 3 p10 .. p90 |",
-		"| --- | --- | --- | --- | --- | --- | --- | --- |",
+		"| Players | Fish market | Gate 2 median (p10 .. p90) | Gate 2 window | Gate 3 median (p10 .. p90) | Gate 3 window |",
+		"| --- | --- | --- | --- | --- | --- |",
 	}
-	for _, option in OPTION_D_BOOSTS do
-		local price = Ftue.boardPriceFor(option)
-		local ruleMultiple = Ftue.tuneChest(option, price)
-		local chests = { { ruleMultiple, "rule" } }
-		if ruleMultiple ~= chest.vMultiple then
-			table.insert(chests, { chest.vMultiple, "the game's" })
-		end
-		for _, pair in chests do
-			for _, count in { 1, 3 } do
-				local dist = Ftue.distribution(
-					{
-						design = "current",
-						boost = option,
-						boardPrice = price,
-						vMultiple = pair[1],
-						players = count,
-					} :: any,
-					SEEDS
-				)
+	local outsideNow = {}
+	for _, count in CROWD_SIZES do
+		for _, pair in { { "before", "one per server" }, { "after", "own (the game now)" } } do
+			local dist = crowds[count][pair[1]]
+			local g2, g3 = percentile(dist.gate2, 0.5), percentile(dist.gate3, 0.5)
+			local in2 = math.abs(g2 - GATE2_TARGET) <= GATE2_TOLERANCE
+			local in3 = math.abs(g3 - GATE3_TARGET) <= GATE3_TOLERANCE
+			if pair[1] == "after" and not (in2 and in3) then
 				table.insert(
-					lines,
-					string.format(
-						"| %s | %d | %.2f V (%s) | %d | %s | %s .. %s | %s | %s .. %s |",
-						tostring(option),
-						price,
-						pair[1],
-						pair[2],
-						count,
-						clock(percentile(dist.gate2, 0.5)),
-						clock(percentile(dist.gate2, 0.1)),
-						clock(percentile(dist.gate2, 0.9)),
-						clock(percentile(dist.gate3, 0.5)),
-						clock(percentile(dist.gate3, 0.1)),
-						clock(percentile(dist.gate3, 0.9))
-					)
+					outsideNow,
+					string.format("%d newcomers (gate 2 %s, gate 3 %s)", count, clock(g2), clock(g3))
 				)
 			end
+			table.insert(
+				lines,
+				string.format(
+					"| %d | %s | %s (%s .. %s) | %s | %s (%s .. %s) | %s |",
+					count,
+					pair[2],
+					clock(g2),
+					clock(percentile(dist.gate2, 0.1)),
+					clock(percentile(dist.gate2, 0.9)),
+					if in2 then "inside" else "outside",
+					clock(g3),
+					clock(percentile(dist.gate3, 0.1)),
+					clock(percentile(dist.gate3, 0.9)),
+					if in3 then "inside" else "outside"
+				)
+			)
 		end
 	end
 	table.insert(lines, "")
+	table.insert(
+		lines,
+		if #outsideNow == 0
+			then "The game now: every crowd size keeps both gates inside their windows."
+			else `The game now, outside a window: {table.concat(outsideNow, "; ")}. Sea 2's banana market is shared (owner); open question for stage 4 in docs/plans/stage2.md.`
+	)
+	-- Where a crowd's spread comes from: the seeds, or the players' order
+	-- within a server tick (who sells first).
+	local largest = CROWD_SIZES[#CROWD_SIZES]
+	local byPlace: { [number]: { [number]: boolean } } = {}
+	for seed = 1, SEEDS do
+		for place, result in Ftue.simulate({ seed = seed, design = "current", players = largest } :: any) do
+			byPlace[place] = byPlace[place] or {}
+			byPlace[place][result.gate3At] = true
+		end
+	end
+	local sameEverySeed = true
+	for _, times in byPlace do
+		local count = 0
+		for _ in times do
+			count += 1
+		end
+		sameEverySeed = sameEverySeed and count == 1
+	end
+	table.insert(
+		lines,
+		string.format(
+			"Spread on a full server (%d newcomers, the game now): %s",
+			largest,
+			if sameEverySeed
+				then "each player's gate 3 is the same on every seed; the p10 .. p90 spread comes from the players' order within a tick (who sells first), not from luck."
+				else "gate 3 differs between seeds for the same place in the tick; the spread includes luck."
+		)
+	)
+	table.insert(lines, "")
+	table.insert(lines, "## The gate 2 plateau (information)")
+
 	-- The gate 2 plateau, scanned in 0.01 steps like Ftue.tuneBoost: for
 	-- each kind of player, the run of boosts with the plateau's gate 2 and
 	-- the values just outside it.
@@ -925,7 +966,7 @@ function Ftue.run()
 	table.insert(lines, string.format("Chosen: %.2f V, gate 3 at %s.", tunedMultiple, clock(tunedGate3)))
 	table.insert(lines, "")
 
-	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk
+	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk and crowdInside
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")
 	return { markdown = table.concat(lines, "\n"), passed = passed }

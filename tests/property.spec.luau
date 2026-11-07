@@ -20,6 +20,10 @@
 --   5. the send on leave: no boat before the first voyage, only boats at
 --      their docks, each once and departing now, chest pity untouched in
 --      the quiet minutes, lastLeftAt set; it does happen, quiet or not;
+--   6. the own fish market: the S in the profile matches the test's own
+--      tracker, which survives every rejoin and decays by os.time(); fish
+--      revenue is priced at it; fish is sold after a rejoin on a market
+--      already moved (the S was kept, not reset);
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity.
 
@@ -170,12 +174,20 @@ end
 -- Counted over all sequences: the send on leave must actually happen,
 -- also in the quiet first minutes.
 local leaveSends, quietLeaveSends = 0, 0
+-- Fish sold on a market already moved before a rejoin (the own S survived).
+local ownSalesAfterRejoin = 0
 
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
 	local now = T0
+	-- The server's market (marketScope "server"): one per server, it stays
+	-- across these rejoins to the same server.
 	local market = {}
+	-- The player's own fish market (marketScope "player"), tracked by the
+	-- test itself: it survives every rejoin and decays by os.time().
+	local own: { [string]: { S: number, at: number } } = {}
+	local rejoinedSinceFishSale = false
 	local boardsGranted = 0
 	local boostEndedSeen = false
 	-- One-off events, counted by the test itself.
@@ -213,8 +225,19 @@ local function runSequence(seed: number)
 		return Market.decaySupply(entry.S, (now - entry.at) / 60, config.market.decayPerMinute)
 	end
 
+	local function ownSupply(resourceId: string): number
+		local entry = own[resourceId]
+		if entry == nil then
+			return 0
+		end
+		return entry.S * 0.95 ^ (math.max(0, now - entry.at) / 60)
+	end
+
 	local function check(context: string)
 		local where = `seed {seed}, {context}`
+		for resourceId, entry in data.market do
+			Testkit.expectTrue(entry.S >= 0 and entry.S < math.huge, `{where}: own {resourceId} S {entry.S}`)
+		end
 		Testkit.expectTrue(data.coins == data.coins and data.coins % 1 == 0, `{where}: coins {data.coins} not whole`)
 		Testkit.expectTrue(data.coins >= 0 and data.coins < math.huge, `{where}: coins {data.coins} out of range`)
 		Testkit.expectTrue(data.coinRemainder >= 0 and data.coinRemainder < 1, `{where}: remainder`)
@@ -274,12 +297,33 @@ local function runSequence(seed: number)
 		Testkit.expectTrue(firstSales <= 1, `{where}: {firstSales} automatic first sales`)
 	end
 
-	-- Sells resourceId through the shared market, as SellService does.
+	-- Sells resourceId on its market, as SellService does: the server's S
+	-- for a shared market, the profile's own S for fish. Returns the S the
+	-- sale should have been priced at, by the test's own bookkeeping.
 	local function sell(resourceId: string, amount: number | string)
-		local S = supply(resourceId)
-		local ok, result = Warehouse.sell(data, S, resourceId, amount, now, config)
+		local scope = Warehouse.marketScope(resourceId, config)
+		local serverS = if scope == "server" then supply(resourceId) else 0
+		local S = if scope == "player" then ownSupply(resourceId) else serverS
+		local held = Warehouse.stock(data, resourceId)
+		local ok, result = Warehouse.sellOnMarket(data, serverS, resourceId, amount, now, config)
 		if ok then
-			market[resourceId] = { S = result.newS, at = now }
+			if scope == "player" then
+				if rejoinedSinceFishSale and S > 0 then
+					ownSalesAfterRejoin += 1
+				end
+				rejoinedSinceFishSale = false
+				local units = if amount == "all" then held else amount :: number
+				own[resourceId] = { S = S + units, at = now }
+				Testkit.expectEqual(result.newServerS, nil, `seed {seed}: own market reported a server S`)
+				Testkit.expectClose(
+					data.market[resourceId].S,
+					own[resourceId].S,
+					1e-9 * math.max(1, own[resourceId].S),
+					`seed {seed}: own {resourceId} S in the profile`
+				)
+			else
+				market[resourceId] = { S = result.newServerS, at = now }
+			end
 		end
 		return ok, result, S
 	end
@@ -333,6 +377,7 @@ local function runSequence(seed: number)
 		Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
 		data = loaded
 		firstSaleAt = nil
+		rejoinedSinceFishSale = true
 		local due = Warehouse.firstSaleDue(data, config)
 		if due ~= nil and sell(due, "all") then
 			firstSales += 1
@@ -484,6 +529,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(leaveSends > 0, "no boat ever sailed on leave")
 	Testkit.expectTrue(quietLeaveSends > 0, "no boat sailed on leave in the quiet first minutes")
 	Testkit.expectTrue(merged > 0, "no sequence merged")
+	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 end)
 
 return t

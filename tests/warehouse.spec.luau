@@ -153,4 +153,101 @@ t:test("a player who left 2 s after the first unload gets exactly one first sale
 	Testkit.expectEqual(Warehouse.firstSaleDue(again, config), nil, "a second join sells nothing")
 end)
 
+-- Own fish market (sea 1 has marketScope "player", owner 2026-11-07).
+
+t:test("fish sells on the player's own market and banana on the server's", function()
+	Testkit.expectEqual(Warehouse.marketScope("fish", config), "player")
+	Testkit.expectEqual(Warehouse.marketScope("banana", config), "server")
+	Testkit.expectEqual(Warehouse.marketScope("gold_bars", config), nil)
+	-- The owner's rule for every sea: sea 1 own, seas 2-10 shared.
+	for seaId, sea in config.seas do
+		Testkit.expectEqual(sea.marketScope, if seaId == 1 then "player" else "server", `sea {seaId}`)
+	end
+end)
+
+t:test("one player's fish sale changes neither the S nor the revenue of another", function()
+	local a, b = withStock("fish", 28), withStock("fish", 28)
+	local okA, first = Warehouse.sellOnMarket(a, 0, "fish", "all", NOW, config)
+	Testkit.expectTrue(okA, tostring(first))
+	Testkit.expectEqual(first.newServerS, nil, "an own market leaves nothing for the server")
+	Testkit.expectEqual(a.market.fish.S, 28)
+	Testkit.expectEqual(b.market.fish, nil)
+	local okB, second = Warehouse.sellOnMarket(b, 0, "fish", "all", NOW, config)
+	Testkit.expectTrue(okB, tostring(second))
+	Testkit.expectClose(second.revenue, first.revenue, 1e-9)
+	Testkit.expectClose(second.revenue, integral(0, 28, 1) * BOOST, 1e-9)
+end)
+
+t:test("the player's own frequent sale lowers their own price", function()
+	local q = 28
+	local data = withStock("fish", q)
+	Warehouse.sellOnMarket(data, 0, "fish", "all", NOW, config)
+	data.warehouse.fish.units = q
+	local ok, second = Warehouse.sellOnMarket(data, 0, "fish", "all", NOW, config)
+	Testkit.expectTrue(ok, tostring(second))
+	-- base 1: the second batch pays K ln((K + 2q) / (K + q)), boosted.
+	Testkit.expectClose(second.revenue, K * math.log((K + 2 * q) / (K + q)) * BOOST, 1e-9)
+	Testkit.expectEqual(data.market.fish.S, 2 * q)
+end)
+
+t:test("banana sells on the server's S and leaves the profile market alone", function()
+	local data = withStock("banana", 40)
+	data.flags.ftueBoostEnded = true
+	local ok, result = Warehouse.sellOnMarket(data, 300, "banana", "all", NOW, config)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectEqual(result.newServerS, 340)
+	Testkit.expectClose(result.revenue, integral(300, 40, config.seas[2].baseValue), 1e-9)
+	Testkit.expectEqual(next(data.market), nil)
+end)
+
+t:test("own S decays 5% a minute by os.time() and never grows when clocks disagree", function()
+	local data = ProfileSchema.template()
+	data.market.fish = { S = 1000, at = NOW }
+	Testkit.expectClose(Warehouse.ownSupply(data, "fish", NOW + 600, config), 1000 * 0.95 ^ 10, 1e-9)
+	data.market.fish = { S = 1000, at = NOW + 5 }
+	Testkit.expectEqual(Warehouse.ownSupply(data, "fish", NOW, config), 1000)
+	Testkit.expectEqual(Warehouse.ownSupply(data, "banana", NOW, config), 0)
+end)
+
+t:test("own fish S survives a rejoin on another server", function()
+	local data = withStock("fish", 28)
+	Warehouse.sellOnMarket(data, 0, "fish", "all", NOW, config)
+	-- Another server: a fresh MarketService, the saved profile loaded again.
+	local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+	Testkit.expectTrue(ok, tostring(loaded))
+	loaded.warehouse.fish.units = 28
+	local sold, result = Warehouse.sellOnMarket(loaded, 0, "fish", "all", NOW + 60, config)
+	Testkit.expectTrue(sold, tostring(result))
+	Testkit.expectClose(result.revenue, integral(28 * 0.95, 28, 1) * BOOST, 1e-9)
+end)
+
+t:test("on the own market selling in parts pays the same as selling at once", function()
+	local whole = withStock("fish", 150)
+	whole.market.fish = { S = 400, at = NOW }
+	Warehouse.sellOnMarket(whole, 0, "fish", "all", NOW + 120, config)
+	local parts = withStock("fish", 150)
+	parts.market.fish = { S = 400, at = NOW }
+	for _, q in { 50, 50, 50 } do
+		Warehouse.sellOnMarket(parts, 0, "fish", q, NOW + 120, config)
+	end
+	Testkit.expectEqual(parts.coins, whole.coins)
+	Testkit.expectClose(parts.coinRemainder, whole.coinRemainder, 1e-6)
+	Testkit.expectClose(parts.market.fish.S, whole.market.fish.S, 1e-9)
+end)
+
+t:test("a refused sale on the own market writes no market entry", function()
+	for _, bad in { 0, -1, 1.5, 0 / 0, math.huge, "ALL" } :: { any } do
+		local data = withStock("fish", 10)
+		local ok, _, invalid = Warehouse.sellOnMarket(data, 0, "fish", bad, NOW, config)
+		Testkit.expectEqual(ok, false, `amount {tostring(bad)}`)
+		Testkit.expectTrue(invalid == true)
+		Testkit.expectEqual(data.market.fish, nil)
+	end
+	local empty = ProfileSchema.template()
+	local ok, reason = Warehouse.sellOnMarket(empty, 0, "fish", "all", NOW, config)
+	Testkit.expectEqual(ok, false)
+	Testkit.expectEqual(reason, "nothing_to_sell")
+	Testkit.expectEqual(empty.market.fish, nil)
+end)
+
 return t

@@ -158,6 +158,9 @@ function Validate.run(): { string }
 		if strings.seaNames[seaId] == nil then
 			problem(`seas[{seaId}]: no display name`)
 		end
+		if sea.marketScope ~= "server" and sea.marketScope ~= "player" then
+			problem(`seas[{seaId}]: marketScope must be "server" or "player", got {tostring(sea.marketScope)}`)
+		end
 	end
 
 	-- Icon ids: empty (no icon yet) or an uploaded image; every icon the

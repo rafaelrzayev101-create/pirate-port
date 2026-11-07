@@ -25,9 +25,13 @@ local function sell(player: Player, resourceId: string, amount: number | string,
 	if Warehouse.seaOf(resourceId, config) == nil then
 		return false, "unknown_resource", true
 	end
-	local S = MarketService.supply(resourceId)
+	-- The server's S for a shared market; a "player" market's S is in the
+	-- profile and sellOnMarket reads and writes it inside the same update.
+	local serverS = if Warehouse.marketScope(resourceId, config) == "server"
+		then MarketService.supply(resourceId)
+		else 0
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return Warehouse.sell(data, S, resourceId, amount, os.time(), config)
+		return Warehouse.sellOnMarket(data, serverS, resourceId, amount, os.time(), config)
 	end)
 	if ok == nil then
 		return false, "not_loaded"
@@ -38,7 +42,9 @@ local function sell(player: Player, resourceId: string, amount: number | string,
 		end
 		return false, result, invalid
 	end
-	MarketService.setSupply(resourceId, result.newS)
+	if result.newServerS ~= nil then
+		MarketService.setSupply(resourceId, result.newServerS)
+	end
 	PlayerData.pushEvent(player, {
 		kind = "coins",
 		amount = result.coins,

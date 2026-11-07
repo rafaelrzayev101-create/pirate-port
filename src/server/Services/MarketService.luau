@@ -1,6 +1,8 @@
--- The server's market (SPEC_SYSTEMS §7): recent supply S per resource,
--- decayed lazily (5% per minute) whenever it is read. One market per
--- server, shared by every player on it.
+-- The server's market (SPEC_SYSTEMS §7): recent supply S of each resource
+-- whose sea has marketScope "server", decayed lazily (5% per minute)
+-- whenever it is read. One market per server, shared by every player on
+-- it. Fish (marketScope "player") is priced per player from the profile
+-- (Warehouse.sellOnMarket), not here.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -26,10 +28,6 @@ end
 
 function MarketService.setSupply(resourceId: string, S: number)
 	supply[resourceId] = { S = S, at = os.clock() }
-end
-
-function MarketService.price(resourceId: string, baseValue: number): number
-	return Market.price(MarketService.supply(resourceId), baseValue, config.market.K)
 end
 
 return MarketService

@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 2
+ProfileSchema.VERSION = 3
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -39,6 +39,7 @@ export type Profile = {
 	inventory: { [string]: { normal: number, gold: number, rainbow: number } },
 	catalog: { [string]: { normal: boolean, gold: boolean, rainbow: boolean } },
 	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
+	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
 	chestPity: number,
 	boosts: { [string]: { mult: number, expiresAt: number } },
@@ -87,6 +88,10 @@ function ProfileSchema.template(): Profile
 		inventory = {},
 		catalog = {},
 		warehouse = {},
+		-- The player's own market supply for resources whose sea has
+		-- marketScope "player" (SPEC_SYSTEMS §7): S and the os.time() it
+		-- was last decayed to. Saved, so a rejoin or another server keeps it.
+		market = {},
 		pity = {},
 		chestPity = 0,
 		boosts = {
@@ -142,6 +147,11 @@ ProfileSchema.MIGRATIONS = {
 	[1] = function(data: { [string]: any })
 		data.stats = data.stats or {}
 		data.stats.lastLeftAt = data.stats.lastLeftAt or 0
+	end,
+	-- v3 (stage 2, edit 10): market, the player's own supply of fish (sea 1
+	-- has marketScope "player"). Older profiles start on an empty market.
+	[2] = function(data: { [string]: any })
+		data.market = data.market or {}
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

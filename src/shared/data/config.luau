@@ -116,10 +116,17 @@ config.disprovenFlatCost = {
 -- 5min/12min/30min for seas 1-6, capped at 60 minutes for seas 7-10
 -- (uncapped x2.5/sea growth made a single voyage 50-75% of the whole
 -- gate's time budget by sea 9, per the reference-player simulation).
+-- marketScope (SPEC_SYSTEMS §7): "server" -- one market per server, shared
+-- by every player on it; "player" -- each player's own supply S, kept in
+-- the profile (owner, 2026-11-07: on launch day every server is all
+-- newcomers, so sea 1's fish has its own price per player; from sea 2 the
+-- market is shared). A second resource of a sea (stage 4) takes the sea's
+-- scope.
 config.seas = {
 	{
 		name = "QuietBay",
 		resourceId = "fish",
+		marketScope = "player",
 		gateCostToEnter = nil,
 		gateTimeMinutesRef = nil,
 		baseValue = 5 ^ 0,
@@ -128,6 +135,7 @@ config.seas = {
 	{
 		name = "BananaIsles",
 		resourceId = "banana",
+		marketScope = "server",
 		gateCostToEnter = 1e3,
 		gateTimeMinutesRef = 3,
 		baseValue = 5 ^ 1,
@@ -136,6 +144,7 @@ config.seas = {
 	{
 		name = "CoralReef",
 		resourceId = "pearl",
+		marketScope = "server",
 		gateCostToEnter = 1e4,
 		gateTimeMinutesRef = 6,
 		baseValue = 5 ^ 2,
@@ -144,6 +153,7 @@ config.seas = {
 	{
 		name = "SpiceIslands",
 		resourceId = "pepper",
+		marketScope = "server",
 		gateCostToEnter = 1e5,
 		gateTimeMinutesRef = 12,
 		baseValue = 5 ^ 3,
@@ -152,6 +162,7 @@ config.seas = {
 	{
 		name = "IronCliffs",
 		resourceId = "iron",
+		marketScope = "server",
 		gateCostToEnter = 1e6,
 		gateTimeMinutesRef = 24,
 		baseValue = 5 ^ 4,
@@ -160,6 +171,7 @@ config.seas = {
 	{
 		name = "EmeraldShore",
 		resourceId = "emerald",
+		marketScope = "server",
 		gateCostToEnter = 1e7,
 		gateTimeMinutesRef = 48,
 		baseValue = 5 ^ 5,
@@ -168,6 +180,7 @@ config.seas = {
 	{
 		name = "FrozenSea",
 		resourceId = "fur",
+		marketScope = "server",
 		gateCostToEnter = 1e8,
 		gateTimeMinutesRef = 96,
 		baseValue = 5 ^ 6,
@@ -176,6 +189,7 @@ config.seas = {
 	{
 		name = "VolcanicArchipelago",
 		resourceId = "obsidian",
+		marketScope = "server",
 		gateCostToEnter = 1e9,
 		gateTimeMinutesRef = 192,
 		baseValue = 5 ^ 7,
@@ -184,6 +198,7 @@ config.seas = {
 	{
 		name = "GhostWaters",
 		resourceId = "ectoplasm",
+		marketScope = "server",
 		gateCostToEnter = 1e10,
 		gateTimeMinutesRef = 384,
 		baseValue = 5 ^ 8,
@@ -192,6 +207,7 @@ config.seas = {
 	{
 		name = "KrakensDen",
 		resourceId = "black_pearl",
+		marketScope = "server",
 		gateCostToEnter = 1e11,
 		gateTimeMinutesRef = 768,
 		baseValue = 5 ^ 9,
