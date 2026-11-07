@@ -22,13 +22,7 @@ local ChestReveal = {}
 -- Seconds from the unload to the chest card: the crates' ride.
 ChestReveal.DELAY_SECONDS = 4.5
 
-local CHEST_COLORS = {
-	wooden_chest = Color3.fromRGB(150, 104, 62),
-	silver_chest = Color3.fromRGB(200, 205, 215),
-	gold_chest = Theme.gold,
-	cursed_chest = Color3.fromRGB(120, 60, 160),
-	old_crab_chest = Color3.fromRGB(220, 90, 60),
-}
+local CHEST_COLORS = Theme.chests
 local CHEST_SOUNDS = {
 	wooden_chest = "chime",
 	silver_chest = "chord",
@@ -114,7 +108,7 @@ function ChestReveal.init()
 		Size = UDim2.fromOffset(360, 180),
 		BackgroundColor3 = Theme.panel,
 		Visible = false,
-		ZIndex = 30,
+		ZIndex = Theme.zIndex.chest,
 		Parent = Hud.overlay,
 	}, { Build.corner(16), make("UIStroke", { Thickness = 4, Color = Theme.gold }), titleLabel, linesLabel })
 

@@ -84,7 +84,7 @@ function GoalBar.init()
 		Name = "Track",
 		Position = UDim2.fromOffset(12, 32),
 		Size = UDim2.new(1, -24, 0, 18),
-		BackgroundColor3 = Color3.fromRGB(10, 14, 24),
+		BackgroundColor3 = Theme.track,
 	}, { Build.corner(7), fill, valueLabel })
 	actionButton = Hud.button({
 		Name = "Action",
@@ -159,7 +159,7 @@ function GoalBar.set(goal: Goal?)
 		TweenService:Create(fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(clamped, 1) }):Play()
 		setPulse(clamped >= 0.8 and clamped < 1)
 		actionButton.BackgroundColor3 = if clamped >= 1 then Theme.gold else Theme.disabled
-		actionButton.TextColor3 = if clamped >= 1 then Color3.fromRGB(40, 30, 0) else Theme.text
+		actionButton.TextColor3 = if clamped >= 1 then Theme.textOnGold else Theme.text
 	else
 		setPulse(false)
 		actionButton.BackgroundColor3 = Theme.green

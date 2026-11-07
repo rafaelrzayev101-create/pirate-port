@@ -69,7 +69,7 @@ function Juice.flash(color: Color3?, strength: number?)
 	if settings().reduceFlash then
 		return
 	end
-	flashFrame.BackgroundColor3 = color or Color3.fromRGB(255, 255, 255)
+	flashFrame.BackgroundColor3 = color or Theme.white
 	flashFrame.BackgroundTransparency = 1 - (strength or 0.35)
 	TweenService:Create(flashFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 end
@@ -158,7 +158,7 @@ function Juice.init()
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ZIndex = 50,
+		ZIndex = Theme.zIndex.flash,
 		Active = false,
 		Parent = gui,
 	})
@@ -166,7 +166,7 @@ function Juice.init()
 		Name = "Popups",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ZIndex = 60,
+		ZIndex = Theme.zIndex.popups,
 		Active = false,
 		Parent = gui,
 	})
@@ -180,7 +180,7 @@ function Juice.init()
 		TextScaled = true,
 		TextColor3 = Theme.text,
 		Visible = false,
-		ZIndex = 70,
+		ZIndex = Theme.zIndex.toast,
 		Parent = gui,
 	}, { make("UIStroke", { Thickness = 2, Transparency = 0.1 }) })
 	State.onEvent(onEvent)

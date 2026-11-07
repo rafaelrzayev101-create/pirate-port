@@ -1,9 +1,16 @@
--- Shared look for the code-built UI.
+-- The interface's look in one place: every colour, font, size, margin and
+-- layer the code-built UI uses (a test keeps colours and fonts out of the
+-- other UI modules). Icon ids come from src/shared/data/icons.luau.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local icons = require(ReplicatedStorage:WaitForChild("Shared").data.icons)
 
 local Theme = {}
 
 Theme.font = Enum.Font.FredokaOne
 Theme.fontBody = Enum.Font.GothamMedium
+Theme.fontBold = Enum.Font.GothamBold
 
 Theme.panel = Color3.fromRGB(22, 32, 50)
 Theme.panelTransparency = 0.15
@@ -16,6 +23,52 @@ Theme.green = Color3.fromRGB(76, 196, 104)
 Theme.blue = Color3.fromRGB(58, 138, 228)
 Theme.red = Color3.fromRGB(214, 72, 60)
 Theme.disabled = Color3.fromRGB(90, 96, 110)
+Theme.white = Color3.fromRGB(255, 255, 255)
+Theme.black = Color3.fromRGB(0, 0, 0)
+-- Dark text on gold buttons.
+Theme.textOnGold = Color3.fromRGB(40, 30, 0)
+-- Progress-bar tracks.
+Theme.track = Color3.fromRGB(10, 14, 24)
+-- Crates on the conveyor (gold and rainbow batches use gold / epic).
+Theme.crate = Color3.fromRGB(150, 104, 62)
+-- Eggs in the shop and the opening ceremony (gold eggs use Theme.gold).
+Theme.egg = {
+	basic = Color3.fromRGB(246, 238, 220),
+	silver = Color3.fromRGB(200, 205, 215),
+	stroke = Color3.fromRGB(120, 100, 80),
+}
+-- Chest cards.
+Theme.chests = {
+	wooden_chest = Color3.fromRGB(150, 104, 62),
+	silver_chest = Color3.fromRGB(200, 205, 215),
+	gold_chest = Theme.gold,
+	cursed_chest = Color3.fromRGB(120, 60, 160),
+	old_crab_chest = Color3.fromRGB(220, 90, 60),
+}
+-- Shipyard card swatches: board, cargo level, speed level.
+Theme.shipyard = {
+	board = Color3.fromRGB(176, 128, 82),
+	cargo = Color3.fromRGB(150, 105, 62),
+	speed = Color3.fromRGB(240, 234, 214),
+}
+-- The Studio-only dev panel.
+Theme.dev = {
+	bar = Color3.fromRGB(30, 30, 30),
+	reset = Color3.fromRGB(170, 50, 50),
+	force = Color3.fromRGB(110, 80, 40),
+	test = Color3.fromRGB(60, 110, 60),
+}
+-- Colours of 3D things the client builds (the Old Crab, cannon blasts).
+Theme.world = {
+	crabShell = Color3.fromRGB(214, 92, 52),
+	eye = Color3.fromRGB(255, 255, 255),
+	pupil = Color3.fromRGB(0, 0, 0),
+	blast = Color3.fromRGB(255, 200, 90),
+}
+
+-- Icon image ids ("" = none yet).
+Theme.icons = icons
+Theme.iconSize = 28
 
 -- SPEC_ENGAGEMENT §6.1.
 Theme.rarity = {
@@ -54,5 +107,10 @@ Theme.touchJump = { smallScreenMax = 500, smallTop = 90, bigTop = 210 }
 -- ScreenGui stacking: HUD, windows, overlay, then the Studio panel.
 -- Ceremonies, flashes and floating numbers draw above windows.
 Theme.displayOrder = { hud = 10, windows = 20, overlay = 30, dev = 100 }
+-- Order inside the overlay: chest card, egg ceremony, flash, floating
+-- numbers, toasts.
+Theme.zIndex = { chest = 30, egg = 40, flash = 50, popups = 60, toast = 70 }
+-- Inner padding of HUD buttons (left/right and top/bottom).
+Theme.buttonPadding = { x = 8, y = 4 }
 
 return Theme

@@ -57,13 +57,13 @@ local function button(props: { [string]: any }): TextButton
 	end
 	local instance = make("TextButton", base, {
 		Build.corner(12),
-		make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(0, 0, 0), Transparency = 0.6 }),
+		make("UIStroke", { Thickness = 2, Color = Theme.black, Transparency = 0.6 }),
 		make("UITextSizeConstraint", { MaxTextSize = 28 }),
 		make("UIPadding", {
-			PaddingLeft = UDim.new(0, 8),
-			PaddingRight = UDim.new(0, 8),
-			PaddingTop = UDim.new(0, 4),
-			PaddingBottom = UDim.new(0, 4),
+			PaddingLeft = UDim.new(0, Theme.buttonPadding.x),
+			PaddingRight = UDim.new(0, Theme.buttonPadding.x),
+			PaddingTop = UDim.new(0, Theme.buttonPadding.y),
+			PaddingBottom = UDim.new(0, Theme.buttonPadding.y),
 		}),
 	})
 	return instance
@@ -127,12 +127,15 @@ local function overlaps(a: GuiObject, b: GuiObject): boolean
 end
 
 -- A menu button in the right column, pinned to the safe area's right edge.
-function Hud.addButton(id: string, text: string, order: number, onClick: () -> ()): TextButton
+-- `icon` (an id from Theme.icons) shows above the label; "" or nil shows
+-- the label alone.
+function Hud.addButton(id: string, text: string, order: number, onClick: () -> (), icon: string?): TextButton
+	local height = menuButtonHeight()
 	local instance = button({
 		Name = id,
 		Text = text,
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(72, menuButtonHeight()),
+		Size = UDim2.fromOffset(72, height),
 		BackgroundColor3 = Theme.panelLight,
 		TextScaled = false,
 		TextSize = Theme.menuTextSize,
@@ -141,6 +144,21 @@ function Hud.addButton(id: string, text: string, order: number, onClick: () -> (
 	if padding ~= nil then
 		padding.PaddingLeft = UDim.new(0, Theme.menuButtonPadding)
 		padding.PaddingRight = UDim.new(0, Theme.menuButtonPadding)
+	end
+	if icon ~= nil and icon ~= "" then
+		-- Icon on top, label below, inside the button's vertical padding.
+		local size = math.min(Theme.iconSize, height - 2 * Theme.buttonPadding.y - Theme.menuTextSize - 2)
+		make("ImageLabel", {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromOffset(size, size),
+			BackgroundTransparency = 1,
+			Image = icon,
+			ScaleType = Enum.ScaleType.Fit,
+			Parent = instance,
+		})
+		instance.TextYAlignment = Enum.TextYAlignment.Bottom
 	end
 	instance.Activated:Connect(onClick)
 	instance.Parent = menuColumn
@@ -242,22 +260,33 @@ function Hud.init()
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "0",
 	}, { make("UIStroke", { Thickness = 2, Transparency = 0.3 }) })
-	local coinIcon = make("Frame", {
-		Name = "CoinIcon",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 8, 0.5, 0),
-		Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = Theme.gold,
-	}, {
-		Build.corner(20),
-		make("UIStroke", { Thickness = 3, Color = Theme.goldDark }),
-		make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.5, 0.5),
-			BackgroundColor3 = Theme.goldDark,
-		}, { Build.corner(10) }),
-	})
+	-- The coin: its icon image if Theme.icons has one, else a drawn coin.
+	local coinIcon = if Theme.icons.coin ~= ""
+		then make("ImageLabel", {
+			Name = "CoinIcon",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(40, 40),
+			BackgroundTransparency = 1,
+			Image = Theme.icons.coin,
+			ScaleType = Enum.ScaleType.Fit,
+		})
+		else make("Frame", {
+			Name = "CoinIcon",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(40, 40),
+			BackgroundColor3 = Theme.gold,
+		}, {
+			Build.corner(20),
+			make("UIStroke", { Thickness = 3, Color = Theme.goldDark }),
+			make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.5, 0.5),
+				BackgroundColor3 = Theme.goldDark,
+			}, { Build.corner(10) }),
+		})
 	Hud.coinPanel = make("Frame", {
 		Name = "Coins",
 		Position = UDim2.fromOffset(Theme.edgeMargin, Theme.edgeMargin),

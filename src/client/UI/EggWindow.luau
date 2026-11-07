@@ -127,8 +127,8 @@ local function play(event: { [string]: any })
 	egg.Size = UDim2.fromOffset(150, 190)
 	egg.BackgroundColor3 = if event.eggId and string.find(event.eggId, "gold")
 		then Theme.gold
-		elseif event.eggId and string.find(event.eggId, "silver") then Color3.fromRGB(200, 205, 215)
-		else Color3.fromRGB(246, 238, 220)
+		elseif event.eggId and string.find(event.eggId, "silver") then Theme.egg.silver
+		else Theme.egg.basic
 	skipButton.Visible = true
 
 	-- 1. Wobble.
@@ -194,10 +194,10 @@ function EggWindow.init()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.fromOffset(150, 190),
-		BackgroundColor3 = Color3.fromRGB(246, 238, 220),
+		BackgroundColor3 = Theme.egg.basic,
 	}, {
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		make("UIStroke", { Thickness = 4, Color = Color3.fromRGB(120, 100, 80) }),
+		make("UIStroke", { Thickness = 4, Color = Theme.egg.stroke }),
 	})
 	cardTitle = label({ Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 56) })
 	cardRarity = label({ Position = UDim2.fromOffset(16, 20), Size = UDim2.new(1, -32, 0, 40) })
@@ -272,11 +272,11 @@ function EggWindow.init()
 	overlay = make("Frame", {
 		Name = "EggWindow",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundColor3 = Theme.black,
 		BackgroundTransparency = 0.35,
 		Visible = false,
 		Active = true,
-		ZIndex = 40,
+		ZIndex = Theme.zIndex.egg,
 		Parent = Hud.overlay,
 	}, {
 		-- The scale sits on a centred container, so the dark backdrop still

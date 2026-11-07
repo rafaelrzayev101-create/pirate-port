@@ -65,7 +65,7 @@ local function eggCard(order: number, spec: { [string]: any })
 		Position = UDim2.new(1, -10, 0.5, 0),
 		Size = UDim2.fromOffset(120, 56),
 		BackgroundColor3 = if spec.enabled then Theme.gold else Theme.disabled,
-		TextColor3 = if spec.enabled then Color3.fromRGB(40, 30, 0) else Theme.text,
+		TextColor3 = if spec.enabled then Theme.textOnGold else Theme.text,
 		Text = spec.buttonText,
 	})
 	buy.Activated:Connect(function()
@@ -108,7 +108,7 @@ function EggPanel.refresh()
 	local freeReady = data.rewards ~= nil and data.rewards.free_egg == "ready"
 	hudButton.Text = if freeReady then Strings.eggs.title .. "!" else Strings.eggs.title
 	hudButton.BackgroundColor3 = if freeReady then Theme.gold else Theme.panelLight
-	hudButton.TextColor3 = if freeReady then Color3.fromRGB(40, 30, 0) else Theme.text
+	hudButton.TextColor3 = if freeReady then Theme.textOnGold else Theme.text
 
 	if not panel.isOpen() then
 		return
@@ -140,7 +140,7 @@ function EggPanel.refresh()
 		name = "BasicEgg",
 		title = Strings.eggs.names[egg.id] or egg.id,
 		line = `{Strings.eggs.shopLine} · {string.format(Strings.eggs.pity, pityLeft)}`,
-		eggColor = Color3.fromRGB(246, 238, 220),
+		eggColor = Theme.egg.basic,
 		enabled = data.coins >= price,
 		reason = Strings.refused.not_enough_coins,
 		buttonText = NumberFormat.short(price),
@@ -166,7 +166,7 @@ function EggPanel.init()
 		else
 			EggPanel.open()
 		end
-	end)
+	end, Theme.icons.eggs)
 	State.onChanged(function()
 		EggPanel.refresh()
 	end)

@@ -31,7 +31,7 @@ function MergeView.init()
 			Position = UDim2.new(1, -126, 0.5, 0),
 			Size = UDim2.fromOffset(108, 48),
 			BackgroundColor3 = Theme.gold,
-			TextColor3 = Color3.fromRGB(40, 30, 0),
+			TextColor3 = Theme.textOnGold,
 			Text = string.format(Strings.merge.button, needed),
 			Parent = row,
 		})

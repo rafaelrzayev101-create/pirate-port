@@ -48,7 +48,7 @@ local function card(order: number, spec: { [string]: any })
 		Position = UDim2.new(1, -10, 0.5, 0),
 		Size = UDim2.fromOffset(130, 52),
 		BackgroundColor3 = if spec.enabled then Theme.gold else Theme.disabled,
-		TextColor3 = if spec.enabled then Color3.fromRGB(40, 30, 0) else Theme.text,
+		TextColor3 = if spec.enabled then Theme.textOnGold else Theme.text,
 		Text = spec.buttonText,
 	})
 	buy.Activated:Connect(function()
@@ -130,7 +130,7 @@ local function boardCard(data, order: number)
 		effect = if blocker == "board_limit" or blocker == "no_empty_hull"
 			then Strings.shipyard.boardLimit
 			else string.format(Strings.shipyard.boardEffect, math.floor(def.power * 100 + 0.5), gain),
-		color = Color3.fromRGB(176, 128, 82),
+		color = Theme.shipyard.board,
 		buttonText = NumberFormat.short(goods.price),
 		enabled = blocker == nil and affordable,
 		reason = if blocker ~= nil then Strings.refused[blocker] else Strings.refused.not_enough_coins,
@@ -162,7 +162,7 @@ local function levelCards(data, order: number)
 		effect = string.format(Strings.shipyard.cargoEffect, nowCargo, nextCargo) .. " · " .. (if milestone
 			then Strings.shipyard.milestone
 			else string.format(Strings.shipyard.milestoneIn, interval - levels.cargo % interval)),
-		color = Color3.fromRGB(150, 105, 62),
+		color = Theme.shipyard.cargo,
 		buttonText = NumberFormat.short(cargoPrice),
 		enabled = data.coins >= cargoPrice,
 		reason = Strings.refused.not_enough_coins,
@@ -184,7 +184,7 @@ local function levelCards(data, order: number)
 			string.format("%.1f", nowDuration),
 			string.format("%.1f", nextDuration)
 		),
-		color = Color3.fromRGB(240, 234, 214),
+		color = Theme.shipyard.speed,
 		buttonText = NumberFormat.short(speedPrice),
 		enabled = data.coins >= speedPrice,
 		reason = Strings.refused.not_enough_coins,
@@ -231,7 +231,7 @@ function ShipyardShop.init()
 		else
 			ShipyardShop.open()
 		end
-	end)
+	end, Theme.icons.shipyard)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		if prompt:GetAttribute("OpensShop") then
 			ShipyardShop.open()

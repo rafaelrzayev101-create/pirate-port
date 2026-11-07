@@ -7,6 +7,7 @@ local config = require("../../src/shared/data/config")
 local items = require("../../src/shared/data/items")
 local eggs = require("../../src/shared/data/eggs")
 local strings = require("../../src/shared/data/strings")
+local icons = require("../../src/shared/data/icons")
 
 local Validate = {}
 
@@ -156,6 +157,19 @@ function Validate.run(): { string }
 		end
 		if strings.seaNames[seaId] == nil then
 			problem(`seas[{seaId}]: no display name`)
+		end
+	end
+
+	-- Icon ids: empty (no icon yet) or an uploaded image; every icon the
+	-- interface asks for is present.
+	for _, name in { "shipyard", "eggs", "inventory", "coin" } do
+		if icons[name] == nil then
+			problem(`icons.{name} is missing (use "" for no icon yet)`)
+		end
+	end
+	for name, id in icons do
+		if type(id) ~= "string" or (id ~= "" and string.match(id, "^rbxassetid://%d+$") == nil) then
+			problem(`icons.{name}: "{tostring(id)}" is neither "" nor rbxassetid://<digits>`)
 		end
 	end
 

@@ -193,7 +193,7 @@ function InventoryPanel.init()
 		else
 			InventoryPanel.open()
 		end
-	end)
+	end, Theme.icons.inventory)
 	State.onChanged(function()
 		InventoryPanel.refresh()
 	end)

@@ -25,7 +25,7 @@ local make = Build.make
 local BossView = {}
 
 local BOSS_ID = "old_crab"
-local SHELL = Color3.fromRGB(214, 92, 52)
+local SHELL = Theme.world.crabShell
 
 local localPlayer = Players.LocalPlayer
 local crab: Model? = nil
@@ -75,9 +75,9 @@ local function buildCrab(pivot: CFrame): Model
 	local body = ball(model, "Body", 9, pivot, SHELL)
 	for _, side in { -1, 1 } do
 		ball(model, "Claw", 3.6, pivot * CFrame.new(side * 6, 0.5, 4), SHELL)
-		ball(model, "Pincer", 1.8, pivot * CFrame.new(side * 6.8, 1.4, 5.8), SHELL:Lerp(Color3.new(0, 0, 0), 0.2))
-		ball(model, "Eye", 1.4, pivot * CFrame.new(side * 1.6, 4.6, 3), Color3.new(1, 1, 1))
-		ball(model, "Pupil", 0.6, pivot * CFrame.new(side * 1.6, 4.7, 3.6), Color3.new(0, 0, 0))
+		ball(model, "Pincer", 1.8, pivot * CFrame.new(side * 6.8, 1.4, 5.8), SHELL:Lerp(Theme.black, 0.2))
+		ball(model, "Eye", 1.4, pivot * CFrame.new(side * 1.6, 4.6, 3), Theme.world.eye)
+		ball(model, "Pupil", 0.6, pivot * CFrame.new(side * 1.6, 4.7, 3.6), Theme.world.pupil)
 		for leg = 1, 3 do
 			make("Part", {
 				Name = "Leg",
@@ -124,7 +124,7 @@ local function buildCrab(pivot: CFrame): Model
 		make("Frame", {
 			Position = UDim2.fromScale(0, 0.56),
 			Size = UDim2.fromScale(1, 0.4),
-			BackgroundColor3 = Color3.fromRGB(10, 14, 24),
+			BackgroundColor3 = Theme.track,
 		}, { Build.corner(6), barFill, barText }),
 	})
 	return model
@@ -190,7 +190,7 @@ local function blast(at: Vector3)
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(2, 2, 2),
 		Position = at,
-		Color = Color3.fromRGB(255, 200, 90),
+		Color = Theme.world.blast,
 		Material = Enum.Material.Neon,
 		Anchored = true,
 		CanCollide = false,

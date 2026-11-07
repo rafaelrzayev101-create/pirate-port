@@ -128,7 +128,7 @@ local function billboardFor(model: Model)
 		make("Frame", {
 			Position = UDim2.fromScale(0, 0.62),
 			Size = UDim2.fromScale(1, 0.32),
-			BackgroundColor3 = Color3.fromRGB(10, 14, 24),
+			BackgroundColor3 = Theme.track,
 		}, { Build.corner(6), fill }),
 	})
 	local entry = { gui = gui, label = label, fill = fill }
@@ -246,7 +246,7 @@ local function onCargo(event: { [string]: any })
 	local color = if event.mutation == "gold"
 		then Theme.gold
 		elseif event.mutation == "rainbow" then Theme.rarity.epic
-		else Color3.fromRGB(150, 104, 62)
+		else Theme.crate
 	for index = 1, crates do
 		task.delay((index - 1) * 0.22, function()
 			local crate = make("Part", {
@@ -316,7 +316,7 @@ function VoyageView.init()
 		sendAll("Ready", "Voyage_Claim")
 	end, "claim")
 	claimButton.BackgroundColor3 = Theme.gold
-	claimButton.TextColor3 = Color3.fromRGB(40, 30, 0)
+	claimButton.TextColor3 = Theme.textOnGold
 	sendButton.Visible = false
 	claimButton.Visible = false
 

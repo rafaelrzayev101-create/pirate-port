@@ -26,9 +26,9 @@ function DevPanel.init()
 		Name = "Status",
 		Size = UDim2.new(1, -470, 1, 0),
 		BackgroundTransparency = 1,
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = Theme.white,
 		TextScaled = true,
-		Font = Enum.Font.GothamMedium,
+		Font = Theme.fontBody,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = Strings.dev.title,
 	})
@@ -37,10 +37,10 @@ function DevPanel.init()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, 140, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(170, 50, 50),
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundColor3 = Theme.dev.reset,
+		TextColor3 = Theme.white,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
+		Font = Theme.fontBold,
 		Text = Strings.dev.reset,
 	}, { Build.corner(8) })
 
@@ -52,10 +52,10 @@ function DevPanel.init()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -292, 0, 0),
 		Size = UDim2.new(0, 170, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(110, 80, 40),
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundColor3 = Theme.dev.force,
+		TextColor3 = Theme.white,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
+		Font = Theme.fontBold,
 		Text = string.format(Strings.hud.forceEvent, "—"),
 	}, { Build.corner(8) })
 	forceButton.Activated:Connect(function()
@@ -73,10 +73,10 @@ function DevPanel.init()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -146, 0, 0),
 		Size = UDim2.new(0, 140, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(60, 110, 60),
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundColor3 = Theme.dev.test,
+		TextColor3 = Theme.white,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
+		Font = Theme.fontBold,
 		Text = Strings.hud.testReward,
 	}, { Build.corner(8) })
 
@@ -92,7 +92,7 @@ function DevPanel.init()
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 4),
 			Size = UDim2.new(1, -24, 0, 44),
-			BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+			BackgroundColor3 = Theme.dev.bar,
 			BackgroundTransparency = 0.3,
 		}, {
 			Build.corner(8),
