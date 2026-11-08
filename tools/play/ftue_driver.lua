@@ -7,9 +7,10 @@
 -- with the Studio profile reset (a new player, full sync), runs in the
 -- background and writes its log to shared.ppDriver; read it with
 --   execute_luau '{"datamodel_type": "Client", "code": "return table.concat(shared.ppDriver.log, \"\\n\")"}'
--- Stops after gate 3 and a voyage sent after 10:00 of play has been
--- claimed (the quiet minutes are over: hint at departure, events on return),
--- or at 13:00 of play.
+-- Stops after gate 3, a voyage sent after 10:00 of play has been claimed
+-- (the quiet minutes are over: hint at departure, events on return) and
+-- the first-entry events of seas 2 and 3 have come (stage 3 part 3; the
+-- card ids in order go to shared.ppDriver.chests), or at 14:00 of play.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local config = require(Shared.data.config)
@@ -65,6 +66,12 @@ pp.connection = remotes:WaitForChild("State_Sync").OnClientEvent:Connect(functio
 			log("refused: " .. tostring(event.reason))
 		elseif event.kind == "voyage_hint" then
 			log("hint at departure: " .. tostring(event.hint) .. " " .. tostring(event.shipId))
+		elseif event.kind == "chest" then
+			-- Voyage chests and the seas' first-entry events (stage 3
+			-- part 3): the card id, in the order the server sent them.
+			log("event chest " .. tostring(event.chest))
+			pp.chests = pp.chests or {}
+			table.insert(pp.chests, tostring(event.chest))
 		elseif event.kind ~= "coins" then
 			log("event " .. tostring(event.kind) .. (event.shipId and (" " .. event.shipId) or ""))
 		end
@@ -255,7 +262,12 @@ local function step(d)
 			end
 		end
 	end
-	if (gate3Open and lateClaimed) or d.stats.playSeconds >= 780 then
+	-- Stage 3 part 3: the pass goes on until the first-entry events of
+	-- seas 2 and 3 came (one claim each after 10:00).
+	local eventsIn = d.rewards ~= nil
+		and d.rewards.first_entry_s2 == "claimed"
+		and d.rewards.first_entry_s3 == "claimed"
+	if (gate3Open and lateClaimed and eventsIn) or d.stats.playSeconds >= 840 then
 		pp.done = true
 	end
 end

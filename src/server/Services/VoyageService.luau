@@ -99,7 +99,7 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 	local data = PlayerData.get(player)
 	if data ~= nil then
 		for _, chest in VoyageRewards.afterClaim(data, result, rng, config) do
-			local grantedOk, parts = RewardService.grant(player, chest.reward, "chest", result.seaId)
+			local grantedOk, parts = RewardService.grant(player, chest.reward, "chest", chest.seaId or result.seaId)
 			if grantedOk then
 				PlayerData.pushEvent(
 					player,

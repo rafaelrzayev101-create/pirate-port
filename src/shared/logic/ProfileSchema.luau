@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 3
+ProfileSchema.VERSION = 4
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -94,9 +94,15 @@ function ProfileSchema.template(): Profile
 		market = {},
 		pity = {},
 		chestPity = 0,
+		-- Timed boosts by os.time(). caravan (sea 4's first-entry event)
+		-- multiplies sales; aurora multiplies the voyage mutation chances
+		-- (SPEC_SYSTEMS §6.3). Each is its own kind, so one never stretches
+		-- another (stage 3 plan, part 3, decision 2).
 		boosts = {
 			luck = { mult = 1, expiresAt = 0 },
 			coins = { mult = 1, expiresAt = 0 },
+			caravan = { mult = 1, expiresAt = 0 },
+			aurora = { mult = 1, expiresAt = 0 },
 		},
 		-- Boards bought at the shipyard; capped by the fleet's hull slots
 		-- regardless of slot state (SPEC_SYSTEMS §9).
@@ -152,6 +158,14 @@ ProfileSchema.MIGRATIONS = {
 	-- has marketScope "player"). Older profiles start on an empty market.
 	[2] = function(data: { [string]: any })
 		data.market = data.market or {}
+	end,
+	-- v4 (stage 3, part 3): the caravan and aurora boosts of the seas'
+	-- first-entry events, idle. Profiles already past gates get no
+	-- first-entry events (development profiles only, before launch).
+	[3] = function(data: { [string]: any })
+		data.boosts = data.boosts or {}
+		data.boosts.caravan = data.boosts.caravan or { mult = 1, expiresAt = 0 }
+		data.boosts.aurora = data.boosts.aurora or { mult = 1, expiresAt = 0 }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

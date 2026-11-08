@@ -2,11 +2,13 @@
 -- (true, result) or (false, reason, invalid).
 
 local ProfileSchema = require("./ProfileSchema")
+local SeaEvents = require("./SeaEvents")
 local Voyage = require("./Voyage")
 
 local Gates = {}
 
 -- Gate_Unlock (SPEC_SYSTEMS §9): only the next sea in order, for its price.
+-- The sea's first-entry event goes waiting with the purchase (SeaEvents).
 function Gates.unlock(data, seaId: number, cfg): (boolean, any, boolean?)
 	if type(seaId) ~= "number" or seaId ~= data.seaUnlocked + 1 then
 		return false, "not_next_sea", true
@@ -21,6 +23,7 @@ function Gates.unlock(data, seaId: number, cfg): (boolean, any, boolean?)
 	end
 	data.coins -= price
 	data.seaUnlocked = seaId
+	SeaEvents.markReady(data, seaId, cfg)
 	return true, { seaId = seaId, price = price }
 end
 

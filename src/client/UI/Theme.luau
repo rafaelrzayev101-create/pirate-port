@@ -44,6 +44,11 @@ Theme.chests = {
 	gold_chest = Theme.gold,
 	cursed_chest = Color3.fromRGB(120, 60, 160),
 	old_crab_chest = Color3.fromRGB(220, 90, 60),
+	-- First-entry events of the seas.
+	monkey_find = Color3.fromRGB(240, 200, 60),
+	giant_oyster = Color3.fromRGB(235, 225, 245),
+	caravan = Color3.fromRGB(230, 150, 60),
+	cave_chest = Color3.fromRGB(170, 150, 130),
 }
 -- Shipyard card swatches: board, cargo level, speed level.
 Theme.shipyard = {

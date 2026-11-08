@@ -35,6 +35,17 @@ local CHEST_SOUNDS = {
 	gold_chest = "fanfare",
 	cursed_chest = "fanfare",
 	old_crab_chest = "fanfare",
+	monkey_find = "fanfare",
+	giant_oyster = "fanfare",
+	caravan = "fanfare",
+	cave_chest = "fanfare",
+}
+-- The card line of a granted boost, by its kind.
+local BOOST_LINES = {
+	luck = Strings.chests.luck,
+	coins = Strings.chests.coinsBoost,
+	caravan = Strings.chests.caravan,
+	aurora = Strings.chests.aurora,
 }
 
 local card: Frame
@@ -56,8 +67,7 @@ local function describe(parts: { any }): string
 				if (part.count or 1) > 1 then string.format(Strings.chests.items, name, part.count) else name
 			)
 		elseif part.kind == "boost" then
-			local format = if part.boost == "luck" then Strings.chests.luck else Strings.chests.coinsBoost
-			table.insert(lines, string.format(format, part.mult, part.durationMinutes))
+			table.insert(lines, string.format(BOOST_LINES[part.boost], part.mult, part.durationMinutes))
 		end
 	end
 	return table.concat(lines, "\n")
@@ -97,8 +107,8 @@ function ChestReveal.isShowing(): boolean
 end
 
 -- Cards waiting to show, in order: the one way any chest card reaches the
--- screen (voyage chests, the crab's chest). One at a time, never during an
--- egg ceremony.
+-- screen (voyage chests, the crab's chest, the seas' first-entry events).
+-- One at a time, never during an egg ceremony.
 local waiting: { { chestId: string, parts: { any }, at: number } } = {}
 local working = false
 -- While this returns true the next card waits (EggWindow sets it: a chest

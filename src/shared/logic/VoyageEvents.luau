@@ -60,18 +60,36 @@ function VoyageEvents.rollOutcome(chances: { [string]: number }, roll: number): 
 	return VoyageEvents.OUTCOMES[#VoyageEvents.OUTCOMES]
 end
 
+-- The departure chances with the mutation chances x `mutationMult` (the
+-- aurora boost, a first-entry event): "nothing" takes the difference, as
+-- the storm's change does (SPEC_SYSTEMS §8).
+function VoyageEvents.chances(config, mutationMult: number?): { [string]: number }
+	local base = config.voyage.eventChances
+	local mult = mutationMult or 1
+	if mult == 1 then
+		return base
+	end
+	local chances = table.clone(base)
+	for _, outcome in { "golden_mutation", "rainbow_mutation" } do
+		chances.nothing -= base[outcome] * (mult - 1)
+		chances[outcome] = base[outcome] * mult
+	end
+	assert(chances.nothing >= 0, "mutation multiplier leaves no room for nothing")
+	return chances
+end
+
 -- Rolls the event for one voyage's departure. Mirrors Eggs.open's pity
 -- rule exactly (SPEC_SYSTEMS §4/§6.3): the guarantee fires on the
 -- chestGuaranteeAfter-th voyage in a row without silver-or-better
 -- (chestPity >= guaranteeAfter - 1), and only replaces a roll that came
 -- out below silver -- a natural gold or cursed chest on the same voyage is
 -- kept, never downgraded.
-function VoyageEvents.roll(rng: RNGLike, chestPity: number, config): EventResult
+function VoyageEvents.roll(rng: RNGLike, chestPity: number, config, mutationMult: number?): EventResult
 	assert(chestPity >= 0, "chestPity must be non-negative")
 	local guaranteeAfter = config.voyage.chestGuaranteeAfter
 
 	local roll = rng:NextNumber()
-	local outcome = VoyageEvents.rollOutcome(config.voyage.eventChances, roll)
+	local outcome = VoyageEvents.rollOutcome(VoyageEvents.chances(config, mutationMult), roll)
 
 	local pityTriggered = chestPity >= guaranteeAfter - 1
 	if pityTriggered and not VoyageEvents.isSilverOrBetterChest(outcome) then

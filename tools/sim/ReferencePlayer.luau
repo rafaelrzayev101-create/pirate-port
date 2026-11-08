@@ -20,6 +20,7 @@
 
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
+local Voyage = require("../../src/shared/logic/Voyage")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
@@ -52,9 +53,9 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 	local lines = { `### {title}`, "" }
 	table.insert(
 		lines,
-		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |"
+		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | First-entry event share | All ships rebuilt | First rebuild, min | OK (median) |"
 	)
-	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 
 	local passed = true
 	local expectedNotes = {}
@@ -73,7 +74,7 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 		table.insert(
 			lines,
 			string.format(
-				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %.0f%% | %s | %s |",
+				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %.1f%% | %.0f%% | %s | %s |",
 				row.seaIndex,
 				row.seaIndex + 1,
 				row.targetMinutes,
@@ -87,6 +88,7 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 				row.speedLevel,
 				row.unitsPerMinute,
 				row.chestShare * 100,
+				row.seaEventShare * 100,
 				row.allRebuiltShare * 100,
 				if row.firstRebuildMinute then string.format("%.1f", row.firstRebuildMinute) else "--",
 				if expected then "expected" elseif not checked then "info" elseif ok then "PASS" else "FAIL"
@@ -174,6 +176,21 @@ function ReferencePlayer.run()
 	closestCfg.economy = table.clone(config.economy)
 	closestCfg.economy.shipUnitsPerMinute = CLOSEST_FIT_R
 	local closestFit = ReferenceModel.run(options({ cfg = closestCfg, costFn = gameCost(closestCfg) }))
+	-- The seas' first-entry events (stage 3 plan, part 3, decision 2), for
+	-- information: run (b) without them at the same k (to sea 7), and the
+	-- northern lights of sea 7 (owner's question 6) at 30 and 60 minutes.
+	local noSeaEvents = ReferenceModel.run(options({ seaEvents = false, lastSea = 6 }))
+	local function auroraRun(minutes: number)
+		local cfg = table.clone(config)
+		cfg.seas = table.clone(config.seas)
+		cfg.seas[7] = table.clone(config.seas[7])
+		cfg.seas[7].firstEntryEvent = "aurora_probe"
+		cfg.seaEvents = table.clone(config.seaEvents)
+		cfg.seaEvents.aurora_probe =
+			{ reward = { kind = "boost", boost = "aurora", mult = 2, durationMinutes = minutes } }
+		return ReferenceModel.run(options({ cfg = cfg, costFn = gameCost(cfg), lastSea = 7 }))
+	end
+	local aurora30, aurora60 = auroraRun(30), auroraRun(60)
 
 	-- §11 sim 8: no variant is faster than the reference by the median.
 	local sim8Lines = {
@@ -255,6 +272,23 @@ function ReferencePlayer.run()
 	end
 
 	local incomeOk = reference.minIncomeRatio >= 1 - 1e-9
+	-- A spread of per-trajectory values over a gate's price, in percent.
+	local function shareOf(values: { number }, gateSea: number): string
+		local shares = {}
+		for _, value in values do
+			table.insert(shares, value / Voyage.gateCost(gateSea, config) * 100)
+		end
+		local spread = ReferenceModel.spreadOf(shares)
+		return string.format("%.1f%% (p10 .. p90 %.1f .. %.1f%%)", spread.median, spread.p10, spread.p90)
+	end
+	local function auroraLine(run, minutes: number): string
+		return string.format(
+			"%d min: %s of G(8), sea 7 median %.1f min",
+			minutes,
+			shareOf(run.auroraExpected, 8),
+			rowOf(run, 7).medianMinutes
+		)
+	end
 	local sea1 = rowOf(reference, 1).medianMinutes
 	local savingsLow, savingsHigh = savingsRange(reference, noLevels)
 	local function deltas(run, seaIndex: number): string
@@ -279,14 +313,18 @@ function ReferencePlayer.run()
 		"2-9, sea 1 being the first-minutes scenario's (§11 sim 9); (c)",
 		"comparison only -- the disproven flat cost (100 * 1.15^L) with one",
 		"level table for every class; (d) run (b) without voyage events.",
+		"Every run gets the seas' first-entry events (stage 3 plan, part 3,",
+		"decision 2): the gate marks one, it waits until 10:00 of play and",
+		"comes with a gate or a return, one per trigger (SeaEvents).",
 		"",
 		`r = {config.economy.shipUnitsPerMinute} units/min per ship at level 0, c0 = {config.costCurve.c0} (owner). k of each`,
 		`class (seeds 444, tools/sim/CalibrateReference.luau): {table.concat(kLine, ", ")}; the`,
 		"class of sea 10 takes sea 9's k. The verdict is on seeds 222.",
 		string.format(
-			"Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x%.2f (>= 1) -- %s.",
+			"Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x%.2f (>= 1) -- %s. Counted without the first-entry events' boosts (the caravan would hide a broken route at gate 4); with them: x%.2f (info).",
 			reference.minIncomeRatio,
-			if incomeOk then "PASS" else "FAIL"
+			if incomeOk then "PASS" else "FAIL",
+			reference.minIncomeRatioBoosted
 		),
 		string.format(
 			"Sea 1 of the model (no levels until gate 2, no ftueBoost): median %.1f min; the time to sea 7 with the scenario's sea 1 (%.2f min) instead: %.1f min (info).",
@@ -299,6 +337,24 @@ function ReferencePlayer.run()
 			CLOSEST_FIT_R,
 			deltas(closestFit, 2),
 			deltas(closestFit, 3)
+		),
+		string.format(
+			"First-entry events (info): the caravan's coins over the coins boost, median %s of G(5). Run (b) without the events at the same k: sea 3 %.1f, sea 4 %.1f, sea 5 %.1f min (with them %.1f, %.1f, %.1f); to sea 7 %.1f min (with them %.1f).",
+			shareOf(reference.caravanCoins, 5),
+			rowOf(noSeaEvents, 3).medianMinutes,
+			rowOf(noSeaEvents, 4).medianMinutes,
+			rowOf(noSeaEvents, 5).medianMinutes,
+			rowOf(reference, 3).medianMinutes,
+			rowOf(reference, 4).medianMinutes,
+			rowOf(reference, 5).medianMinutes,
+			if noSeaEvents.cumulativeSpread then noSeaEvents.cumulativeSpread.median else 0,
+			if reference.cumulativeSpread then reference.cumulativeSpread.median else 0
+		),
+		string.format(
+			"Northern lights of sea 7 (owner's question 6; not in the game yet): mutation chances x2 from gate 7, the expected extra value of the departures it covers -- %s; %s; without it sea 7's median is %.1f min (info).",
+			auroraLine(aurora30, 30),
+			auroraLine(aurora60, 60),
+			rowOf(reference, 7).medianMinutes
 		),
 		string.format(
 			"Level purchases cut time by %.1f%%-%.1f%% vs run (a) over seas 2-9.",

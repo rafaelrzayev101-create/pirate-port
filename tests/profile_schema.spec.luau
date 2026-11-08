@@ -79,31 +79,66 @@ t:test("migrating a played current-version profile loses nothing", function()
 	Testkit.expectTrue(deepEqual(result, before), "profile changed during migration")
 end)
 
-t:test("a played version-1 profile gets lastLeftAt = 0 and an empty market, nothing else changed", function()
-	local data = playedProfile()
-	data.version = 1
-	data.stats.lastLeftAt = nil
-	data.market = nil
-	local expected = ProfileSchema.deepCopy(data)
-	expected.version = 3
-	expected.stats.lastLeftAt = 0
-	expected.market = {}
-	local ok, result = ProfileSchema.migrate(data)
-	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectEqual(ProfileSchema.VERSION, 3)
-	Testkit.expectTrue(deepEqual(result, expected), "v1 -> v3 changed more than lastLeftAt and market")
-end)
+local IDLE = { mult = 1, expiresAt = 0 }
 
-t:test("a played version-2 profile becomes version 3 with an empty market and nothing else changed", function()
+t:test(
+	"a played version-1 profile gets lastLeftAt = 0, an empty market and idle event boosts, nothing else changed",
+	function()
+		local data = playedProfile()
+		data.version = 1
+		data.stats.lastLeftAt = nil
+		data.market = nil
+		data.boosts.caravan = nil
+		data.boosts.aurora = nil
+		local expected = ProfileSchema.deepCopy(data)
+		expected.version = 4
+		expected.stats.lastLeftAt = 0
+		expected.market = {}
+		expected.boosts.caravan = table.clone(IDLE)
+		expected.boosts.aurora = table.clone(IDLE)
+		local ok, result = ProfileSchema.migrate(data)
+		Testkit.expectTrue(ok, tostring(result))
+		Testkit.expectEqual(ProfileSchema.VERSION, 4)
+		Testkit.expectTrue(deepEqual(result, expected), "v1 -> v4 changed more than lastLeftAt, market and boosts")
+	end
+)
+
+t:test("a played version-2 profile becomes version 4 with an empty market and nothing else changed", function()
 	local data = playedProfile()
 	data.version = 2
 	data.market = nil
+	data.boosts.caravan = nil
+	data.boosts.aurora = nil
 	local expected = ProfileSchema.deepCopy(data)
-	expected.version = 3
+	expected.version = 4
 	expected.market = {}
+	expected.boosts.caravan = table.clone(IDLE)
+	expected.boosts.aurora = table.clone(IDLE)
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v2 -> v3 changed more than market")
+	Testkit.expectTrue(deepEqual(result, expected), "v2 -> v4 changed more than market and boosts")
+end)
+
+t:test("a played version-3 profile gets idle caravan and aurora boosts and nothing else", function()
+	local data = playedProfile()
+	data.version = 3
+	data.boosts.coins = { mult = 2, expiresAt = 1_800_000_900 }
+	data.rewards.ftue_scripted_chest = "claimed"
+	data.boosts.caravan = nil
+	data.boosts.aurora = nil
+	local expected = ProfileSchema.deepCopy(data)
+	expected.version = 4
+	expected.boosts.caravan = table.clone(IDLE)
+	expected.boosts.aurora = table.clone(IDLE)
+	-- The migration alone, without the template's reconcile, sets them.
+	local migrated = ProfileSchema.deepCopy(data)
+	ProfileSchema.MIGRATIONS[3](migrated)
+	Testkit.expectTrue(deepEqual(migrated.boosts.caravan, IDLE), "the migration sets caravan")
+	Testkit.expectTrue(deepEqual(migrated.boosts.aurora, IDLE), "the migration sets aurora")
+	local ok, result = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectTrue(deepEqual(result, expected), "v3 -> v4 changed more than the event boosts")
+	Testkit.expectEqual(result.rewards.first_entry_s2, nil, "no first-entry event for a profile past its gate")
 end)
 
 t:test("missing fields are filled from the template without overwriting existing ones", function()

@@ -222,7 +222,9 @@ function Ships.send(
 	if forcedEvent ~= nil then
 		event = forcedEvent
 	else
-		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg)
+		local aurora = data.boosts and data.boosts.aurora
+		local mutationMult = if aurora ~= nil and aurora.expiresAt > now then aurora.mult else 1
+		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg, mutationMult)
 		data.chestPity = rolled.chestPityNext
 		event = rolled.outcome
 	end

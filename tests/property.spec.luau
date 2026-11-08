@@ -16,7 +16,9 @@
 --      state is dropped): free egg <-> rewards.free_egg, crab chest <->
 --      bosses.old_crab, scripted chest <-> its key; voyage chests equal the
 --      first unloads that rolled one; ships equal docks (at most 2); at most
---      2 boards come from rewards; the first sale happens once;
+--      2 boards come from rewards; the first sale happens once; a sea's
+--      first-entry event comes at most once, never in the first ten
+--      minutes, matches its key, and its key is set only for an open sea;
 --   5. the send on leave: no boat before the first voyage, only boats at
 --      their docks, each once and departing now, chest pity untouched in
 --      the quiet minutes, lastLeftAt set; it does happen, quiet or not;
@@ -48,6 +50,7 @@ local Items = require("../src/shared/logic/Items")
 local Gates = require("../src/shared/logic/Gates")
 local Boss = require("../src/shared/logic/Boss")
 local Rewards = require("../src/shared/logic/Rewards")
+local SeaEvents = require("../src/shared/logic/SeaEvents")
 local Onboarding = require("../src/shared/logic/Onboarding")
 local FtueEvents = require("../src/shared/logic/FtueEvents")
 local Slots = require("../src/shared/logic/Slots")
@@ -245,10 +248,9 @@ local function expectedRevenue(entry, S: number, resourceId: string, amount, boo
 	if resourceId == "fish" and not boostEnded then
 		revenue *= config.ftue.boost
 	end
-	if data.boosts.coins.expiresAt > now then
-		revenue *= data.boosts.coins.mult
-	end
-	return revenue
+	local coinsMult = if data.boosts.coins.expiresAt > now then data.boosts.coins.mult else 1
+	local caravanMult = if data.boosts.caravan.expiresAt > now then data.boosts.caravan.mult else 1
+	return revenue * math.max(coinsMult, caravanMult)
 end
 
 -- Counted over all sequences: the send on leave must actually happen,
@@ -258,6 +260,10 @@ local leaveSends, quietLeaveSends = 0, 0
 local ownSalesAfterRejoin = 0
 -- Ships rebuilt into a new class (the sequences must reach it).
 local rebuilds = 0
+-- First-entry events granted (counted at each check; the sequences must
+-- reach them).
+local firstEntryGrants = 0
+local QUIET_UNTIL = config.ftue.quietEvents.untilSeconds
 -- Departures with a speed item on board, and merges of a speed item (the
 -- sequences must reach both).
 local speedySends, speedyMerges = 0, 0
@@ -300,12 +306,12 @@ local function runSequence(seed: number)
 	-- The highest class (by its sea) each ship has had.
 	local classSeaSeen: { [string]: number } = {}
 
-	local function ctx()
-		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = data.seaUnlocked }
+	local function ctx(seaId: number?)
+		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = seaId or data.seaUnlocked }
 	end
 
-	local function grant(reward)
-		local ok, parts = Rewards.grant(data, reward, ctx())
+	local function grant(reward, seaId: number?)
+		local ok, parts = Rewards.grant(data, reward, ctx(seaId))
 		if ok then
 			if reward.key ~= nil then
 				grantsByKey[reward.key] = (grantsByKey[reward.key] or 0) + 1
@@ -369,6 +375,21 @@ local function runSequence(seed: number)
 		local crabGrants = grantsByKey.boss_old_crab or 0
 		Testkit.expectTrue(crabGrants <= 1, `{where}: crab chest given {crabGrants} times`)
 		Testkit.expectEqual(crabGrants == 1, data.bosses.old_crab == "defeated", `{where}: crab chest vs its flag`)
+		-- A sea's first-entry event: at most once, claimed exactly when
+		-- granted, and only for an open sea.
+		for seaId = 1, #config.seas do
+			local key = SeaEvents.keyFor(seaId)
+			local given = grantsByKey[key] or 0
+			Testkit.expectTrue(given <= 1, `{where}: {key} given {given} times`)
+			Testkit.expectEqual(given == 1, data.rewards[key] == "claimed", `{where}: {key} vs its key`)
+			if data.rewards[key] ~= nil then
+				Testkit.expectTrue(data.seaUnlocked >= seaId, `{where}: {key} set with sea {data.seaUnlocked} open`)
+				Testkit.expectTrue(SeaEvents.eventOf(seaId, config) ~= nil, `{where}: {key} for a sea without one`)
+			end
+			if given == 1 then
+				firstEntryGrants += 1
+			end
+		end
 		local scriptedGrants = grantsByKey[scriptedKey] or 0
 		Testkit.expectTrue(scriptedGrants <= 1, `{where}: scripted chest given {scriptedGrants} times`)
 		Testkit.expectEqual(
@@ -604,7 +625,11 @@ local function runSequence(seed: number)
 						if chest.source == "voyage" then
 							voyageChestsGranted += 1
 						end
-						grant(chest.reward)
+						Testkit.expectTrue(
+							chest.source ~= "first_entry" or data.stats.playSeconds >= QUIET_UNTIL,
+							`seed {seed} step {step}: a first-entry event in the first ten minutes`
+						)
+						grant(chest.reward, chest.seaId)
 					end
 				end
 			elseif name == "Warehouse_Sell" then
@@ -657,7 +682,18 @@ local function runSequence(seed: number)
 			elseif name == "Ship_Equip" then
 				Items.equip(data, a1, a2, a3, a4, config, items)
 			elseif name == "Gate_Unlock" then
-				Gates.unlock(data, a1, config)
+				-- As ProgressService: a waiting first-entry event comes with
+				-- the gate once the first ten minutes are over.
+				if Gates.unlock(data, a1, config) then
+					local due = SeaEvents.due(data, config)
+					if due ~= nil then
+						Testkit.expectTrue(
+							data.stats.playSeconds >= QUIET_UNTIL,
+							`seed {seed} step {step}: a first-entry event at a gate in the first ten minutes`
+						)
+						grant(SeaEvents.reward(due, config), due)
+					end
+				end
 			elseif name == "Shipyard_Buy" then
 				if config.shipyard.goods[a1] ~= nil then
 					Shipyard.buyGoods(data, a1, config, items)
@@ -720,6 +756,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
+	Testkit.expectTrue(firstEntryGrants > 0, "no sequence got a first-entry event")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")
 	Testkit.expectTrue(furtherSeaEggs > 0, "no egg was bought past gate 2")

@@ -9,9 +9,11 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local NumberFormat = require(Shared.logic.NumberFormat)
 local Gates = require(Shared.logic.Gates)
+local SeaEvents = require(Shared.logic.SeaEvents)
 local config = require(Shared.data.config)
 local Remotes = require(script.Parent.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
+local RewardService = require(script.Parent.RewardService)
 local PlotService = require(script.Parent.Parent.World.PlotService)
 
 local ProgressService = {}
@@ -44,9 +46,24 @@ local function unlock(player: Player, seaId: number)
 	end
 	PlotService.syncPlot(player)
 	PlayerData.pushEvent(player, { kind = "gate_unlocked", seaId = result.seaId })
+	-- A waiting first-entry event comes now once the first ten minutes are
+	-- over (before that, with the first claims after them): its card
+	-- follows the gate's fanfare through the chest queue.
+	local data = PlayerData.get(player)
+	local due = data and SeaEvents.due(data, config)
+	if due ~= nil then
+		local grantedOk, parts = RewardService.grant(player, SeaEvents.reward(due, config), "chest", due)
+		if grantedOk then
+			PlayerData.pushEvent(player, {
+				kind = "chest",
+				chest = SeaEvents.eventOf(due, config),
+				parts = RewardService.summary(parts),
+			})
+		end
+	end
 	-- Studio only: play time at each gate (SPEC_ENGAGEMENT §2 timeline).
 	if RunService:IsStudio() then
-		local data = PlayerData.get(player)
+		data = PlayerData.get(player)
 		local played = if data ~= nil then NumberFormat.clock(data.stats.playSeconds) else "?"
 		print(`[Gates] sea {result.seaId} · play {played}`)
 	end

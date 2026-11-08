@@ -239,6 +239,11 @@ strings.chests = {
 		gold_chest = "Золотой сундук!",
 		cursed_chest = "Проклятый сундук!",
 		old_crab_chest = "Сундук Старого краба!",
+		-- First-entry events of the seas (SPEC_SYSTEMS §6.4).
+		monkey_find = "Подарок обезьяны!",
+		giant_oyster = "Жемчужина устрицы!",
+		caravan = "Караван!",
+		cave_chest = "Сундук из пещеры!",
 	},
 	coins = "+%s монет",
 	egg = "Яйцо: %s",
@@ -246,6 +251,8 @@ strings.chests = {
 	items = "%s ×%d",
 	luck = "Удача ×%d на %d мин",
 	coinsBoost = "Монеты ×%d на %d мин",
+	caravan = "Продажа ×%d на %d мин",
+	aurora = "Мутации ×%d на %d мин",
 	golden = "Золотой улов! Ценность ×5",
 	rainbow = "Радужный улов! Ценность ×20",
 }
@@ -253,6 +260,8 @@ strings.chests = {
 strings.boosts = {
 	luck = "Удача ×%d · %s",
 	coins = "Монеты ×%d · %s",
+	caravan = "Караван ×%d · %s",
+	aurora = "Сияние ×%d · %s",
 }
 
 strings.gates = {

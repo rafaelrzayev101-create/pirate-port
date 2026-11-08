@@ -173,6 +173,7 @@ config.seas = {
 	},
 	{
 		name = "BananaIsles",
+		firstEntryEvent = "monkey_find",
 		resourceId = "banana",
 		marketScope = "server",
 		gateCostToEnter = 1e3,
@@ -182,6 +183,7 @@ config.seas = {
 	},
 	{
 		name = "CoralReef",
+		firstEntryEvent = "giant_oyster",
 		resourceId = "pearl",
 		marketScope = "server",
 		gateCostToEnter = 1e4,
@@ -191,6 +193,7 @@ config.seas = {
 	},
 	{
 		name = "SpiceIslands",
+		firstEntryEvent = "caravan",
 		resourceId = "pepper",
 		marketScope = "server",
 		gateCostToEnter = 1e5,
@@ -200,6 +203,7 @@ config.seas = {
 	},
 	{
 		name = "IronCliffs",
+		firstEntryEvent = "cave_chest",
 		resourceId = "iron",
 		marketScope = "server",
 		gateCostToEnter = 1e6,
@@ -254,6 +258,31 @@ config.seas = {
 	},
 }
 
+-- A sea's event on its first entry (SPEC_SYSTEMS §6.4; stage 3 plan, part
+-- 3, decision 2): once per profile, on the gate purchase into the sea
+-- (Gates.unlock marks rewards["first_entry_s<n>"] "ready"); before
+-- ftue.quietEvents.untilSeconds of play it waits and comes with the first
+-- claims after it, one per trigger, lowest sea first (SeaEvents). Sea 1
+-- has none: its first voyage is the fixed 0:05-0:25 of SPEC_ENGAGEMENT §2.
+-- Sizes do not follow the voyage's value: coins are `nextGateShare` of the
+-- gate into the next sea, the same share in every sea, so the
+-- voyage/T(n) drift of the voyage value does not repeat. Seas 6-7 wait for
+-- the owner's question 6.
+config.seaEvents = {
+	-- Sea 2: a monkey brings a random item, a find of the sea's basic egg
+	-- pool at least rare (like an item from a chest).
+	monkey_find = { reward = { kind = "randomItem", minRarity = "rare" } },
+	-- Sea 3: a giant oyster with a pearl.
+	giant_oyster = { reward = { kind = "coins", nextGateShare = 0.05 } },
+	-- Sea 4: a caravan, sale x3 for 2 minutes (GAME_DESIGN §6). Its own
+	-- boost kind: instead of the other coin boosts while bigger, never
+	-- stretching them (Warehouse.saleMultiplier).
+	caravan = { reward = { kind = "boost", boost = "caravan", mult = 3, durationMinutes = 2 } },
+	-- Sea 5: a rockfall opens a cave with a chest of coins (not the gold
+	-- chest's table: its V would be the voyage's).
+	cave_chest = { reward = { kind = "coins", nextGateShare = 0.05 } },
+}
+
 -- SPEC_ENGAGEMENT §2, first minutes. `boost` is ftueBoost: it multiplies
 -- revenue from fish (sea 1's resource) until the first sale of sea-2 cargo
 -- and must stay below 5. 4.17 is the smallest value putting gate 2 at 3:00
@@ -303,7 +332,8 @@ config.ftue = {
 -- sea; the boat is the first ship and the second dock's boat, never sold.
 -- cargoFactor is k, the per-sea lever of SPEC_SYSTEMS §11 п. 3: 1 for the
 -- boat for good (the first ten minutes), the rest calibrated by
--- tools/sim/CalibrateReference.luau (stage 3 plan, part 1, decision 6:
+-- tools/sim/CalibrateReference.luau, with the seas' first-entry events
+-- (stage 3 plan, part 1, decision 6; part 3, decision 2:
 -- seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
@@ -320,50 +350,50 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 1.26,
+		cargoFactor = 1.09,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.40,
+		cargoFactor = 1.25,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.66,
+		cargoFactor = 1.46,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 2.19,
+		cargoFactor = 2.37,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 2.05,
+		cargoFactor = 1.99,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 1.47,
+		cargoFactor = 1.55,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 1.41,
+		cargoFactor = 1.37,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 1.41,
+		cargoFactor = 1.37,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},

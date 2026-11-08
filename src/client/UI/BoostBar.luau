@@ -23,7 +23,7 @@ local function refresh()
 	local lines = {}
 	if data ~= nil and data.boosts ~= nil then
 		local now = State.serverNow()
-		for _, name in { "luck", "coins" } do
+		for _, name in { "luck", "coins", "caravan", "aurora" } do
 			local boost = data.boosts[name]
 			if boost ~= nil and boost.expiresAt > now then
 				local left = math.floor(boost.expiresAt - now)

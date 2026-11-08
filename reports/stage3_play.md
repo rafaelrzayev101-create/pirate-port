@@ -250,3 +250,39 @@ review: a clone of each label at 14 px, wrapping, must fit its box
 Sample cards: gold pine «+75% груза»; plank_s2_common «+0,97% груза»;
 sail_s7_mythic rainbow «+1019% к скорости паруса / +102400 к силе флота»
 (temporary budget numbers, question 4).
+
+## Part 3, commit 2: a sea's event on its first entry
+
+`python3 tools/play/run_ftue.py --restart --minutes 16` (Studio profile
+reset; the pass now goes on until both first-entry events of seas 2 and 3
+came). Server timeline: gate 2 at 2:56, dock 4:01, crab 5:17, merge 5:32,
+gate 3 at 8:55; the sloop at 9:41. Chest cards in the order the server sent
+them (driver log):
+
+| Play | Claim | Cards | OK |
+| --- | --- | --- | --- |
+| 7:37 | a boat back after 7:30 | silver_chest (the scripted chest) | -- |
+| 10:19 | the first claim after 10:00 | monkey_find (sea 2's item: cannon_s2_rare) | PASS |
+| 10:41 | the next claim (the forced silver chest voyage) | silver_chest, then giant_oyster | PASS |
+
+No first-entry card before 10:00 although gates 2 and 3 were bought at 2:56
+and 8:55; one per claim; the event card last in its claim. Capture at
+10:24: «Подарок обезьяны!» / «Гравированная чугунная пушка» on the chest
+card, readable.
+
+`python3 tools/play/run_first_entry_check.py` (Stop and Play on that
+profile, then three claims; the cards of seas 2-5 by substitution on
+clones of the chest card's labels):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| sea 2: «Подарок обезьяны!» / «Легендарный канонир островов» | title 42 px, line 72 px | PASS |
+| sea 3: «Жемчужина устрицы!» / «+5K монет» | title 38 px, line 66 px | PASS |
+| sea 4: «Караван!» / «Продажа ×3 на 2 мин» | title 43 px, line 90 px | PASS |
+| sea 5: «Сундук из пещеры!» / «+500K монет» | title 43 px, line 52 px | PASS |
+| after Stop/Play the keys stay claimed | first_entry_s2 claimed, first_entry_s3 claimed | PASS |
+| no first-entry card in 3 claims after Stop/Play | chest cards: none | PASS |
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external, the
+Rojo plugin's sound). RequireCheck: all 55 server and 62 client modules
+load.

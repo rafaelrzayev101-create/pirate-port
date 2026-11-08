@@ -326,4 +326,121 @@ t:test("the validator catches broken budgets: off the rule, falling, rainbow, th
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
 
+t:test("the validator catches broken first-entry events", function()
+	local config = require("../src/shared/data/config")
+	local strings = require("../src/shared/data/strings")
+	local events = config.seaEvents
+	-- Each case breaks one rule, expects `needle`, and is undone.
+	local cases = {
+		{
+			"an event in sea 1",
+			"sea 1 has no first-entry event",
+			function()
+				config.seas[1].firstEntryEvent = "giant_oyster"
+			end,
+			function()
+				config.seas[1].firstEntryEvent = nil
+			end,
+		},
+		{
+			"a sea 2-5 without one",
+			"seas[4]: no firstEntryEvent",
+			function()
+				config.seas[4].firstEntryEvent = nil
+			end,
+			function()
+				config.seas[4].firstEntryEvent = "caravan"
+			end,
+		},
+		{
+			"an unknown event",
+			"is not in config.seaEvents",
+			function()
+				config.seas[5].firstEntryEvent = "no_such_event"
+				strings.chests.names.no_such_event = "?"
+			end,
+			function()
+				config.seas[5].firstEntryEvent = "cave_chest"
+				strings.chests.names.no_such_event = nil
+			end,
+		},
+		{
+			"no card title",
+			"no card title",
+			function()
+				strings.chests.names.giant_oyster = nil
+			end,
+			function()
+				strings.chests.names.giant_oyster = "Жемчужина устрицы!"
+			end,
+		},
+		{
+			"coins without a share",
+			"coins need nextGateShare",
+			function()
+				events.cave_chest.reward.nextGateShare = 0
+			end,
+			function()
+				events.cave_chest.reward.nextGateShare = 0.05
+			end,
+		},
+		{
+			"a boost with no profile field",
+			"has no profile field",
+			function()
+				events.caravan.reward.boost = "parade"
+			end,
+			function()
+				events.caravan.reward.boost = "caravan"
+			end,
+		},
+		{
+			"a fractional boost multiplier",
+			"whole number above 1",
+			function()
+				events.caravan.reward.mult = 2.5
+			end,
+			function()
+				events.caravan.reward.mult = 3
+			end,
+		},
+		{
+			"an aurora too big for the event table",
+			"leaves no chance for nothing",
+			function()
+				events.caravan.reward.boost = "aurora"
+				events.caravan.reward.mult = 50
+			end,
+			function()
+				events.caravan.reward.boost = "caravan"
+				events.caravan.reward.mult = 3
+			end,
+		},
+		{
+			"a reward kind the game doesn't grant",
+			"is not one the game grants",
+			function()
+				events.monkey_find.reward.kind = "pet"
+			end,
+			function()
+				events.monkey_find.reward.kind = "randomItem"
+			end,
+		},
+	}
+	for _, case in cases do
+		local label, needle, breakIt, undo = case[1], case[2], case[3], case[4]
+		local ok, err = pcall(function()
+			breakIt()
+			local found = false
+			for _, message in Validate.run() do
+				found = found or string.find(message, needle, 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{label}: no "{needle}"`)
+		end)
+		undo()
+		Testkit.expectTrue(ok, tostring(err))
+	end
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t

@@ -420,6 +420,80 @@ function Validate.run(): { string }
 		end
 	end
 
+	-- First-entry events (SPEC_SYSTEMS §6.4; stage 3 plan, part 3,
+	-- decision 2): sea 1 has none, seas 2-5 have one (6-7 with the owner's
+	-- question 6), each names an event of config.seaEvents with a reward
+	-- the game can grant, a card title and, for a boost, a profile field.
+	local template = ProfileSchema.template()
+	local REWARD_KINDS = { coins = true, randomItem = true, boost = true }
+	if config.seas[1].firstEntryEvent ~= nil then
+		problem("seas[1]: sea 1 has no first-entry event (its first voyage is the game's start)")
+	end
+	local usedEvents = {}
+	for seaId, sea in config.seas do
+		local eventId = sea.firstEntryEvent
+		if eventId == nil and seaId >= 2 and seaId <= 5 then
+			problem(`seas[{seaId}]: no firstEntryEvent`)
+		end
+		if eventId ~= nil then
+			if usedEvents[eventId] ~= nil then
+				problem(`seas[{seaId}]: firstEntryEvent {eventId} also in sea {usedEvents[eventId]}`)
+			end
+			usedEvents[eventId] = seaId
+			local def = config.seaEvents[eventId]
+			if def == nil then
+				problem(`seas[{seaId}]: firstEntryEvent {eventId} is not in config.seaEvents`)
+			end
+			if strings.chests.names[eventId] == nil then
+				problem(`seas[{seaId}]: no card title strings.chests.names.{eventId}`)
+			end
+			if config.seas[seaId + 1] == nil or config.seas[seaId + 1].gateCostToEnter == nil then
+				problem(`seas[{seaId}]: no next gate for the event's share`)
+			end
+		end
+	end
+	for eventId, def in config.seaEvents do
+		local where = `seaEvents.{eventId}`
+		local reward = def.reward or {}
+		if usedEvents[eventId] == nil then
+			problem(`{where}: no sea uses it`)
+		end
+		if not REWARD_KINDS[reward.kind] then
+			problem(`{where}: reward kind {tostring(reward.kind)} is not one the game grants`)
+		elseif reward.kind == "coins" then
+			if type(reward.nextGateShare) ~= "number" or reward.nextGateShare <= 0 or reward.nextGateShare >= 1 then
+				problem(`{where}: coins need nextGateShare in (0, 1)`)
+			end
+		elseif reward.kind == "randomItem" then
+			if not isRarity(reward.minRarity) then
+				problem(`{where}: randomItem needs a minRarity`)
+			end
+		elseif reward.kind == "boost" then
+			if template.boosts[reward.boost] == nil or strings.boosts[reward.boost] == nil then
+				problem(`{where}: boost {tostring(reward.boost)} has no profile field or bar line`)
+			end
+			if strings.chests[reward.boost] == nil and reward.boost ~= "luck" and reward.boost ~= "coins" then
+				problem(`{where}: boost {tostring(reward.boost)} has no card line`)
+			end
+			-- Whole: the bar and the card print it with %d.
+			if type(reward.mult) ~= "number" or reward.mult <= 1 or reward.mult % 1 ~= 0 then
+				problem(`{where}: boost mult must be a whole number above 1`)
+			end
+			-- The aurora's rise must leave "nothing" a chance (VoyageEvents.chances).
+			local chances = config.voyage.eventChances
+			if
+				reward.boost == "aurora"
+				and type(reward.mult) == "number"
+				and (reward.mult - 1) * (chances.golden_mutation + chances.rainbow_mutation) > chances.nothing
+			then
+				problem(`{where}: aurora mult leaves no chance for nothing`)
+			end
+			if type(reward.durationMinutes) ~= "number" or reward.durationMinutes <= 0 then
+				problem(`{where}: boost needs durationMinutes`)
+			end
+		end
+	end
+
 	-- Icon ids: empty (no icon yet) or an uploaded image; every icon the
 	-- interface asks for is present.
 	for _, name in { "shipyard", "eggs", "inventory", "coin" } do

@@ -80,17 +80,19 @@ function Warehouse.firstSaleDue(data, cfg): string?
 	return nil
 end
 
--- Revenue multiplier for this sale apart from mutations.
+local function activeMult(boost, now: number): number
+	return if boost ~= nil and boost.expiresAt > now then boost.mult else 1
+end
+
+-- Revenue multiplier for this sale apart from mutations. The caravan (sea
+-- 4's first-entry event) replaces the coins boost while it is bigger and
+-- never stretches it (stage 3 plan, part 3, decision 2).
 function Warehouse.saleMultiplier(data, seaId: number, now: number, cfg): number
 	local multiplier = 1
 	if seaId == 1 and not data.flags.ftueBoostEnded then
 		multiplier *= cfg.ftue.boost
 	end
-	local coinsBoost = data.boosts.coins
-	if coinsBoost ~= nil and coinsBoost.expiresAt > now then
-		multiplier *= coinsBoost.mult
-	end
-	return multiplier
+	return multiplier * math.max(activeMult(data.boosts.coins, now), activeMult(data.boosts.caravan, now))
 end
 
 -- Sells `amount` units (or "all") of `resourceId`. `S` is that resource's

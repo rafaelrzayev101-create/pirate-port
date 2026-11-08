@@ -31,6 +31,7 @@ local Gates = require("../../src/shared/logic/Gates")
 local Boss = require("../../src/shared/logic/Boss")
 local Rewards = require("../../src/shared/logic/Rewards")
 local FtueEvents = require("../../src/shared/logic/FtueEvents")
+local SeaEvents = require("../../src/shared/logic/SeaEvents")
 local Market = require("../../src/shared/logic/Market")
 local EggShop = require("../../src/shared/logic/EggShop")
 local Budget = require("../../src/shared/logic/Budget")
@@ -186,6 +187,17 @@ function Ftue.simulate(opts: Options)
 		})
 	end
 
+	-- A waiting first-entry event of a sea, as the game grants it (a
+	-- voyage's first unload, a gate purchase): never before 10:00.
+	local function grantSeaEvent(player, t: number)
+		local due = SeaEvents.due(player.data, cfg)
+		if due ~= nil then
+			grant(player, SeaEvents.reward(due, cfg), t, due)
+			player.marks.seaEvents = player.marks.seaEvents or {}
+			table.insert(player.marks.seaEvents, t)
+		end
+	end
+
 	local function claim(player, shipId: string, t: number)
 		local data = player.data
 		local ok, result = Ships.claim(data, shipId, T0 + t, cfg)
@@ -204,6 +216,7 @@ function Ftue.simulate(opts: Options)
 			if cfg.voyage.chestContents[result.event] ~= nil then
 				grant(player, Rewards.fromChest(result.event, V, player.rng, cfg), t, result.seaId)
 			end
+			grantSeaEvent(player, t)
 		end
 		-- The first sale is the server's (config), later ones the player's.
 		local firstSale = player.data.stats.sales == 0 and #player.sales == 0
@@ -496,6 +509,7 @@ function Ftue.simulate(opts: Options)
 				marks[`gate{nextSea}At`] = t
 				marks[`incomeGate{nextSea}`] = { before = before, after = fleetIncome(player, t) }
 				marks.gateWait = nil
+				grantSeaEvent(player, t)
 			end
 		elseif not affordable and data.seaUnlocked == 2 then
 			local kind = if opts.purchases == "greedy"
@@ -553,6 +567,14 @@ function Ftue.simulate(opts: Options)
 
 	local results = {}
 	for _, player in players do
+		-- First-entry events marked by the gates (waiting or given).
+		local marked = 0
+		for seaId = 2, 3 do
+			if player.data.rewards[SeaEvents.keyFor(seaId)] ~= nil then
+				marked += 1
+			end
+		end
+		player.marks.seaEventsMarked = marked
 		table.insert(results, {
 			marks = player.marks,
 			gate2At = player.marks.gate2At or math.huge,
@@ -568,7 +590,19 @@ end
 -- a server counts). `powers`: fleet power at the first try at the crab,
 -- one per player who got that far; `fights`: when the crab was beaten.
 function Ftue.distribution(opts: Options, seeds: number)
-	local out = { gate2 = {}, gate3 = {}, powers = {}, fights = {}, chests = {}, rebuilds = {} }
+	local out = {
+		gate2 = {},
+		gate3 = {},
+		powers = {},
+		fights = {},
+		chests = {},
+		rebuilds = {},
+		-- First-entry events given before 10:00 (must stay 0), and players
+		-- whose gates 2 and 3 both marked theirs.
+		seaEventsEarly = 0,
+		seaEventsMarked = 0,
+		players = 0,
+	}
 	-- Owner's invariant: the least "after / before" income ratio of each
 	-- event over every player, and the most fish left when the boost ends.
 	local income = { incomeGate2 = math.huge, incomeBoostEnd = math.huge, incomeGate3 = math.huge, fish = 0 }
@@ -588,6 +622,15 @@ function Ftue.distribution(opts: Options, seeds: number)
 				table.insert(out.chests, result.marks.scriptedChestAt)
 			end
 			table.insert(out.rebuilds, result.marks.rebuildAt or math.huge)
+			out.players += 1
+			for _, at in result.marks.seaEvents or {} do
+				if at < config.ftue.quietEvents.untilSeconds then
+					out.seaEventsEarly += 1
+				end
+			end
+			if result.marks.seaEventsMarked == 2 then
+				out.seaEventsMarked += 1
+			end
 			for key in income do
 				local event = result.marks[key]
 				if event ~= nil then
@@ -600,7 +643,9 @@ function Ftue.distribution(opts: Options, seeds: number)
 		end
 	end
 	for _, list in out do
-		table.sort(list)
+		if type(list) == "table" then
+			table.sort(list)
+		end
 	end
 	out.income = income
 	return out
@@ -742,6 +787,9 @@ function Ftue.run()
 		end
 	end
 	local eggOk = #eggsChosen == 0
+	-- A sea's first-entry event (stage 3 plan, part 3, decision 2): gates
+	-- 2 and 3 mark theirs, none comes before 10:00.
+	local seaEventsOk = current.seaEventsEarly == 0 and current.seaEventsMarked == current.players
 	-- Whatever the luck (the greedy run is one seed): the egg's upper bound
 	-- (every find in an empty slot, Budget.eggGain) against the SPEC §1
 	-- threshold c / G of the gate after it -- sea 2 with one boat; sea 3 on
@@ -874,6 +922,14 @@ function Ftue.run()
 			"| No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | %s | none | %s |",
 			if eggOk then "none" else table.concat(eggsChosen, ", "),
 			verdict(eggOk)
+		),
+		string.format(
+			"| First-entry events of seas 2-3: given before %d:00 / gates 2 and 3 marked both (players) | %d / %d of %d | 0 / all | %s |",
+			config.ftue.quietEvents.untilSeconds // 60,
+			current.seaEventsEarly,
+			current.seaEventsMarked,
+			current.players,
+			verdict(seaEventsOk)
 		),
 		string.format(
 			"| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 %.2f%% vs %.1f%%; sea 3 %.2f%% vs %.1f%% (on the sloop, %.0f%% of the fleet's coins) | below | %s |",
@@ -1206,6 +1262,7 @@ function Ftue.run()
 		and crowdInside
 		and incomeOk
 		and eggOk
+		and seaEventsOk
 		and boundOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")

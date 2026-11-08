@@ -25,6 +25,17 @@
 --     sea it left for.
 -- Chests, mutations and the chest pity as before; an egg from a chest is
 -- counted as coins at the egg's price (part 2 replaces this).
+--
+-- A sea's first-entry event (stage 3 plan, part 3, decision 2) through the
+-- game's SeaEvents: the gate marks it, it waits until 10:00 of play and
+-- comes with a gate or a return, one per trigger. Coins are coins, an item
+-- counts at its sell value (like a chest's), the caravan multiplies sales
+-- (the bigger of it and a chest's coins boost), the aurora multiplies the
+-- mutation chances of departures. The income invariant at a gate is
+-- counted without these boosts (minIncomeRatio) and with them
+-- (minIncomeRatioBoosted). The caravan's coins over the coins boost count
+-- in the sea's first-entry share; the aurora's expected extra value is
+-- kept per trajectory for the report.
 
 local Market = require("../../src/shared/logic/Market")
 local Ships = require("../../src/shared/logic/Ships")
@@ -33,6 +44,7 @@ local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Chests = require("../../src/shared/logic/Chests")
 local Economy = require("../../src/shared/logic/Economy")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
+local SeaEvents = require("../../src/shared/logic/SeaEvents")
 
 local ReferenceModel = {}
 
@@ -47,6 +59,7 @@ export type Options = {
 	rebuild: ("always" | "never")?, -- default "always"
 	skipClassSea: number?, -- SPEC_SYSTEMS §11 sim 8: no rebuild in this sea
 	events: boolean?, -- voyage events and chests; default true
+	seaEvents: boolean?, -- the seas' first-entry events; default true
 	maxMinutes: number?, -- a trajectory stops after this much play
 	-- When given (one trial), "sell <sea> <t>", "rebuild <class> <t>" and
 	-- "depart <sea> <t>" in order, for the test of the claim -> sell ->
@@ -67,6 +80,7 @@ export type Row = {
 	speedLevel: number,
 	unitsPerMinute: number,
 	chestShare: number,
+	seaEventShare: number, -- share of the sea's income from first-entry events
 	-- Spread over the trials (the mean is measuredMinutes).
 	medianMinutes: number,
 	p10Minutes: number,
@@ -107,6 +121,7 @@ local function runTrajectory(opts: Options, rng)
 	local K = cfg.market.K
 	local decay = cfg.market.decayPerMinute
 	local events = opts.events ~= false
+	local seaEvents = opts.seaEvents ~= false
 	local maxSeconds = (opts.maxMinutes or math.huge) * 60
 
 	-- A profile shape for the game's Ships functions.
@@ -118,7 +133,7 @@ local function runTrajectory(opts: Options, rng)
 				return shared
 			end,
 		})
-	local data = { upgrades = upgrades, seaUnlocked = 1 }
+	local data = { upgrades = upgrades, seaUnlocked = 1, rewards = {}, stats = { playSeconds = 0 } }
 	local function levels(class: string)
 		if not opts.resetLevelsPerSea then
 			return shared
@@ -136,6 +151,8 @@ local function runTrajectory(opts: Options, rng)
 	local S, lastSaleAt = {}, {}
 	local chestPity = 0
 	local boostUntil, boostMult = -1, 1
+	local caravanUntil, caravanMult = -1, 1
+	local auroraUntil, auroraMult = -1, 1
 	local ships = {}
 	data.ships = ships -- the fleet the game's income function sums over
 	local sales = {} -- { at, sea, qty, mult }
@@ -146,8 +163,15 @@ local function runTrajectory(opts: Options, rng)
 		rebuildMinutes = {},
 		units = {}, -- units of sea n's own resource sold while n was the furthest
 		chestValue = {},
+		seaEventValue = {},
+		-- The caravan's coins over what the coins boost alone would give,
+		-- and the aurora's expected extra value at departure (the mutation
+		-- chances' rise x the mutations' extra value of that voyage).
+		caravanCoins = 0,
+		auroraExpected = 0,
 		income = {},
 		minIncomeRatio = math.huge,
+		minIncomeRatioBoosted = math.huge,
 	}
 
 	local function supplyNow(seaId: number): number
@@ -174,8 +198,16 @@ local function runTrajectory(opts: Options, rng)
 		local sea = Ships.routeSea(data, ship, cfg)
 		note(`depart {sea}`)
 		local event = "nothing"
+		local mutationMult = if t < auroraUntil then auroraMult else 1
+		if events and mutationMult > 1 then
+			local chances, extra = cfg.voyage.eventChances, cfg.voyage.mutationMultiplier
+			local perValue = chances.golden_mutation * (extra.golden_mutation - 1)
+				+ chances.rainbow_mutation * (extra.rainbow_mutation - 1)
+			local V = Ships.cargoUnits(data, ship, sea, cfg, NO_ITEMS) * cfg.seas[sea].baseValue
+			result.auroraExpected += (mutationMult - 1) * perValue * V
+		end
 		if events then
-			local rolled = VoyageEvents.roll(rng, chestPity, cfg)
+			local rolled = VoyageEvents.roll(rng, chestPity, cfg, mutationMult)
 			chestPity = rolled.chestPityNext
 			event = rolled.outcome
 		end
@@ -189,6 +221,42 @@ local function runTrajectory(opts: Options, rng)
 		}
 	end
 
+	-- As Warehouse.saleMultiplier: the bigger of the coins boost and the
+	-- caravan.
+	local function saleBoost(): number
+		return math.max(if t < boostUntil then boostMult else 1, if t < caravanUntil then caravanMult else 1)
+	end
+
+	-- A waiting first-entry event, granted as the game does (SeaEvents).
+	local function grantSeaEvent()
+		if not seaEvents then
+			return
+		end
+		data.stats.playSeconds = t
+		local due = SeaEvents.due(data, cfg)
+		if due == nil then
+			return
+		end
+		local reward = SeaEvents.reward(due, cfg)
+		data.rewards[reward.key] = "claimed"
+		local value = 0
+		if reward.kind == "coins" then
+			value = reward.amount
+		elseif reward.kind == "randomItem" then
+			value = Economy.sellValue(reward.minRarity, "normal", due, cfg)
+		elseif reward.kind == "boost" and reward.boost == "caravan" then
+			caravanUntil, caravanMult = t + reward.durationMinutes * 60, reward.mult
+		elseif reward.kind == "boost" and reward.boost == "aurora" then
+			auroraUntil, auroraMult = t + reward.durationMinutes * 60, reward.mult
+		else
+			error(`the reference has no rule for a {reward.kind} first-entry event`)
+		end
+		coins += value
+		local m = data.seaUnlocked
+		result.seaEventValue[m] = (result.seaEventValue[m] or 0) + value
+		result.income[m] = (result.income[m] or 0) + value
+	end
+
 	local function sell(sale)
 		local s = sale.sea
 		note(`sell {s}`)
@@ -196,13 +264,18 @@ local function runTrajectory(opts: Options, rng)
 		lastSaleAt[s] = t
 		local revenue, newS = Market.sell(S[s], sale.qty, cfg.seas[s].baseValue, K)
 		S[s] = newS
-		revenue *= sale.mult
-		if t < boostUntil then
-			revenue *= boostMult
-		end
+		local plain = revenue * sale.mult
+		local boost = saleBoost()
+		revenue = plain * boost
 		coins += revenue
 		local m = data.seaUnlocked
 		result.income[m] = (result.income[m] or 0) + revenue
+		-- The caravan's part: over what the coins boost alone gives.
+		local caravanPart = plain * (boost - (if t < boostUntil then boostMult else 1))
+		if caravanPart > 0 then
+			result.caravanCoins += caravanPart
+			result.seaEventValue[m] = (result.seaEventValue[m] or 0) + caravanPart
+		end
 		if s == m then
 			result.units[m] = (result.units[m] or 0) + sale.qty
 		end
@@ -229,12 +302,18 @@ local function runTrajectory(opts: Options, rng)
 			result.seaMinutes[m] = (t - seaStart) / 60
 			local classLevels = levels(Ships.classForSea(m, cfg))
 			result.levelsAtGate[m] = { cargo = classLevels.cargo, speed = classLevels.speed }
-			-- Owner's invariant: income right before and after the gate.
+			-- Owner's invariant: income right before and after the gate,
+			-- without the events' boosts and with them.
 			local before = income()
+			local boostBefore = saleBoost()
 			data.seaUnlocked = m + 1
+			SeaEvents.markReady(data, m + 1, cfg)
+			grantSeaEvent()
 			local after = income()
 			if before > 0 then
 				result.minIncomeRatio = math.min(result.minIncomeRatio, after / before)
+				result.minIncomeRatioBoosted =
+					math.min(result.minIncomeRatioBoosted, after * saleBoost() / (before * boostBefore))
 			end
 			seaStart = t
 			if data.seaUnlocked == 2 then
@@ -379,6 +458,7 @@ local function runTrajectory(opts: Options, rng)
 				result.chestValue[m] = (result.chestValue[m] or 0) + value
 				result.income[m] = (result.income[m] or 0) + value
 			end
+			grantSeaEvent()
 			sellDue()
 			checkGate()
 			tryPurchases(ship)
@@ -410,15 +490,23 @@ function ReferenceModel.run(opts: Options): {
 	cumulativeToSea7: number?,
 	cumulativeSpread: Spread?,
 	minIncomeRatio: number,
+	minIncomeRatioBoosted: number,
+	-- Per trajectory: the caravan's coins and the aurora's expected value.
+	caravanCoins: { number },
+	auroraExpected: { number },
 }
 	local perSea: { [number]: { number } } = {}
 	local sums = {}
 	local cumulative: { number } = {}
-	local minRatio = math.huge
+	local minRatio, minRatioBoosted = math.huge, math.huge
+	local caravanCoins, auroraExpected = {}, {}
 	for trial = 1, opts.trials do
 		local rng = ReferenceModel.makeRng(opts.seedBase + trial)
 		local result = runTrajectory(opts, rng)
+		table.insert(caravanCoins, result.caravanCoins)
+		table.insert(auroraExpected, result.auroraExpected)
 		minRatio = math.min(minRatio, result.minIncomeRatio)
+		minRatioBoosted = math.min(minRatioBoosted, result.minIncomeRatioBoosted)
 		local total = 0
 		for seaIndex = 1, opts.lastSea do
 			local minutes = result.seaMinutes[seaIndex]
@@ -431,6 +519,7 @@ function ReferenceModel.run(opts: Options): {
 					speed = 0,
 					units = 0,
 					chestShare = 0,
+					seaEventShare = 0,
 					allRebuilt = 0,
 					firstRebuild = {},
 				}
@@ -447,6 +536,7 @@ function ReferenceModel.run(opts: Options): {
 				sum.units += if minutes > 0 then (result.units[seaIndex] or 0) / minutes else 0
 				local income = result.income[seaIndex] or 0
 				sum.chestShare += if income > 0 then (result.chestValue[seaIndex] or 0) / income else 0
+				sum.seaEventShare += if income > 0 then (result.seaEventValue[seaIndex] or 0) / income else 0
 				total += minutes
 				if seaIndex == 6 then
 					table.insert(cumulative, total)
@@ -490,6 +580,7 @@ function ReferenceModel.run(opts: Options): {
 			speedLevel = sum.speed / n,
 			unitsPerMinute = sum.units / n,
 			chestShare = sum.chestShare / n,
+			seaEventShare = sum.seaEventShare / n,
 			allRebuiltShare = sum.allRebuilt / opts.trials,
 			firstRebuildMinute = if #sum.firstRebuild > 0
 				then ReferenceModel.spreadOf(sum.firstRebuild).median
@@ -505,6 +596,9 @@ function ReferenceModel.run(opts: Options): {
 		cumulativeToSea7 = if opts.lastSea >= 6 and complete then cumulativeSum / #cumulative else nil,
 		cumulativeSpread = if opts.lastSea >= 6 and complete then ReferenceModel.spreadOf(cumulative) else nil,
 		minIncomeRatio = minRatio,
+		minIncomeRatioBoosted = minRatioBoosted,
+		caravanCoins = caravanCoins,
+		auroraExpected = auroraExpected,
 	}
 end
 
