@@ -1,5 +1,6 @@
 -- The egg shop window: the free egg of the first minutes when it is ready,
--- and the sea-1 basic egg for coins with its pity countdown. "Шансы" is a
+-- and the basic egg of every open sea for coins, the furthest first, each
+-- with its pity countdown. "Шансы" is a
 -- stub for now (stage 2 plan): coin eggs aren't paid randomness until
 -- coins can be bought for Robux, when the real odds window lands.
 
@@ -163,24 +164,39 @@ function EggPanel.refresh()
 			end,
 		})
 	end
-	local egg = eggs.egg_s1_basic
-	local price = EggShop.price(egg, config)
-	local pityLeft = config.eggs.pity[egg.tier].guaranteeAfter - ((data.pity or {})[egg.id] or 0)
-	eggCard(2, {
-		name = "BasicEgg",
-		title = Strings.eggs.names[egg.id] or egg.id,
-		line = Strings.eggs.shopLine,
-		pity = string.format(Strings.eggs.pity, pityLeft),
-		eggColor = Theme.egg.basic,
-		enabled = data.coins >= price,
-		reason = Strings.refused.not_enough_coins,
-		buttonText = NumberFormat.short(price),
-		withOdds = true,
-		onOpen = function()
-			panel.close()
-			State.send("Egg_Open", egg.id, 1)
-		end,
-	})
+	-- The shop's eggs of every open sea, the furthest first (stage 3 plan,
+	-- part 2, decision 7): all at the furthest sea's price, the old ones
+	-- marked "для коллекции" (owner's answer 2).
+	local shop = {}
+	for _, egg in eggs do
+		if egg.inShop and egg.seaId <= data.seaUnlocked then
+			table.insert(shop, egg)
+		end
+	end
+	table.sort(shop, function(a, b)
+		return a.seaId > b.seaId
+	end)
+	for index, egg in shop do
+		local price = EggShop.price(egg, data, config)
+		local pityLeft = config.eggs.pity[egg.tier].guaranteeAfter - ((data.pity or {})[egg.id] or 0)
+		local current = egg.seaId == data.seaUnlocked
+		eggCard(1 + index, {
+			-- The furthest sea's row keeps the name the checks look for.
+			name = if index == 1 then "BasicEgg" else `BasicEgg_s{egg.seaId}`,
+			title = Strings.eggs.names[egg.id] or egg.id,
+			line = if current then Strings.eggs.shopLine else Strings.eggs.forCollection,
+			pity = string.format(Strings.eggs.pity, pityLeft),
+			eggColor = Theme.egg.basic,
+			enabled = data.coins >= price,
+			reason = Strings.refused.not_enough_coins,
+			buttonText = NumberFormat.short(price),
+			withOdds = true,
+			onOpen = function()
+				panel.close()
+				State.send("Egg_Open", egg.id, 1)
+			end,
+		})
+	end
 end
 
 function EggPanel.open()

@@ -18,8 +18,14 @@ export type RNGLike = { NextNumber: (self: RNGLike) -> number }
 EggShop.ALLOWED_COUNTS = { [1] = true }
 EggShop.MAX_LUCK = 10 -- SPEC_SYSTEMS §4: luck sources are capped at x10
 
-function EggShop.price(egg, cfg): number
-	return math.floor(Economy.eggPrice(egg.seaId, egg.tier, cfg) + 0.5)
+-- An egg of any open sea costs as the egg of the same tier of the
+-- furthest open sea (owner's answer 2, stage 3 plan, part 2, decision 7),
+-- as a level's price goes by the furthest sea (GAME_DESIGN §13): old eggs
+-- are for the collection, not a cheap way to old items. Item sale still
+-- goes by the item's own sea (Economy.sellValue).
+function EggShop.price(egg, data, cfg): number
+	local seaId = math.max(egg.seaId, data.seaUnlocked)
+	return math.floor(Economy.eggPrice(seaId, egg.tier, cfg) + 0.5)
 end
 
 -- The player's luck: the product of its sources, capped at 10 (SPEC_SYSTEMS
@@ -76,7 +82,11 @@ function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggD
 	if not EggShop.ALLOWED_COUNTS[count] then
 		return false, "count_not_available", true
 	end
-	local price = EggShop.price(egg, cfg)
+	-- An egg beyond the furthest open sea: no honest client offers it.
+	if egg.seaId > data.seaUnlocked then
+		return false, "egg_locked", true
+	end
+	local price = EggShop.price(egg, data, cfg)
 	if data.coins < price then
 		return false, "not_enough_coins"
 	end

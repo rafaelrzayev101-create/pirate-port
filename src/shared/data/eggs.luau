@@ -1,6 +1,7 @@
 -- Egg definitions (SPEC_SYSTEMS §2), checked by tools/validate. Rarity
--- weights and pity come from config.eggs by tier; the price is
--- round(Economy.eggPrice(seaId, tier)) -- 111 for the sea-1 basic egg.
+-- weights and pity come from config.eggs by tier; the shop price is the
+-- same tier's egg of the player's furthest open sea (EggShop.price:
+-- 111 for the sea-1 basic egg in sea 1, 556 from gate 2).
 -- The shop sells the basic egg; silver and gold sea-1 eggs come from
 -- voyage chests. All three share the stage 2 sea-1 pool.
 

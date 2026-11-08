@@ -4,6 +4,7 @@ local ProfileSchema = require("../src/shared/logic/ProfileSchema")
 local config = require("../src/shared/data/config")
 local items = require("../src/shared/data/items")
 local eggs = require("../src/shared/data/eggs")
+local Economy = require("../src/shared/logic/Economy")
 
 local t = Testkit.new("EggShop")
 
@@ -28,7 +29,84 @@ local function rich()
 end
 
 t:test("the sea-1 basic egg costs 111 (20 s of reference income)", function()
-	Testkit.expectEqual(EggShop.price(eggs.egg_s1_basic, config), 111)
+	Testkit.expectEqual(EggShop.price(eggs.egg_s1_basic, ProfileSchema.template(), config), 111)
+end)
+
+-- Eggs of past seas (owner's answer 2; stage 3 plan, part 2, decision 7).
+local SEA2_EGG = { id = "egg_s2_test", seaId = 2, tier = "basic", inShop = true, pool = eggs.egg_s1_basic.pool }
+local SEA4_EGG = { id = "egg_s4_test", seaId = 4, tier = "basic", inShop = true, pool = eggs.egg_s1_basic.pool }
+
+t:test("an old egg costs as the furthest sea's: the sea-1 egg is 556 after gate 2", function()
+	local data = ProfileSchema.template()
+	data.seaUnlocked = 2
+	Testkit.expectEqual(EggShop.price(eggs.egg_s1_basic, data, config), 556)
+	data.seaUnlocked = 3
+	Testkit.expectEqual(EggShop.price(SEA2_EGG, data, config), math.floor(Economy.eggPrice(3, "basic", config) + 0.5))
+	Testkit.expectEqual(EggShop.price(SEA2_EGG, data, config), 2778)
+end)
+
+t:test("buying an old egg pays the furthest sea's price", function()
+	local data = rich()
+	data.seaUnlocked = 2
+	local ok, result = EggShop.buy(data, "egg_s1_basic", 1, queueRng({ 0.5, 0.0, 0.5, 0.0 }), config, eggs, NOW, items)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectEqual(result.price, 556)
+	Testkit.expectEqual(data.coins, 10_000 - 556)
+end)
+
+t:test("an egg beyond the furthest open sea is egg_locked, a strike, and changes nothing", function()
+	local data = rich()
+	data.seaUnlocked = 3
+	local defs = table.clone(eggs)
+	defs[SEA4_EGG.id] = SEA4_EGG
+	local before = ProfileSchema.deepCopy(data)
+	local ok, reason, invalid = EggShop.buy(data, SEA4_EGG.id, 1, queueRng({ 0.5 }), config, defs, NOW, items)
+	Testkit.expectTrue(not ok)
+	Testkit.expectEqual(reason, "egg_locked")
+	Testkit.expectEqual(invalid, true)
+	-- Nothing in the profile changed.
+	local function same(a: any, b: any): boolean
+		if type(a) ~= "table" or type(b) ~= "table" then
+			return a == b
+		end
+		for key, value in a do
+			if not same(value, b[key]) then
+				return false
+			end
+		end
+		for key in b do
+			if a[key] == nil then
+				return false
+			end
+		end
+		return true
+	end
+	Testkit.expectTrue(same(data, before), "the profile is unchanged")
+end)
+
+t:test("one coin short of the furthest sea's price: not_enough_coins, no strike", function()
+	local data = rich()
+	data.seaUnlocked = 2
+	data.coins = 555
+	local ok, reason, invalid = EggShop.buy(data, "egg_s1_basic", 1, queueRng({ 0.5 }), config, eggs, NOW, items)
+	Testkit.expectTrue(not ok)
+	Testkit.expectEqual(reason, "not_enough_coins")
+	Testkit.expectTrue(invalid ~= true)
+	Testkit.expectEqual(data.coins, 555)
+end)
+
+t:test("selling an item goes by its own sea's egg, not the shop's price (owner's answer 2)", function()
+	local data = ProfileSchema.template()
+	data.seaUnlocked = 5
+	-- In the shop the sea-2 egg costs as sea 5's ...
+	Testkit.expectEqual(EggShop.price(SEA2_EGG, data, config), math.floor(Economy.eggPrice(5, "basic", config) + 0.5))
+	-- ... but a sea-2 common sells for 10% of sea 2's basic egg.
+	Testkit.expectClose(
+		Economy.sellValue("common", "normal", 2, config),
+		0.1 * Economy.eggPrice(2, "basic", config),
+		1e-9
+	)
+	Testkit.expectClose(Economy.sellValue("common", "normal", 2, config), 55.55, 1e-6)
 end)
 
 t:test("buying an egg pays, rolls, adds the item and marks it new", function()

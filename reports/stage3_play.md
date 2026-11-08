@@ -133,3 +133,11 @@ so it needs a restart):
   1437x561, 1272x383 and the phone;
 - `tools/play/class_clearance.lua`: every class's placeholder at both docks
   against the plots.
+
+## Part 2, commit 3a: eggs of past seas at the furthest sea's price
+
+Waiting for Play: `python3 tools/play/run_egg_window.py`
+(tools/play/egg_window.lua) on the Studio profile (sea 3 open): the sea-1
+egg row shows 2.77K (NumberFormat.short truncates 2 778) and «Для коллекции»,
+every text of the row is at least 14 px, and pressing the row's «Открыть»
+takes exactly 2 778.

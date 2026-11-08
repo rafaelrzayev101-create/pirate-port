@@ -170,6 +170,8 @@ strings.eggs = {
 		egg_s1_gold = "Золотое яйцо",
 	},
 	shopLine = "Мачты, паруса, пушки и экипаж",
+	-- An egg of a past sea: for the catalog, at the furthest sea's price.
+	forCollection = "Для коллекции",
 	pity = "Легендарный гарантирован через %d",
 	odds = "Шансы",
 	oddsSoon = "Окно шансов скоро появится",

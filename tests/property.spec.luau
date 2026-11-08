@@ -254,6 +254,8 @@ local speedySends, speedyMerges = 0, 0
 -- Departures to a sea nearer than the furthest open one (a ship of an
 -- older class keeps its own sea): the route rule is exercised.
 local nearerRouteSends = 0
+-- Eggs bought past gate 2, at the furthest sea's price.
+local furtherSeaEggs = 0
 -- Eggs bought with luck above 1 from a cook (the sequences must reach it).
 local luckyEggs = 0
 
@@ -617,8 +619,19 @@ local function runSequence(seed: number)
 				end
 			elseif name == "Egg_Open" then
 				local luckBefore = EggShop.luck(data, now, config, items)
-				if EggShop.buy(data, a1, a2, rng, config, eggs, now, items) and luckBefore > 1 then
+				local coinsBefore = data.coins
+				local egg = eggs[a1]
+				local price = if egg ~= nil then EggShop.price(egg, data, config) else nil
+				local bought = EggShop.buy(data, a1, a2, rng, config, eggs, now, items)
+				if bought then
+					-- Paid exactly the price of the moment (the furthest sea's).
+					Testkit.expectEqual(coinsBefore - data.coins, price, `seed {seed}: egg price`)
+				end
+				if bought and luckBefore > 1 then
 					luckyEggs += 1
+				end
+				if bought and data.seaUnlocked >= 2 then
+					furtherSeaEggs += 1
 				end
 			elseif name == "Item_Merge" then
 				if Items.merge(data, a1, a2, config, items) and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
@@ -692,6 +705,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")
+	Testkit.expectTrue(furtherSeaEggs > 0, "no egg was bought past gate 2")
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 end)
