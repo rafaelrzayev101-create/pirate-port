@@ -30,10 +30,17 @@ for _, name in Strings.shipClassesLower do
 		longest = name
 	end
 end
+-- The longest "into" form ("во флагман") for the action goal.
+local longestInto = ""
+for _, text in Strings.shipClassesInto do
+	if utf8.len(text) > utf8.len(longestInto) then
+		longestInto = text
+	end
+end
 local cases = {
 	{ text = string.format(Strings.goals.save_for_rebuild_waiting, longest), action = false },
 	{ text = string.format(Strings.goals.save_for_rebuild, longest), action = false },
-	{ text = string.format(Strings.goals.rebuild, longest), action = true },
+	{ text = string.format(Strings.goals.rebuild, longestInto), action = true },
 }
 local widths = {
 	{ name = "1437x561", frame = 0.5 * 1437 },

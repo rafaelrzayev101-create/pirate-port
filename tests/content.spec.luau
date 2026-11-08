@@ -166,6 +166,16 @@ t:test("the validator catches broken ship classes", function()
 			end,
 		},
 		{
+			"a class on sale with no «into» form",
+			"no in-sentence name in strings.shipClassesInto",
+			function()
+				strings.shipClassesInto.flagship = nil
+			end,
+			function()
+				strings.shipClassesInto.flagship = "во флагман"
+			end,
+		},
+		{
 			"an in-sentence name for the boat",
 			"no strings.shipClassesLower",
 			function()

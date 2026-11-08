@@ -46,6 +46,8 @@ def main():
         s.wait_studio()
         if "--restart" in sys.argv:
             s.stop_play()
+            # A Play started too soon after a stop once left Studio stuck.
+            time.sleep(10)
             s.start_play()
             print("Play restarted")
             time.sleep(6)

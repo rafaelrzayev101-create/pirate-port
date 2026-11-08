@@ -170,7 +170,7 @@ local function step(d)
 		end
 	end
 	-- Stage 3: after gate 3 the goal bar's text goes to the log when it
-	-- changes ("Копи на шлюп [x / 2K]", then "Перестрой корабль в шлюп").
+	-- changes ("Копи на шлюп [x / 2K]", then "Перестрой в шлюп").
 	if sea >= 3 then
 		local bar = player:WaitForChild("PlayerGui"):FindFirstChild("GoalBar", true)
 		local label = bar and bar:FindFirstChild("Text")

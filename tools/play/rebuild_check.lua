@@ -6,7 +6,7 @@
 --   1. earns by voyages until there are coins for the sloop and a cargo
 --      level, logging the goal bar ("Копи на шлюп" with its progress);
 --   2. keeps boat 2 at its dock while boat 1 is at sea, reads the goal
---      ("Перестрой корабль в шлюп") and the "Верфь" row, then rebuilds:
+--      ("Перестрой в шлюп") and the "Верфь" row, then rebuilds:
 --      the server takes boat 2, the first ship at its dock;
 --   3. checks coins (one price), classes, items, the sloop's level cards and
 --      buys a sloop cargo level through boat 2 (Ship_Upgrade);
@@ -194,8 +194,8 @@ local function step(d)
 			)
 			local goal = goalText()
 			check(
-				"coins there and boat 1 docked: the goal turns to «Перестрой корабль в шлюп»",
-				string.find(goal, "Перестрой корабль в шлюп", 1, true) ~= nil,
+				"coins there and boat 1 docked: the goal turns to «Перестрой в шлюп»",
+				string.find(goal, "Перестрой в шлюп", 1, true) ~= nil,
 				goal
 			)
 			local row = shopCard("Rebuild")
@@ -256,8 +256,8 @@ local function step(d)
 			end
 			local goal = goalText()
 			check(
-				"boat 2 docked, coins there: the goal is «Перестрой корабль в шлюп»",
-				string.find(goal, "Перестрой корабль в шлюп", 1, true) ~= nil,
+				"boat 2 docked, coins there: the goal is «Перестрой в шлюп»",
+				string.find(goal, "Перестрой в шлюп", 1, true) ~= nil,
 				goal
 			)
 			local row, button = shopCard("Rebuild")

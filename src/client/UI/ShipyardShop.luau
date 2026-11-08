@@ -125,7 +125,7 @@ local function rebuildCard(data, order: number)
 	end
 	card(order, {
 		name = "Rebuild",
-		title = string.format(Strings.shipyard.rebuildTitle, index, Strings.shipClassesLower[offer.classId] or ""),
+		title = string.format(Strings.shipyard.rebuildTitle, index, Strings.shipClassesInto[offer.classId] or ""),
 		effect = effect,
 		color = Theme.shipyard.cargo,
 		buttonText = NumberFormat.short(offer.price),
@@ -323,7 +323,7 @@ function ShipyardShop.init()
 			-- still up: draw the window again for the next ship's row.
 			rebuildPending = false
 			ShipyardShop.refresh()
-			Juice.toast(string.format(Strings.shipyard.rebuilt, Strings.shipClassesLower[event.classId] or ""))
+			Juice.toast(string.format(Strings.shipyard.rebuilt, Strings.shipClassesInto[event.classId] or ""))
 			return
 		end
 		Juice.toast(if event.what == "goods" then Strings.shipyard.boughtBoard else Strings.shipyard.upgraded)

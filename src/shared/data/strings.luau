@@ -41,9 +41,9 @@ strings.shipClasses = {
 	flagship = "Флагман",
 }
 
--- The same names in lower case, inside a sentence ("Перестрой корабль в
--- шлюп", "Копи на шлюп", "его возит шлюп"): for these masculine names the
--- nominative and the accusative are the same word.
+-- The same names in lower case, inside a sentence ("Копи на шлюп", "его
+-- возит шлюп"): for these masculine names the nominative and the
+-- accusative are the same word.
 strings.shipClassesLower = {
 	sloop = "шлюп",
 	brig = "бриг",
@@ -51,6 +51,17 @@ strings.shipClassesLower = {
 	galleon = "галеон",
 	ship_of_the_line = "линкор",
 	flagship = "флагман",
+}
+
+-- "Into" a class, with the right preposition: "во" before "фр-" / "фл-"
+-- ("Перестрой во флагман").
+strings.shipClassesInto = {
+	sloop = "в шлюп",
+	brig = "в бриг",
+	frigate = "во фрегат",
+	galleon = "в галеон",
+	ship_of_the_line = "в линкор",
+	flagship = "во флагман",
 }
 
 -- One resource per sea for now (config.seas[n].resourceId).
@@ -119,11 +130,11 @@ strings.shipyard = {
 	boardLimit = "Все корпуса с досками",
 	levelsTitle = "Лодки: уровни (на все лодки)",
 	levelsTitleClass = "%s: уровни (на все корабли класса)",
-	rebuildTitle = "Перестроить корабль %d в %s",
+	rebuildTitle = "Перестроить корабль %d %s",
 	rebuildEffect = "доход %s → %s монет/мин",
 	rebuildAtSea = "в рейсе",
 	rebuildUnload = "разгрузи",
-	rebuilt = "Корабль перестроен в %s",
+	rebuilt = "Корабль перестроен %s",
 	cargo = "Груз · ур. %d",
 	speed = "Скорость · ур. %d",
 	cargoEffect = "%d → %d за рейс",
@@ -283,7 +294,8 @@ strings.goals = {
 	unloading = "Груз едет на склад",
 	buy_board = "Купи доски на верфи",
 	save_for_board = "Копи на доски",
-	rebuild = "Перестрой корабль в %s",
+	-- Short: next to its action button on a phone the bar is narrow.
+	rebuild = "Перестрой %s",
 	save_for_rebuild = "Копи на %s",
 	save_for_rebuild_waiting = "Копи на %s · ждёт возврата",
 	free_egg = "Открой бесплатное яйцо",

@@ -62,6 +62,7 @@ def main():
         s.wait_studio()
         if s.playing():
             s.stop_play()
+            time.sleep(10)
         s.start_play()
         time.sleep(5)
         s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
@@ -82,6 +83,9 @@ def main():
         print(s.client(REPORT))
         # Rejoin: the class and the dock model come back from the profile.
         s.stop_play()
+        # Studio needs a moment after a long Play: a Play started too soon
+        # once left it stuck on "Start play hasn't finished yet".
+        time.sleep(10)
         try:
             s.start_play()
         except Exception as error:  # Studio sometimes answers late after a long Play

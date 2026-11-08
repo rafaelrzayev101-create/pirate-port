@@ -103,7 +103,7 @@ RemoteEvents the buttons send.
 
 | Check | Detail | OK |
 | --- | --- | --- |
-| boat 1 at sea, boat 2 docked, coins there: the goal is «Перестрой корабль в шлюп» | Перестрой корабль в шлюп | PASS |
+| boat 1 at sea, boat 2 docked, coins there: the goal (then «Перестрой корабль в шлюп», the text before the fix below) | Перестрой корабль в шлюп | PASS |
 | the Верфь row offers boat 2 (the first ship at its dock) for 2K with coins a minute was -> will be | «Перестроить корабль 2 в шлюп · доход 1.3K → 2.62K монет/мин», button «2K» | PASS |
 | boat 2 became the sloop, boat 1 (at sea) is still a boat | ship_1 boat, ship_2 sloop | PASS |
 | the rebuilt ship keeps its items in their slots | same ids and variants | PASS |
@@ -121,23 +121,132 @@ a banana sale between its snapshot and its count made the price look like
 1 886. The script now pauses sales while a purchase is checked and, on a
 profile with one sloop, spends below 2 000 first (pending, see below).
 
-Waiting for Play (Studio is stuck on «Start play hasn't finished yet» after
-a long Play; the Studio log shows its local Play server refusing connections,
-so it needs a restart):
-- the second scenario of `rebuild_check.lua` (coins spent below 2 000: the
-  goal «Копи на шлюп» with its progress, then «Перестрой корабль», exactly
-  −2 000 with sales paused, both ships sloops and the row gone);
-- two presses of the rebuild button in a row (`user_mouse_input` on
-  `Rebuild.Buy`): the second one sends nothing until the answer;
-- `tools/play/goal_lines.lua`: the longest rebuild goals on the goal bar at
-  1437x561, 1272x383 and the phone;
-- `tools/play/class_clearance.lua`: every class's placeholder at both docks
-  against the plots.
+After the owner restarted Studio (2026-11-08), through MCP:
+
+`python3 tools/play/run_rebuild_check.py` again, on the profile with one
+sloop and one boat (the second scenario: coins spent below 2 000 on sea-1
+eggs with the ships held, then earned; sales paused while the purchase is
+checked):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the Верфь row offers boat 1 | «Перестроить корабль 1 в шлюп · доход 1.82K → 4.75K монет/мин» | PASS |
+| coins down by exactly the sloop's price (sales paused) | 3 248 -> 1 248 | PASS |
+| both ships are sloops now | ship_1 sloop, ship_2 sloop | PASS |
+| no rebuild row any more | row gone | PASS |
+| after a rejoin, the dock models | ship_1 and ship_2: Class sloop, hull 11, 1 mast, 2 cannons | PASS |
+
+The goal bar showed «Слей 3 одинаковых в золотой» throughout: hundreds of
+sea-1 eggs opened by the earlier runs left a merge ready, and a ready merge
+comes before the rebuild goals (plan, decision 4). The rebuild goals are
+seen on a fresh profile in the first-minutes pass below.
+
+`python3 tools/play/run_class_clearance.py`: every class's placeholder at
+both docks against 297 parts on the plots.
+
+| Class | Hull (dock 1) | Overlaps | OK |
+| --- | --- | --- | --- |
+| boat | x -310.5..-306.5, z 21.5..30.5 | none | PASS |
+| sloop | z 20.5..31.5 | none | PASS |
+| brig | z 19.5..32.5 | none | PASS |
+| frigate | z 18.5..33.5 | none | PASS |
+| galleon | z 17.5..34.5 | none | PASS |
+| ship_of_the_line | z 16.5..35.5 | none | PASS |
+| flagship | z 15.5..36.5 | none | PASS |
+
+`python3 tools/play/run_goal_lines.py`: the longest rebuild goals on the
+goal bar's own labels, sized as the bar lays them out, with the text of
+`fix(shipyard): "во флагман" and a short rebuild goal` (a new Play):
+
+| Window | Text | Label width, px | Line height, px | OK |
+| --- | --- | --- | --- | --- |
+| 1437x561 | Копи на флагман · ждёт возврата | 694 | 24 | PASS |
+| 1437x561 | Копи на флагман | 694 | 24 | PASS |
+| 1437x561 | Перестрой во флагман (with the action button) | 566 | 24 | PASS |
+| 1437x561 | 1.2M / 20M | 694 | 18 | PASS |
+| 1272x383 | Копи на флагман · ждёт возврата | 612 | 24 | PASS |
+| 1272x383 | Копи на флагман | 612 | 24 | PASS |
+| 1272x383 | Перестрой во флагман (with the action button) | 484 | 24 | PASS |
+| 1272x383 | 1.2M / 20M | 612 | 18 | PASS |
+| phone 667x375 | Копи на флагман · ждёт возврата | 282 | 22 | info |
+| phone 667x375 | Перестрой во флагман (with the action button) | 154 | 18 | info |
+| phone 667x375 | 1.2M / 20M | 282 | 18 | info |
+
+Before the fix: «Перестрой корабль в флагман» measured 24 px in both Studio
+windows but 13 px on the phone width next to its button, and «в флагман» is
+wrong Russian («во»). That is why the goal got shorter.
+
+The first-minutes pass on a fresh profile (`run_ftue.py --restart`, driver
+following FtuePolicy.sea3Purchases = { "rebuild" }), the goal bar after
+gate 3 (play 8:55):
+
+| Play | Goal bar | Then |
+| --- | --- | --- |
+| 8:55 | «Копи на шлюп» [34 / 2K] | boats sail to sea 2 |
+| 9:37 | «Копи на шлюп · ждёт возврата» [2.17K / 2K] | coins there, both boats away |
+| 9:39 | «Перестрой в шлюп» | boat 2 docked: rebuilt before it sails |
+| 9:39 | «Копи на шлюп» [171 / 2K] | the sloop (ship_2) sails to sea 3, boat 1 to sea 2 |
+
+That is the run after the text fix (gates 2:57 / 8:55); the run before it
+showed the same steps with the old «Перестрой корабль в шлюп» at 9:40. The
+sim puts the sloop at 9:43. Studio log: no warning or error from our code.
+
+`python3 tools/play/run_rebuild_button.py` on that profile (one boat left):
+the check keeps the boat at its dock with the coins there, closes the find
+card left open by the last chest (modal), opens "Верфь", scrolls the rebuild
+row into view (the list is 86 px tall in a 666x316 Studio window) and
+presses its button twice in a row.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| two presses of the rebuild button in a row: one rebuild, the second press sends nothing | 1 class purchase, no refusal | PASS |
+
+The first tries pressed nothing: the row was below the list's visible part,
+then the menu button toggled the window shut, then the find card was on top.
+The runner now handles all three.
+
+## Part 1, commit 2: warehouse lines at the new capacity
+
+`python3 tools/play/run_warehouse_lines.py` (k now in Ships.capacity), screen
+666x316:
+
+| Sea | Line | Line height, px | OK |
+| --- | --- | --- | --- |
+| 1 | рыба: 200 / 200 | 24 | PASS |
+| 2 | бананы: 200 / 200 | 24 | PASS |
+| 3 | жемчуг: 635 / 635 | 24 | PASS |
+| 4 | перец: 1764 / 1764 | 24 | PASS |
+| 5 | железо: 5019 / 5019 | 24 | PASS |
+| 6 | изумруды: 16556 / 16556 | 20 | PASS |
+| 7 | меха: 30996 / 30996 | 23 | PASS |
+| 8-10 | 22 226 / 21 319 / 21 319 | 16-18 | info |
 
 ## Part 2, commit 3a: eggs of past seas at the furthest sea's price
 
-Waiting for Play: `python3 tools/play/run_egg_window.py`
-(tools/play/egg_window.lua) on the Studio profile (sea 3 open): the sea-1
-egg row shows 2.77K (NumberFormat.short truncates 2 778) and «Для коллекции»,
-every text of the row is at least 14 px, and pressing the row's «Открыть»
-takes exactly 2 778.
+`python3 tools/play/run_egg_window.py` on the Studio profile (sea 3 open):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the sea-1 egg row: the furthest sea's price and «Для коллекции» | sea 3 open; button «2.77K», line «Для коллекции» | PASS |
+| every text of the row is at least 14 px | title 32, line 22, pity 32, «Открыть» 28, «Шансы» 28 px | PASS |
+| pressing «Открыть» takes exactly the price | 39 601 -> 36 823 (price 2 778) | PASS |
+
+## Part 2, commit 3: items and eggs of seas 2-7
+
+The "Яйца" window on that profile (rows in order): «Простое яйцо рифа ·
+Доски, мачты, паруса, пушки и экипаж · 2.77K», «Простое яйцо островов · Для
+коллекции · 2.77K», «Простое яйцо · Для коллекции · 2.77K» -- PASS.
+
+`python3 tools/play/run_card_lines.py`, with the measure of the commit 3
+review: a clone of each label at 14 px, wrapping, must fit its box
+(TextFits), so a wrap by width is caught too:
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| card lines as the item's numbers | 1 077 cards: every item x normal, gold, rainbow | PASS |
+| find card: every item's text at every tier fits at 14 px | 1 077 texts | PASS |
+| "Инвентарь": every text fits at 14 px | 16 labels (a fresh profile; the earlier run with 115 labels used the per-line measure and passed too) | PASS |
+
+Sample cards: gold pine «+75% груза»; plank_s2_common «+0,97% груза»;
+sail_s7_mythic rainbow «+1019% к скорости паруса / +102400 к силе флота»
+(temporary budget numbers, question 4).
