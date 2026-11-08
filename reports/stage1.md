@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-08 19:44:04 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-08 20:34:30 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -241,6 +241,25 @@ Cumulative time to sea 7: mean 230.6 min, median 230.6 (p10 .. p90 230.6 .. 230.
 | skips the ship_of_the_line (sea 7) | 7 | 321.7 | 193.4 | yes | PASS |
 | skips the flagship (sea 8) | 8 | 736.9 | 382.8 | yes | PASS |
 | skips the future_9 (sea 9) | 9 | 1782.9 | 788.1 | yes | PASS |
+
+### §11 sim 7: the reference with gifts for play time (info)
+
+SPEC_ENGAGEMENT §3.1, one day: 12 gifts in the first 120 minutes of play, each at its minute; M of the furthest sea at the moment; eggs count as coins at their price (an upper bound: selling the finds returns 19-31%), luck x2 has no effect (the reference buys no eggs), the gold chest rolls with V = 10 M on its own generator. A player who crosses 00:00 UTC without a break gets a second set within the first 240 minutes: not modelled, so the gain is understated for them. Gifts stop at minute 120; later seas only carry the shift.
+
+| Sea -> gate | Median without gifts (p10 .. p90), min | With gifts | Gifts from 10:00 |
+| --- | --- | --- | --- |
+| 1 -> 2 (info) | 9.3 (5.0 .. 10.7) | 2.0 (2.0 .. 2.0) | 9.3 (5.0 .. 10.7) |
+| 2 -> 3 | 5.8 (4.0 .. 6.6) | 5.7 (3.3 .. 6.4) | 5.8 (4.0 .. 6.6) |
+| 3 -> 4 | 12.5 (8.4 .. 14.6) | 8.1 (5.8 .. 9.7) | 9.6 (6.7 .. 10.9) |
+| 4 -> 5 | 24.3 (16.4 .. 29.1) | 17.6 (13.3 .. 19.6) | 18.0 (13.1 .. 19.9) |
+| 5 -> 6 | 45.7 (33.6 .. 55.1) | 44.5 (30.4 .. 48.3) | 38.4 (23.8 .. 49.3) |
+| 6 -> 7 | 94.5 (68.7 .. 106.4) | 53.3 (40.0 .. 79.2) | 59.5 (42.9 .. 72.7) |
+
+Seas 2-6 (gate 2 to gate 7), paired on seeds 222: with gifts 56.1 min faster (p10 .. p90 12.9 .. 81.6), 200 pairs; gifts from 10:00 51.0 min faster (p10 .. p90 23.6 .. 73.4), 200 pairs. Sea 1 is info: the reference lasts 9.3 min there without ftueBoost against the scenario's 3:01, and gift 1 (3 M(1) = 999.9) almost pays gate 2.
+Time to sea 7 (info): 187.5 min without gifts, 123.0 with them, 137.0 with gifts from 10:00 (medians).
+Gifts' share of a sea's income, median: 1: 87.7% (196 trajectories); 2: 4.1% (189 trajectories); 3: 36.7% (200 trajectories); 4: 38.3% (200 trajectories); 5: 6.4% (200 trajectories); 6: 30.6% (200 trajectories); 7: 3.6% (49 trajectories).
+The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in sea 6: 173, sea 7: 27): median 65.9 M of its sea (p10 .. p90 3.3 .. 152.5 M); in sea 6, median 69% of G(7) (p10 .. p90 3 .. 159%; a boost's coins after gate 7 included); 69% of all gifts' value (median of trajectories).
+The paired difference also carries voyage-event noise (gifts change the timing, so the draws diverge); the gifts' own spread, without voyage events (against run (d)): 68.1 min faster (p10 .. p90 44.5 .. 100.3), 200 pairs.
 
 ## Market: crowding and resource switching (SPEC_SYSTEMS §11 sim 4)
 

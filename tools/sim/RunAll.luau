@@ -1,5 +1,6 @@
 -- Runs every stage 1 balance simulation and writes a single combined
--- report to reports/stage1.md. Exit code is non-zero if any invariant
+-- report to reports/stage1.md (the reference player's section also holds
+-- SPEC_SYSTEMS §11 sims 7 and 8). Exit code is non-zero if any invariant
 -- from CLAUDE.md's stage 1 acceptance criteria failed, so this is safe to
 -- wire into CI or a pre-commit check.
 

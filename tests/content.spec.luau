@@ -443,4 +443,65 @@ t:test("the validator catches broken first-entry events", function()
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+t:test("the validator catches a broken gift table", function()
+	local config = require("../src/shared/data/config")
+	local gifts = config.timeGifts
+	local cases = {
+		{
+			"minutes that don't grow",
+			"minutes must grow strictly",
+			function()
+				gifts[3].minutes = 5
+			end,
+			function()
+				gifts[3].minutes = 9
+			end,
+		},
+		{
+			"an unknown kind",
+			"unknown kind",
+			function()
+				gifts[1].kind = "pet"
+			end,
+			function()
+				gifts[1].kind = "coins"
+			end,
+		},
+		{
+			"an unknown chest",
+			"unknown chest",
+			function()
+				gifts[12].chestId = "ruby_chest"
+			end,
+			function()
+				gifts[12].chestId = "gold_chest"
+			end,
+		},
+		{
+			"a fractional egg count",
+			"egg count must be a whole number",
+			function()
+				gifts[7].count = 2.5
+			end,
+			function()
+				gifts[7].count = 3
+			end,
+		},
+	}
+	for _, case in cases do
+		local label, needle, breakIt, undo = case[1], case[2], case[3], case[4]
+		local ok, err = pcall(function()
+			breakIt()
+			local found = false
+			for _, message in Validate.run() do
+				found = found or string.find(message, needle, 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{label}: no "{needle}"`)
+		end)
+		undo()
+		Testkit.expectTrue(ok, tostring(err))
+	end
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t

@@ -36,6 +36,18 @@
 -- (minIncomeRatioBoosted). The caravan's coins over the coins boost count
 -- in the sea's first-entry share; the aurora's expected extra value is
 -- kept per trajectory for the report.
+--
+-- Gifts for play time (SPEC_SYSTEMS §11 sim 7; stage 3 plan, part 6, task
+-- 1), when `timeGifts` is on: config.timeGifts, one day, each at its
+-- minute of play (`giftClock` "fromQuiet": counted from
+-- ftue.quietEvents.untilSeconds of the scenario's clock, the reference's
+-- sea-1 lag behind the scenario's gate 2 added). M is a minute of the
+-- furthest sea's reference income at the moment; eggs count as coins at
+-- their price (an upper bound), luck has no effect, the gold chest rolls
+-- with V = offVoyageChestMinutes x M on its own generator, so it doesn't
+-- spend the main stream (the streams still diverge: gifts change the
+-- timing). The chest's coins boost counts as the sales' coins over what
+-- they'd get without it.
 
 local Market = require("../../src/shared/logic/Market")
 local Ships = require("../../src/shared/logic/Ships")
@@ -60,6 +72,10 @@ export type Options = {
 	skipClassSea: number?, -- SPEC_SYSTEMS §11 sim 8: no rebuild in this sea
 	events: boolean?, -- voyage events and chests; default true
 	seaEvents: boolean?, -- the seas' first-entry events; default true
+	timeGifts: boolean?, -- gifts for play time (sim 7); default false
+	giftClock: ("play" | "fromQuiet")?, -- default "play"
+	scenarioGate2Seconds: number?, -- the scenario's gate 2, for "fromQuiet"
+	giftRng: any?, -- the gift chest's generator (tests); default an LCG per trajectory
 	maxMinutes: number?, -- a trajectory stops after this much play
 	-- When given (one trial), "sell <sea> <t>", "rebuild <class> <t>" and
 	-- "depart <sea> <t>" in order, for the test of the claim -> sell ->
@@ -98,6 +114,45 @@ export type Row = {
 
 export type Spread = { median: number, p10: number, p90: number }
 
+-- An independent generator with its own state (a small LCG): drawing from
+-- it never touches math.random, so it doesn't spend the trajectory's main
+-- stream. Every product stays below 2^53 (exact doubles) for any seed.
+function ReferenceModel.makeLcg(seed: number)
+	local state = ((seed % 4294967296) * 69069 + 12345) % 4294967296
+	return {
+		NextNumber = function(_self)
+			state = (1664525 * state + 1013904223) % 4294967296
+			return state / 4294967296
+		end,
+	}
+end
+
+-- What one gift is worth to the reference in sea `m` (coins; a boost is
+-- applied through `boost`). `rng` rolls a chest's content.
+function ReferenceModel.giftValue(gift, m: number, rng, cfg, boost: ((mult: number, minutes: number) -> ())?): number
+	local M = Economy.incomePerMinute(m, cfg)
+	if gift.kind == "coins" then
+		return gift.minutesOfIncome * M
+	elseif gift.kind == "egg" then
+		return gift.count * Economy.eggPrice(m, gift.tier, cfg)
+	elseif gift.kind == "luck_boost" then
+		return 0 -- the reference buys no eggs: luck changes nothing
+	elseif gift.kind == "chest" then
+		local content = Chests.open(gift.chestId, cfg.voyage.offVoyageChestMinutes * M, rng, cfg)
+		if content.kind == "coins" then
+			return content.coins
+		elseif content.kind == "egg" then
+			return (content.count or 1) * Economy.eggPrice(m, content.tier, cfg)
+		elseif content.kind == "item" then
+			return Economy.sellValue(content.minRarity, "normal", m, cfg)
+		elseif content.kind == "coins_boost" and boost ~= nil then
+			boost(content.multiplier, content.durationMinutes)
+		end
+		return 0
+	end
+	error(`unknown gift kind {tostring(gift.kind)}`)
+end
+
 function ReferenceModel.makeRng(seed: number)
 	math.randomseed(seed)
 	return {
@@ -116,7 +171,7 @@ local function isChestOutcome(outcome: string): boolean
 		or outcome == "cursed_chest"
 end
 
-local function runTrajectory(opts: Options, rng)
+local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local cfg = opts.cfg
 	local K = cfg.market.K
 	local decay = cfg.market.decayPerMinute
@@ -157,6 +212,7 @@ local function runTrajectory(opts: Options, rng)
 	data.ships = ships -- the fleet the game's income function sums over
 	local sales = {} -- { at, sea, qty, mult }
 	local seaStart = 0
+	local gate2At: number? = nil -- when gate 2 opened (the "fromQuiet" gift clock)
 	local result = {
 		seaMinutes = {},
 		levelsAtGate = {},
@@ -169,6 +225,10 @@ local function runTrajectory(opts: Options, rng)
 		-- chances' rise x the mutations' extra value of that voyage).
 		caravanCoins = 0,
 		auroraExpected = 0,
+		giftValue = {}, -- by the sea the gift came in
+		giftChestValue = 0, -- the gift chest's share of it (its boost's coins too)
+		giftChestSea = nil :: number?, -- the sea the gift chest came in
+		gifts = 0,
 		income = {},
 		minIncomeRatio = math.huge,
 		minIncomeRatioBoosted = math.huge,
@@ -223,8 +283,15 @@ local function runTrajectory(opts: Options, rng)
 
 	-- As Warehouse.saleMultiplier: the bigger of the coins boost and the
 	-- caravan.
-	local function saleBoost(): number
-		return math.max(if t < boostUntil then boostMult else 1, if t < caravanUntil then caravanMult else 1)
+	-- The gift chest's coins boost (sim 7) is kept apart from a voyage
+	-- chest's, so its coins can be counted as the gift's.
+	local giftBoostUntil, giftBoostMult = -1, 1
+	local function saleBoost(withGift: boolean?): number
+		local coinsBoost = if t < boostUntil then boostMult else 1
+		if withGift ~= false and t < giftBoostUntil then
+			coinsBoost = math.max(coinsBoost, giftBoostMult)
+		end
+		return math.max(coinsBoost, if t < caravanUntil then caravanMult else 1)
 	end
 
 	-- A waiting first-entry event, granted as the game does (SeaEvents).
@@ -270,8 +337,16 @@ local function runTrajectory(opts: Options, rng)
 		coins += revenue
 		local m = data.seaUnlocked
 		result.income[m] = (result.income[m] or 0) + revenue
-		-- The caravan's part: over what the coins boost alone gives.
-		local caravanPart = plain * (boost - (if t < boostUntil then boostMult else 1))
+		-- The gift chest's boost part: over what the sale gets without it.
+		local giftPart = plain * (boost - saleBoost(false))
+		if giftPart > 0 then
+			result.giftValue[m] = (result.giftValue[m] or 0) + giftPart
+			result.giftChestValue += giftPart
+		end
+		-- The caravan's part: over what the coins boosts alone give.
+		local coinsOnly =
+			math.max(if t < boostUntil then boostMult else 1, if t < giftBoostUntil then giftBoostMult else 1)
+		local caravanPart = plain * (boost - math.max(coinsOnly, 1))
 		if caravanPart > 0 then
 			result.caravanCoins += caravanPart
 			result.seaEventValue[m] = (result.seaEventValue[m] or 0) + caravanPart
@@ -317,6 +392,7 @@ local function runTrajectory(opts: Options, rng)
 			end
 			seaStart = t
 			if data.seaUnlocked == 2 then
+				gate2At = t
 				local second = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 				table.insert(ships, second)
 				depart(second)
@@ -404,6 +480,45 @@ local function runTrajectory(opts: Options, rng)
 		end
 	end
 
+	-- Gifts for play time (sim 7).
+	local gifts = if opts.timeGifts then cfg.timeGifts else {}
+	local nextGift = 1
+	local giftRng = opts.giftRng or ReferenceModel.makeLcg(trialSeed * 7919 + 17)
+	local function giftDueAt(index: number): number
+		local gift = gifts[index]
+		if gift == nil then
+			return math.huge
+		end
+		local at = gift.minutes * 60
+		if opts.giftClock == "fromQuiet" then
+			-- The scenario's clock: from 10:00, the reference's sea-1 lag
+			-- behind the scenario's gate 2 added once gate 2 is open.
+			if gate2At == nil then
+				return math.huge
+			end
+			at += cfg.ftue.quietEvents.untilSeconds + math.max(0, gate2At - (opts.scenarioGate2Seconds or 0))
+		end
+		return at
+	end
+	local function grantGift()
+		local gift = gifts[nextGift]
+		note(`gift {nextGift}`)
+		nextGift += 1
+		local m = data.seaUnlocked
+		local value = ReferenceModel.giftValue(gift, m, giftRng, cfg, function(mult, minutes)
+			giftBoostUntil = t + minutes * 60
+			giftBoostMult = mult
+		end)
+		coins += value
+		result.gifts += 1
+		result.giftValue[m] = (result.giftValue[m] or 0) + value
+		result.income[m] = (result.income[m] or 0) + value
+		if gift.kind == "chest" then
+			result.giftChestValue += value
+			result.giftChestSea = m
+		end
+	end
+
 	local first = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 	table.insert(ships, first)
 	depart(first)
@@ -419,7 +534,14 @@ local function runTrajectory(opts: Options, rng)
 		for _, sale in sales do
 			saleAt = math.min(saleAt, sale.at)
 		end
-		if saleAt <= nextAt then
+		local giftAt = giftDueAt(nextGift)
+		if giftAt <= saleAt and giftAt <= nextAt then
+			t = math.max(t, giftAt)
+			grantGift()
+			sellDue()
+			checkGate()
+			tryPurchases(nil)
+		elseif saleAt <= nextAt then
 			t = math.max(t, saleAt)
 			sellDue()
 			checkGate()
@@ -494,15 +616,28 @@ function ReferenceModel.run(opts: Options): {
 	-- Per trajectory: the caravan's coins and the aurora's expected value.
 	caravanCoins: { number },
 	auroraExpected: { number },
+	-- Per trajectory, in seed order (pairs runs on the same seeds): minutes
+	-- of each sea, gifts' value by sea, the gift chest's value, gifts given,
+	-- income by sea.
+	trajectories: { any },
 }
 	local perSea: { [number]: { number } } = {}
 	local sums = {}
 	local cumulative: { number } = {}
 	local minRatio, minRatioBoosted = math.huge, math.huge
 	local caravanCoins, auroraExpected = {}, {}
+	local trajectories = {}
 	for trial = 1, opts.trials do
 		local rng = ReferenceModel.makeRng(opts.seedBase + trial)
-		local result = runTrajectory(opts, rng)
+		local result = runTrajectory(opts, rng, opts.seedBase + trial)
+		table.insert(trajectories, {
+			seaMinutes = result.seaMinutes,
+			giftValue = result.giftValue,
+			giftChestValue = result.giftChestValue,
+			giftChestSea = result.giftChestSea,
+			gifts = result.gifts,
+			income = result.income,
+		})
 		table.insert(caravanCoins, result.caravanCoins)
 		table.insert(auroraExpected, result.auroraExpected)
 		minRatio = math.min(minRatio, result.minIncomeRatio)
@@ -599,6 +734,7 @@ function ReferenceModel.run(opts: Options): {
 		minIncomeRatioBoosted = minRatioBoosted,
 		caravanCoins = caravanCoins,
 		auroraExpected = auroraExpected,
+		trajectories = trajectories,
 	}
 end
 

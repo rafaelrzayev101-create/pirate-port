@@ -21,6 +21,7 @@
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
 local Voyage = require("../../src/shared/logic/Voyage")
+local Economy = require("../../src/shared/logic/Economy")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
@@ -142,6 +143,167 @@ local function gameCost(cfg)
 	return function(level, seaIndex)
 		return CostCurve.upgradePrice(level, seaIndex, cfg.costCurve)
 	end
+end
+
+-- SPEC_SYSTEMS §11 sim 7 (stage 3 plan, part 6, task 1), for information:
+-- the reference with the gifts for play time against run (b), on the same
+-- seeds, so the gain is a difference per trajectory.
+local function sim7Lines(options, reference, noEvents): { string }
+	local LAST = 7
+	local gifts = ReferenceModel.run(options({ timeGifts = true, lastSea = LAST }))
+	local fromQuiet = ReferenceModel.run(options({
+		timeGifts = true,
+		giftClock = "fromQuiet",
+		scenarioGate2Seconds = SCENARIO_SEA1_MINUTES * 60,
+		lastSea = LAST,
+	}))
+	local giftsNoEvents = ReferenceModel.run(options({ timeGifts = true, events = false, lastSea = LAST }))
+
+	-- Minutes of seas 2-6 (gate 2 to gate 7) of one trajectory, or nil.
+	local function seas2to6(trajectory): number?
+		local total = 0
+		for seaIndex = 2, 6 do
+			local minutes = trajectory.seaMinutes[seaIndex]
+			if minutes == nil then
+				return nil
+			end
+			total += minutes
+		end
+		return total
+	end
+	-- The per-trajectory gain of `with` over `without` on seas 2-6.
+	local function gain(with, without): string
+		local diffs = {}
+		for index, trajectory in with.trajectories do
+			local a, b = seas2to6(without.trajectories[index]), seas2to6(trajectory)
+			if a ~= nil and b ~= nil then
+				table.insert(diffs, a - b)
+			end
+		end
+		local spread = ReferenceModel.spreadOf(diffs)
+		return string.format(
+			"%.1f min faster (p10 .. p90 %.1f .. %.1f), %d pairs",
+			spread.median,
+			spread.p10,
+			spread.p90,
+			#diffs
+		)
+	end
+	local function seaLine(run, seaIndex: number): string
+		local row = rowOf(run, seaIndex)
+		return string.format("%.1f (%.1f .. %.1f)", row.medianMinutes, row.p10Minutes, row.p90Minutes)
+	end
+	-- Gifts' share of a sea's income, over the trajectories where it got one.
+	local shareParts = {}
+	for seaIndex = 1, LAST do
+		local shares = {}
+		for _, trajectory in gifts.trajectories do
+			local value = trajectory.giftValue[seaIndex]
+			local income = trajectory.income[seaIndex]
+			if value ~= nil and income ~= nil and income > 0 then
+				table.insert(shares, value / income * 100)
+			end
+		end
+		if #shares > 0 then
+			table.insert(
+				shareParts,
+				string.format("%d: %.1f%% (%d trajectories)", seaIndex, ReferenceModel.spreadOf(shares).median, #shares)
+			)
+		end
+	end
+	-- The gift-12 chest (its coins boost's extra coins included): in minutes
+	-- of income M of the sea it came in, and as a share of G(7) for those
+	-- that came in sea 6.
+	local chestInM, chestOfGate7, chestOfAll, chestSeas = {}, {}, {}, {}
+	local gate7 = Voyage.gateCost(7, config)
+	for _, trajectory in gifts.trajectories do
+		local sea = trajectory.giftChestSea
+		if sea ~= nil then
+			chestSeas[sea] = (chestSeas[sea] or 0) + 1
+			table.insert(chestInM, trajectory.giftChestValue / Economy.incomePerMinute(sea, config))
+			if sea == 6 then
+				table.insert(chestOfGate7, trajectory.giftChestValue / gate7 * 100)
+			end
+		end
+		local total = 0
+		for _, value in trajectory.giftValue do
+			total += value
+		end
+		if total > 0 then
+			table.insert(chestOfAll, trajectory.giftChestValue / total * 100)
+		end
+	end
+	local chestM = ReferenceModel.spreadOf(chestInM)
+	local chest6 = ReferenceModel.spreadOf(chestOfGate7)
+	local seaCounts = {}
+	for sea, count in chestSeas do
+		table.insert(seaCounts, `sea {sea}: {count}`)
+	end
+	table.sort(seaCounts)
+
+	local lines = {
+		"### §11 sim 7: the reference with gifts for play time (info)",
+		"",
+		"SPEC_ENGAGEMENT §3.1, one day: 12 gifts in the first 120 minutes of play, each at its minute; M of the furthest sea at the moment; eggs count as coins at their price (an upper bound: selling the finds returns 19-31%), luck x2 has no effect (the reference buys no eggs), the gold chest rolls with V = 10 M on its own generator. A player who crosses 00:00 UTC without a break gets a second set within the first 240 minutes: not modelled, so the gain is understated for them. Gifts stop at minute 120; later seas only carry the shift.",
+		"",
+		"| Sea -> gate | Median without gifts (p10 .. p90), min | With gifts | Gifts from 10:00 |",
+		"| --- | --- | --- | --- |",
+	}
+	for seaIndex = 1, LAST - 1 do
+		table.insert(
+			lines,
+			string.format(
+				"| %d -> %d%s | %s | %s | %s |",
+				seaIndex,
+				seaIndex + 1,
+				if seaIndex == 1 then " (info)" else "",
+				seaLine(reference, seaIndex),
+				seaLine(gifts, seaIndex),
+				seaLine(fromQuiet, seaIndex)
+			)
+		)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`Seas 2-6 (gate 2 to gate 7), paired on seeds 222: with gifts {gain(gifts, reference)}; gifts from 10:00 {gain(
+			fromQuiet,
+			reference
+		)}. Sea 1 is info: the reference lasts {string.format("%.1f", rowOf(reference, 1).medianMinutes)} min there without ftueBoost against the scenario's 3:01, and gift 1 (3 M(1) = 999.9) almost pays gate 2.`
+	)
+	table.insert(
+		lines,
+		string.format(
+			"Time to sea 7 (info): %.1f min without gifts, %.1f with them, %.1f with gifts from 10:00 (medians).",
+			if reference.cumulativeSpread then reference.cumulativeSpread.median else 0,
+			if gifts.cumulativeSpread then gifts.cumulativeSpread.median else 0,
+			if fromQuiet.cumulativeSpread then fromQuiet.cumulativeSpread.median else 0
+		)
+	)
+	table.insert(lines, `Gifts' share of a sea's income, median: {table.concat(shareParts, "; ")}.`)
+	table.insert(
+		lines,
+		string.format(
+			"The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in %s): median %.1f M of its sea (p10 .. p90 %.1f .. %.1f M); in sea 6, median %.0f%% of G(7) (p10 .. p90 %.0f .. %.0f%%; a boost's coins after gate 7 included); %.0f%% of all gifts' value (median of trajectories).",
+			table.concat(seaCounts, ", "),
+			chestM.median,
+			chestM.p10,
+			chestM.p90,
+			chest6.median,
+			chest6.p10,
+			chest6.p90,
+			ReferenceModel.spreadOf(chestOfAll).median
+		)
+	)
+	table.insert(
+		lines,
+		`The paired difference also carries voyage-event noise (gifts change the timing, so the draws diverge); the gifts' own spread, without voyage events (against run (d)): {gain(
+			giftsNoEvents,
+			noEvents
+		)}.`
+	)
+	table.insert(lines, "")
+	return lines
 end
 
 function ReferencePlayer.run()
@@ -382,6 +544,9 @@ function ReferencePlayer.run()
 		end
 	end
 	for _, line in sim8Lines do
+		table.insert(lines, line)
+	end
+	for _, line in sim7Lines(options, reference, noEvents) do
 		table.insert(lines, line)
 	end
 

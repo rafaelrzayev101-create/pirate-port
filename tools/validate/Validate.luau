@@ -494,6 +494,46 @@ function Validate.run(): { string }
 		end
 	end
 
+	-- Gifts for play time (SPEC_ENGAGEMENT §3.1; stage 3 plan, part 6,
+	-- task 1): minutes strictly growing, known kinds with finite positive
+	-- numbers, egg tiers and chests that exist.
+	local function positive(value: any): boolean
+		return type(value) == "number" and value == value and value > 0 and value < math.huge
+	end
+	if not positive(config.voyage.offVoyageChestMinutes) then
+		problem("voyage.offVoyageChestMinutes must be a positive number")
+	end
+	local lastMinutes = 0
+	for index, gift in config.timeGifts do
+		local where = `timeGifts[{index}]`
+		if not positive(gift.minutes) or gift.minutes <= lastMinutes then
+			problem(`{where}: minutes must grow strictly`)
+		end
+		lastMinutes = if positive(gift.minutes) then gift.minutes else lastMinutes
+		if gift.kind == "coins" then
+			if not positive(gift.minutesOfIncome) then
+				problem(`{where}: coins need minutesOfIncome > 0`)
+			end
+		elseif gift.kind == "egg" then
+			if config.eggs.tierPriceMultiplier[gift.tier] == nil then
+				problem(`{where}: unknown egg tier {tostring(gift.tier)}`)
+			end
+			if not positive(gift.count) or gift.count % 1 ~= 0 then
+				problem(`{where}: egg count must be a whole number >= 1`)
+			end
+		elseif gift.kind == "luck_boost" then
+			if not positive(gift.multiplier) or not positive(gift.durationMinutes) then
+				problem(`{where}: luck boost needs multiplier and durationMinutes > 0`)
+			end
+		elseif gift.kind == "chest" then
+			if config.voyage.chestContents[gift.chestId] == nil then
+				problem(`{where}: unknown chest {tostring(gift.chestId)}`)
+			end
+		else
+			problem(`{where}: unknown kind {tostring(gift.kind)}`)
+		end
+	end
+
 	-- Icon ids: empty (no icon yet) or an uploaded image; every icon the
 	-- interface asks for is present.
 	for _, name in { "shipyard", "eggs", "inventory", "coin" } do

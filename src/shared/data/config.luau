@@ -258,6 +258,27 @@ config.seas = {
 	},
 }
 
+-- Gifts for play time (SPEC_ENGAGEMENT §3.1; reset at 00:00 UTC; idle
+-- longer than 5 minutes doesn't count): the day's minutes and the reward,
+-- M being a minute of the current sea's reference income. Stage 3 reads it
+-- only in the reference player (SPEC_SYSTEMS §11 sim 7); the game gets the
+-- gifts in stage 7 -- gifts 1-3 then fall inside the first ten minutes
+-- (stage 3 plan, part 6, task 1, open question).
+config.timeGifts = {
+	{ minutes = 2, kind = "coins", minutesOfIncome = 3 },
+	{ minutes = 5, kind = "egg", tier = "basic", count = 1 },
+	{ minutes = 9, kind = "coins", minutesOfIncome = 6 },
+	{ minutes = 14, kind = "luck_boost", multiplier = 2, durationMinutes = 10 },
+	{ minutes = 20, kind = "egg", tier = "silver", count = 1 },
+	{ minutes = 27, kind = "coins", minutesOfIncome = 12 },
+	{ minutes = 35, kind = "egg", tier = "basic", count = 3 },
+	{ minutes = 45, kind = "luck_boost", multiplier = 2, durationMinutes = 15 },
+	{ minutes = 60, kind = "egg", tier = "gold", count = 1 },
+	{ minutes = 80, kind = "coins", minutesOfIncome = 30 },
+	{ minutes = 100, kind = "egg", tier = "silver", count = 2 },
+	{ minutes = 120, kind = "chest", chestId = "gold_chest" },
+}
+
 -- A sea's event on its first entry (SPEC_SYSTEMS §6.4; stage 3 plan, part
 -- 3, decision 2): once per profile, on the gate purchase into the sea
 -- (Gates.unlock marks rewards["first_entry_s<n>"] "ready"); before
@@ -472,6 +493,10 @@ config.remotes = {
 -- item pools are stage 3 content, not stage 1 logic.
 config.voyage = {
 	chestGuaranteeAfter = 30,
+	-- SPEC_SYSTEMS §6.3: a chest not from a voyage (a gift, a quest, a boss)
+	-- counts its coins from V = this many minutes of the sea's reference
+	-- income M.
+	offVoyageChestMinutes = 10,
 	-- SPEC_SYSTEMS §6.2: golden and rainbow units sell at x5 and x20 value.
 	mutationMultiplier = { golden_mutation = 5, rainbow_mutation = 20 },
 	eventChances = {
