@@ -99,9 +99,44 @@ screen; the egg row's pity line fits and is clear of "Шансы" and the price.
 0 overlaps between any boat part and any visible dock part on all plots; the
 hull ends at y = -0.80, the nearest dock parts start above y = 0.40.
 
+## Phone: the 667x375 device emulator
+
+Run on 2026-11-08 by `tools/play/run_phone_layout.py` (`ui_layout.lua` and
+`phone_layout.lua`), with Studio's device emulator left on at 667x375 by the
+owner: the client reports touch input and a 666x316 safe area (the script
+fails if it is not on). The checks ran with no window open, then with
+"Яйца", "Верфь" and "Инвентарь" opened by their menu buttons (clicks, as a
+player does).
+
+PASS for what is measured:
+
+| Check | Numbers | Result |
+| --- | --- | --- |
+| toast zone clear of windows, cards, menu, left column, Studio panel, popup numbers (`ui_layout.lua`) | zone 230,12 316x56 | PASS in all four states |
+| find card buttons "Надеть" / "Отлично" at least 44 px and on screen | 48.4 px, bottom 290 of 316 | PASS |
+| every button of the game's UI at least 44x44 | 15-22 buttons by state | PASS |
+| text at least 14 px (TextSize; for TextScaled the rendered line, on shown objects only) | 22-37 labels by state | PASS |
+| find card and chest card fit the screen | 186,76 293x228; 171,76 324x162 | PASS |
+| Hud and Roblox's TouchGui in one coordinate space | both 0,0 666x316, CoreUISafeInsets | PASS |
+| menu column clear of the jump button and above it | menu 554,54 100x164; jump 571,226 70x70 (bottom 218 < top 226) | PASS |
+| "Верфь" window clear of the goal bar | window 33,76 599x162; goal 179,246 306x58 | PASS |
+| egg row's "Открыть" and pity line inside the list, or the list scrolls | Открыть 164..220, pity 206..238, list 140..226, scrolls | PASS (by scrolling) |
+| Studio panel folded into "Dev", clear of the coins | column hidden, toggle shown | PASS |
+| popup numbers on the HUD layer, under the windows | HUD 10 < windows 20 | PASS |
+
+In the no-window state the egg row check FAILs ("missing"): EggPanel builds
+its rows when "Яйца" first opens; with the window opened it passes.
+
+Not covered: buttons are measured, not pressed (only the menu buttons and
+"Закрыть" were clicked) -- the egg ceremony and the boss fight were not
+replayed on this profile (free egg and crab already used), their cards are
+measured in place; menu icons and labels (no icon ids yet); a real phone.
+
 ## Left for the owner
 
-- The phone emulator 667x375 (Test -> Device): MCP has no device emulation.
+- The phone emulator 667x375: measured through MCP (above). Pressing the
+  egg ceremony and boss buttons on a phone, menu icons (when they exist) and
+  a real device move to stage 6 (polish, phone).
 - The 3D world by eye (captures have no 3D): from the owner's captures of
   21:55-21:56 — the dock sign reads in full, no grass on the boardwalk, "Продать
   всё" and "Забрать груз" once each, bottom right.
