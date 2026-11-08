@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
+local Ships = require(Shared.logic.Ships)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
@@ -33,12 +34,12 @@ local function refresh(data: { [string]: any })
 		end
 	end
 	local warehouse = data.warehouse or {}
-	local capacity = config.warehouse.capacityPerResource
 	local lines = 0
 	local anyStock = false
 	for seaId, sea in config.seas do
 		local entry = warehouse[sea.resourceId]
 		local held = if entry then total(entry) else 0
+		local capacity = Ships.capacity(sea.resourceId, config)
 		anyStock = anyStock or held > 0
 		if held > 0 or seaId == data.seaUnlocked then
 			lines += 1

@@ -8,6 +8,8 @@ local items = require("../../src/shared/data/items")
 local eggs = require("../../src/shared/data/eggs")
 local strings = require("../../src/shared/data/strings")
 local icons = require("../../src/shared/data/icons")
+local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
+local Voyage = require("../../src/shared/logic/Voyage")
 
 local Validate = {}
 
@@ -131,13 +133,99 @@ function Validate.run(): { string }
 			problem(`shipyard.goods.{goodsId}: price must be a positive whole number`)
 		end
 	end
-	for class, def in config.ships do
+	-- Ship classes (docs/plans/stage3.md, part 1): one class per sea from
+	-- the boat's sea 2 on, prices by the gate rule and a slot ladder that
+	-- never shrinks (items stay in their slots on a rebuild). "Each sea's
+	-- class carries more there than the class before it" waits for owner
+	-- question 1 (the old-class cargo rule), stage 3 part 1 commit 2.
+	local classBySea: { [number]: string } = {}
+	local share = config.shipyard.classPriceShareOfGate
+	for classId, def in config.shipClasses do
+		local where = `shipClasses.{classId}`
+		if not isSnakeCase(classId) then
+			problem(`{where}: id is not snake_case`)
+		end
+		-- Buildings have no data table yet (ShipyardService.addBuilding has
+		-- no callers), so only goods can collide with a class id.
+		if config.shipyard.goods[classId] ~= nil then
+			problem(`{where}: the same id as a shipyard good (both go through Shipyard_Buy)`)
+		end
+		if type(def.seaId) ~= "number" or config.seas[def.seaId] == nil then
+			problem(`{where}: seaId {tostring(def.seaId)} is not a sea`)
+		elseif def.seaId < 2 then
+			problem(`{where}: seaId {def.seaId} is below the boat's sea 2`)
+		elseif classBySea[def.seaId] ~= nil then
+			problem(`{where}: sea {def.seaId} already has class {classBySea[def.seaId]}`)
+		else
+			classBySea[def.seaId] = classId
+		end
+		if type(def.cargoFactor) ~= "number" or not (def.cargoFactor > 0 and def.cargoFactor < math.huge) then
+			problem(`{where}: cargoFactor must be a positive finite number`)
+		end
 		for kind, count in def.slots do
 			if not KINDS[kind] then
-				problem(`ships.{class}: unknown slot kind {kind}`)
+				problem(`{where}: unknown slot kind {kind}`)
 			end
 			if type(count) ~= "number" or count < 1 or count % 1 ~= 0 then
-				problem(`ships.{class}: slot count for {kind} must be a positive whole number`)
+				problem(`{where}: slot count for {kind} must be a positive whole number`)
+			end
+		end
+		local slots = def.slots
+		local function within(kind: string, low: number, high: number)
+			local count = slots[kind]
+			if count == nil or count < low or count > high then
+				problem(`{where}: {kind} slots {tostring(count)} outside {low}..{high} (GAME_DESIGN §4)`)
+			end
+		end
+		within("plank", 1, 1)
+		within("mast", 1, 4)
+		within("cannon", 2, 8)
+		within("crew", 2, 12)
+		if slots.sail ~= slots.mast then
+			problem(`{where}: a sail per mast, got {tostring(slots.sail)} sails for {tostring(slots.mast)} masts`)
+		end
+		local name = strings.shipClasses[classId]
+		if def.future then
+			if name ~= nil then
+				problem(`{where}: a future class has no name until its update`)
+			end
+		elseif type(name) ~= "string" or name == "" then
+			problem(`{where}: no display name in strings.shipClasses`)
+		end
+		if classId == ProfileSchema.FIRST_SHIP_CLASS then
+			if def.seaId ~= 2 or def.cargoFactor ~= 1 or def.price ~= nil or def.future then
+				problem(`{where}: the first class is sea 2's, k = 1, no price, not future`)
+			end
+		elseif type(def.seaId) == "number" and config.seas[def.seaId] ~= nil and def.seaId >= 2 then
+			local expected = share * Voyage.gateCost(def.seaId, config)
+			if type(def.price) ~= "number" or math.abs(def.price - expected) > 1e-9 * expected then
+				problem(`{where}: price {tostring(def.price)} is not {share} x gate {def.seaId} = {expected}`)
+			elseif def.price % 1 ~= 0 then
+				problem(`{where}: price must be a whole number`)
+			end
+		end
+	end
+	for classId in strings.shipClasses do
+		if config.shipClasses[classId] == nil then
+			problem(`strings.shipClasses.{classId}: no such ship class`)
+		end
+	end
+	if classBySea[2] ~= ProfileSchema.FIRST_SHIP_CLASS then
+		problem(`shipClasses: sea 2's class must be the first class {ProfileSchema.FIRST_SHIP_CLASS}`)
+	end
+	for seaId = 3, #config.seas do
+		local classId, previousId = classBySea[seaId], classBySea[seaId - 1]
+		if classId == nil then
+			problem(`shipClasses: no class for sea {seaId}`)
+		elseif previousId ~= nil then
+			local def, previous = config.shipClasses[classId], config.shipClasses[previousId]
+			for kind, count in previous.slots do
+				if (def.slots[kind] or 0) < count then
+					problem(`shipClasses.{classId}: fewer {kind} slots than {previousId}`)
+				end
+			end
+			if def.future and seaId == #config.seas and def.cargoFactor ~= previous.cargoFactor then
+				problem(`shipClasses.{classId}: the last sea's k must equal {previousId}'s`)
 			end
 		end
 	end

@@ -471,7 +471,13 @@ function Ftue.distribution(opts: Options, seeds: number)
 end
 
 function Ftue.firstVoyageRevenue(boost: number): number
-	local units = Ships.cargoUnits(ProfileSchema.template(), { class = "boat", equipped = {} }, 1, config, items)
+	local units = Ships.cargoUnits(
+		ProfileSchema.template(),
+		{ class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {} },
+		1,
+		config,
+		items
+	)
 	return (Market.revenueForSale(0, units, config.seas[1].baseValue, config.market.K) :: number) * boost
 end
 

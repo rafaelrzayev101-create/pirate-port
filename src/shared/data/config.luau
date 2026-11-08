@@ -25,10 +25,17 @@ config.market = {
 -- so the owner chose 84; by the median (the criterion since 2026-11-07)
 -- at c0 = 10 the closest fit is r = 86, level with 84 (SPEC_SYSTEMS §1,
 -- §11).
+-- olderClassFactor (stage 3 plan, part 1, decision 2): a ship class in a
+-- sea beyond its own carries this much per minute for every sea past its
+-- own. Its value is owner question 1 of the stage 3 plan (recommended:
+-- 0.2, the inverse of the resource value ratio, so an old ship earns as
+-- many coins as in its own sea). Until the answer it is 1: every class
+-- carries r per minute in any sea, as the boat did in stage 2.
 config.economy = {
 	referenceIncomePerMinuteAtSea1 = 333.3,
 	simpleEggEffortSeconds = 20,
 	shipUnitsPerMinute = 84,
+	olderClassFactor = 1,
 }
 
 -- Section 3: rarity chances per egg tier (must each sum to 1.0).
@@ -255,12 +262,77 @@ config.ftue = {
 	},
 }
 
--- Ship classes. Slot counts per item kind (GAME_DESIGN §4); the stage 2
--- boat: hull (boards) 1, mast 1, sail 1, cannons 2, crew 2. Slot ids are
--- "<kind>_<n>", e.g. plank_1, cannon_2.
-config.ships = {
+-- Ship classes (docs/plans/stage3.md, part 1; GAME_DESIGN §4). A class
+-- belongs to a sea: `seaId` is the furthest sea where it gives r * k
+-- units per minute. The boat's is sea 2 -- it carries the first ten
+-- minutes in seas 1-2, as in stage 2. In every sea beyond its own a class
+-- carries economy.olderClassFactor as much per minute (Ships.baseCargo).
+-- Only the class of the player's furthest open sea is sold, `price` coins
+-- per rebuilt ship = shipyard.classPriceShareOfGate x the gate into its
+-- sea; the boat is the first ship and the second dock's boat, never sold.
+-- cargoFactor is k, the per-sea lever of SPEC_SYSTEMS §11 п. 3: 1 for the
+-- boat for good (the first ten minutes), the rest calibrated by
+-- tools/sim/CalibrateReference.luau. `future` classes (seas 9-10) come
+-- with updates: no name, never sold, there so the simulations count all
+-- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
+-- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
+-- "<kind>_<n>", e.g. plank_1, cannon_2. Captain (sea 4) and engine (sea
+-- 7) slots come with their mechanics, not before.
+config.shipClasses = {
 	boat = {
+		seaId = 2,
+		cargoFactor = 1,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 2 },
+	},
+	sloop = {
+		seaId = 3,
+		price = 2e3,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
+	},
+	brig = {
+		seaId = 4,
+		price = 2e4,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
+	},
+	frigate = {
+		seaId = 5,
+		price = 2e5,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
+	},
+	galleon = {
+		seaId = 6,
+		price = 2e6,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
+	},
+	ship_of_the_line = {
+		seaId = 7,
+		price = 2e7,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
+	},
+	flagship = {
+		seaId = 8,
+		price = 2e8,
+		cargoFactor = 1,
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
+	},
+	future_9 = {
+		seaId = 9,
+		price = 2e9,
+		cargoFactor = 1,
+		future = true,
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
+	},
+	future_10 = {
+		seaId = 10,
+		price = 2e10,
+		cargoFactor = 1,
+		future = true,
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 }
 
@@ -290,16 +362,24 @@ config.bosses = {
 -- exactly them (owner decision): round(0.9 * 28 fish * ftueBoost 4.17) =
 -- round(0.9 * 116.7) = 105. A board needs an empty hull slot and is capped
 -- by profile.shipyard.boardsBought < hull slots in the fleet.
+-- classPriceShareOfGate: a ship class costs this share of the gate into its
+-- sea, per rebuilt ship (config.shipClasses[*].price, checked by validate).
 config.shipyard = {
+	classPriceShareOfGate = 0.2,
 	goods = {
 		plank_pine = { itemId = "plank_pine", price = 105 },
 	},
 }
 
 -- SPEC_SYSTEMS §6.1: warehouse capacity per resource (all mutation
--- variants together). Cargo that doesn't fit waits on the ship.
+-- variants together). Cargo that doesn't fit waits on the ship. Until the
+-- warehouse building (stage 3, part 3) a resource holds the larger of
+-- capacityPerResource and capacityVoyages voyages of its sea's class at
+-- level 0 without boards (Ships.capacity): 200 in seas 1-2 as in stage 2,
+-- more from sea 3, where one sloop voyage alone is over 200 units.
 config.warehouse = {
 	capacityPerResource = 200,
+	capacityVoyages = 3,
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

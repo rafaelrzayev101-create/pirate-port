@@ -4,10 +4,11 @@
 --
 -- States (§6.1): Idle (no voyage) -> AtSea (before readyAt)
 -- -> Ready (arrived, cargo on board) -> Idle once all cargo is unloaded.
--- Cargo is fixed at departure (§6.2, rule until stage 3):
---   floor(r * voyageSeconds(sea) / 60 * (1 + board bonus) * 2^(L/25))
--- where L is the class cargo level; the speed level only shortens the
--- voyage. The departure event is rolled at send (§6.3).
+-- Cargo is fixed at departure (§6.2):
+--   floor(baseCargo(class, sea) * (1 + board bonus) * 2^(L/25))
+-- where L is the class cargo level and baseCargo the class rule of the
+-- stage 3 plan, part 1 (Ships.baseCargo); the speed level only shortens
+-- the voyage. The departure event is rolled at send (§6.3).
 --
 -- Actions return (true, result) or (false, reason, invalid). `invalid`
 -- marks a foreign or impossible request (strike); without it the refusal
@@ -75,9 +76,46 @@ function Ships.levels(data, ship): { cargo: number, speed: number }
 	return data.upgrades[ship.class] or { cargo = 0, speed = 0 }
 end
 
+-- The class of sea `seaId`: the class with the smallest own sea at or
+-- after it (the boat for seas 1-2, then one class per sea).
+function Ships.classForSea(seaId: number, cfg): string
+	local best, bestSea = nil, math.huge
+	for classId, def in cfg.shipClasses do
+		if def.seaId >= seaId and def.seaId < bestSea then
+			best, bestSea = classId, def.seaId
+		end
+	end
+	assert(best ~= nil, `no ship class for sea {seaId}`)
+	return best
+end
+
+-- Units per voyage of a class in sea `seaId`, before boards and levels:
+-- r * k per minute in its own sea and before it, olderClassFactor as much
+-- per minute for every sea beyond its own (stage 3 plan, part 1).
+function Ships.baseCargo(classId: string, seaId: number, cfg): number
+	local def = cfg.shipClasses[classId]
+	assert(def ~= nil, `unknown ship class {classId}`)
+	local perVoyage = cfg.economy.shipUnitsPerMinute * def.cargoFactor * cfg.seas[seaId].voyageSeconds / 60
+	return perVoyage * cfg.economy.olderClassFactor ^ math.max(0, seaId - def.seaId)
+end
+
+-- Warehouse capacity of a resource (SPEC_SYSTEMS §6.1, until the warehouse
+-- building): the larger of the base capacity and capacityVoyages voyages
+-- of its sea's class at level 0 without boards.
+function Ships.capacity(resourceId: string, cfg): number
+	local warehouse = cfg.warehouse
+	for seaId, sea in cfg.seas do
+		if sea.resourceId == resourceId then
+			local voyage = Ships.baseCargo(Ships.classForSea(seaId, cfg), seaId, cfg)
+			return math.max(warehouse.capacityPerResource, math.floor(warehouse.capacityVoyages * voyage + 1e-9))
+		end
+	end
+	return warehouse.capacityPerResource
+end
+
 function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: ItemDef }): number
 	local costCurve = cfg.costCurve
-	local base = cfg.economy.shipUnitsPerMinute * cfg.seas[seaId].voyageSeconds / 60
+	local base = Ships.baseCargo(ship.class, seaId, cfg)
 	local levelMultiplier = CostCurve.smoothMilestoneMultiplier(
 		Ships.levels(data, ship).cargo,
 		costCurve.milestoneInterval,
@@ -156,7 +194,7 @@ function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boo
 	local voyage = ship.voyage
 	local resourceId = cfg.seas[voyage.seaId].resourceId
 	local entry = Ships.warehouseEntry(data, resourceId)
-	local free = cfg.warehouse.capacityPerResource - Ships.warehouseTotal(entry)
+	local free = Ships.capacity(resourceId, cfg) - Ships.warehouseTotal(entry)
 	if free <= 0 then
 		return false, "warehouse_full"
 	end

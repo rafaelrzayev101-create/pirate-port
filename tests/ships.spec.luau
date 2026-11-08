@@ -145,7 +145,7 @@ end)
 
 t:test("cargo over warehouse capacity waits on the ship until there is room", function()
 	local data = fresh()
-	local capacity = config.warehouse.capacityPerResource
+	local capacity = Ships.capacity("fish", config)
 	data.warehouse.fish = { units = capacity - 10, goldUnits = 0, rainbowUnits = 0 }
 	Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
 	local cargo = data.ships.ship_1.voyage.cargo
@@ -196,8 +196,8 @@ t:test("a gold board and cargo level 25 stack, and the warehouse still caps the 
 	Testkit.expectEqual(sent.cargo, 220)
 	local ok, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
 	Testkit.expectTrue(ok)
-	Testkit.expectEqual(result.moved, config.warehouse.capacityPerResource)
-	Testkit.expectEqual(result.remaining, 220 - config.warehouse.capacityPerResource, "the rest waits on board")
+	Testkit.expectEqual(result.moved, Ships.capacity("banana", config))
+	Testkit.expectEqual(result.remaining, 220 - Ships.capacity("banana", config), "the rest waits on board")
 end)
 
 local AWAY = config.returnScreen.minAwaySeconds
@@ -264,6 +264,104 @@ t:test("awaySummary orders plain voyages, then batches, then chests", function()
 	Testkit.expectEqual(summary.voyages[1].event, "nothing")
 	Testkit.expectEqual(summary.voyages[2].event, "golden_mutation")
 	Testkit.expectEqual(summary.voyages[3].event, "wooden_chest")
+end)
+
+-- Ship classes (stage 3 plan, part 1). Expectations go through the
+-- config's k, so calibrating k does not break them.
+local R = config.economy.shipUnitsPerMinute
+local OLDER = config.economy.olderClassFactor
+
+local function k(classId: string): number
+	return config.shipClasses[classId].cargoFactor
+end
+
+local function sendAs(classId: string, seaId: number, cfg: any?)
+	local data = fresh()
+	data.seaUnlocked = seaId
+	data.ships.ship_1.class = classId
+	local _, result = Ships.send(data, "ship_1", T0, calmRng, cfg or config, ITEMS)
+	return result
+end
+
+t:test("classForSea: the boat for seas 1-2, then one class per sea", function()
+	local expected = {
+		"boat",
+		"boat",
+		"sloop",
+		"brig",
+		"frigate",
+		"galleon",
+		"ship_of_the_line",
+		"flagship",
+		"future_9",
+		"future_10",
+	}
+	for seaId, classId in expected do
+		Testkit.expectEqual(Ships.classForSea(seaId, config), classId, `sea {seaId}`)
+	end
+end)
+
+t:test("the boat carries what it did before classes in seas 1 and 2 (28 and 63)", function()
+	Testkit.expectEqual(sendAs("boat", 1).cargo, 28)
+	Testkit.expectEqual(sendAs("boat", 2).cargo, 63)
+	Testkit.expectEqual(k("boat"), 1)
+end)
+
+t:test("a class gives r x k per minute in its own sea", function()
+	local sloop = sendAs("sloop", 3)
+	Testkit.expectEqual(sloop.cargo, math.floor(R * k("sloop") * 2 + 1e-9))
+	Testkit.expectEqual(sloop.duration, 120)
+	local flagship = sendAs("flagship", 8)
+	Testkit.expectEqual(flagship.cargo, math.floor(R * k("flagship") * 60 + 1e-9))
+end)
+
+t:test("beyond its own sea a class carries olderClassFactor as much per minute for each sea", function()
+	Testkit.expectEqual(sendAs("boat", 3).cargo, math.floor(R * 2 * OLDER + 1e-9), "boat in sea 3")
+	Testkit.expectEqual(sendAs("brig", 5).cargo, math.floor(R * k("brig") * 12 * OLDER + 1e-9), "brig in sea 5")
+	Testkit.expectEqual(sendAs("sloop", 5).cargo, math.floor(R * k("sloop") * 12 * OLDER ^ 2 + 1e-9), "two seas")
+	-- Past the 60-minute voyage ceiling the rule is the same.
+	local line = sendAs("ship_of_the_line", 8)
+	Testkit.expectEqual(line.cargo, math.floor(R * k("ship_of_the_line") * 60 * OLDER + 1e-9), "line in sea 8")
+	Testkit.expectEqual(line.duration, 3600)
+end)
+
+t:test("k multiplies a class's cargo", function()
+	local cfg = table.clone(config)
+	cfg.shipClasses = table.clone(config.shipClasses)
+	cfg.shipClasses.sloop = table.clone(config.shipClasses.sloop)
+	cfg.shipClasses.sloop.cargoFactor = 1.5
+	Testkit.expectEqual(sendAs("sloop", 3, cfg).cargo, math.floor(R * 1.5 * 2 + 1e-9))
+	Testkit.expectEqual(sendAs("sloop", 4, cfg).cargo, math.floor(R * 1.5 * 5 * OLDER + 1e-9))
+end)
+
+t:test("a rule factor below 1 shrinks only the seas past a class's own", function()
+	local cfg = table.clone(config)
+	cfg.economy = table.clone(config.economy)
+	cfg.economy.olderClassFactor = 0.2
+	Testkit.expectEqual(sendAs("boat", 2, cfg).cargo, 63, "the boat's own seas keep the first ten minutes")
+	Testkit.expectEqual(sendAs("boat", 3, cfg).cargo, 33, "floor(84 x 2 x 0.2)")
+	Testkit.expectEqual(sendAs("boat", 4, cfg).cargo, 16, "two seas past its own: floor(84 x 5 x 0.2^2)")
+	Testkit.expectEqual(sendAs("sloop", 3, cfg).cargo, math.floor(R * k("sloop") * 2 + 1e-9))
+end)
+
+t:test("warehouse capacity: 200 in seas 1-2, three voyages of the sea's class from sea 3", function()
+	Testkit.expectEqual(Ships.capacity("fish", config), 200)
+	Testkit.expectEqual(Ships.capacity("banana", config), 200, "3 x 63 = 189 < 200")
+	Testkit.expectEqual(Ships.capacity("pearl", config), math.floor(3 * R * k("sloop") * 2 + 1e-9))
+	Testkit.expectEqual(Ships.capacity("unknown_thing", config), 200)
+end)
+
+t:test("cargo of sea 3 fills a sea-3 warehouse up to its own capacity", function()
+	local data = fresh()
+	data.seaUnlocked = 3
+	data.ships.ship_1.class = "sloop"
+	data.upgrades.sloop = { cargo = 75, speed = 0 }
+	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
+	local capacity = Ships.capacity("pearl", config)
+	Testkit.expectTrue(sent.cargo > capacity, "level 75 (x8) overflows three voyages")
+	local _, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
+	Testkit.expectEqual(result.moved, capacity)
+	Testkit.expectEqual(result.remaining, sent.cargo - capacity)
 end)
 
 return t

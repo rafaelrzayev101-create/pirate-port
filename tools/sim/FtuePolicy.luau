@@ -14,6 +14,7 @@
 -- then the merge of 3 boards (2 from inventory + boat 1's equipped one) onto boat 1.
 
 local config = require("../../src/shared/data/config")
+local Ships = require("../../src/shared/logic/Ships")
 local items = require("../../src/shared/data/items")
 
 local FtuePolicy = {}
@@ -38,8 +39,10 @@ FtuePolicy.timing = {
 FtuePolicy.inputs = {
 	plankCargoBonus = items.plank_pine.power, -- owner: boards pay back in about a minute (+25% cargo)
 	plankPriceShareOfFirstVoyage = 0.9, -- owner: first boards cost ~90% of the first voyage
-	hullSlotsPerBoat = config.ships.boat.slots.plank,
-	warehouseCapacity = config.warehouse.capacityPerResource, -- SPEC_SYSTEMS §6.1
+	hullSlotsPerBoat = config.shipClasses.boat.slots.plank,
+	-- SPEC_SYSTEMS §6.1; one number for fish and bananas (Ships.capacity),
+	-- asserted below.
+	warehouseCapacity = Ships.capacity("fish", config),
 	bossAtSeconds = config.bosses.old_crab.availableAtSeconds, -- the crab at 5:00
 	dockNotBeforeSeconds = config.ftue.dock2.notBeforeSeconds, -- second dock at 4:00 (built from gate 2)
 	crabChestSeaMinutes = config.bosses.old_crab.chest.coinsSeaMinutes, -- owner: 0.5 M of sea 2
@@ -47,6 +50,11 @@ FtuePolicy.inputs = {
 	crabChestBoards = config.bosses.old_crab.chest.items.plank_pine,
 	ftueBoostCeiling = 5, -- owner: must stay below 5 (sea 2 resource is x5)
 }
+
+assert(
+	Ships.capacity("banana", config) == Ships.capacity("fish", config),
+	"the first-minutes scenario keeps one warehouse capacity for seas 1-2"
+)
 
 -- Frozen sea 2 purchase list. Derived by the SPEC_SYSTEMS §1 reference
 -- rule (buy only if the gate comes sooner; pick the biggest time gain) on

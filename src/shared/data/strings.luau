@@ -29,6 +29,18 @@ strings.seaNames = {
 	"Логово кракена",
 }
 
+-- Ship classes (config.shipClasses; GAME_DESIGN §4). `future` classes of
+-- seas 9-10 have no name until their update.
+strings.shipClasses = {
+	boat = "Лодка",
+	sloop = "Шлюп",
+	brig = "Бриг",
+	frigate = "Фрегат",
+	galleon = "Галеон",
+	ship_of_the_line = "Линкор",
+	flagship = "Флагман",
+}
+
 -- One resource per sea for now (config.seas[n].resourceId).
 strings.resources = {
 	fish = "рыба",

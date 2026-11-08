@@ -1,6 +1,7 @@
 -- Sea gates and the second dock, no Roblox API. Actions return
 -- (true, result) or (false, reason, invalid).
 
+local ProfileSchema = require("./ProfileSchema")
 local Voyage = require("./Voyage")
 
 local Gates = {}
@@ -47,14 +48,16 @@ function Gates.dock2SecondsLeft(data, cfg): number
 	return cfg.ftue.dock2.notBeforeSeconds - data.stats.playSeconds
 end
 
--- Completes the dock: a second dock and a second boat of the first class.
+-- Completes the dock: a second dock and a boat -- always the first class,
+-- so a ship 1 rebuilt before the dock is ready gives no second ship of
+-- its class for free.
 function Gates.completeDock2(data, cfg): (boolean, any)
 	local status = Gates.dock2Status(data, cfg)
 	if status ~= "ready" then
 		return false, status
 	end
 	data.docks = 2
-	data.ships.ship_2 = { class = data.ships.ship_1.class, equipped = {}, crew = {} }
+	data.ships.ship_2 = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 	return true, { shipId = "ship_2" }
 end
 

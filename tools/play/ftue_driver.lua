@@ -119,7 +119,7 @@ local function step(d)
 		local resource = ship.voyage and config.seas[ship.voyage.seaId].resourceId
 		local stock = resource and d.warehouse[resource]
 		local full = stock ~= nil
-			and stock.units + stock.goldUnits + stock.rainbowUnits >= config.warehouse.capacityPerResource
+			and stock.units + stock.goldUnits + stock.rainbowUnits >= Ships.capacity(resource, config)
 		if
 			state == "Ready"
 			and not full

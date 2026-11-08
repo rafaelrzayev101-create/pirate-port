@@ -1,4 +1,5 @@
--- Shipyard purchases, no Roblox API: goods (boards) and cargo/speed levels.
+-- Shipyard purchases, no Roblox API: goods (boards), cargo/speed levels and
+-- rebuilding a ship into a new class.
 -- Returns (true, result) or (false, reason, invalid); `invalid` marks a
 -- foreign or unavailable request (strike), a plain refusal does not.
 --
@@ -11,8 +12,15 @@
 -- Levels (GAME_DESIGN §13): belong to the ship's class and apply to all
 -- its ships; price CostCurve.upgradePrice at the furthest open sea. Locked
 -- until cfg.ftue.upgradesUnlockSea is open.
+--
+-- Classes (stage 3 plan, part 1, decision 4): only the class of the
+-- furthest open sea is sold (Shipyard_Buy(classId)); the server rebuilds
+-- the first ship in dock order whose class is below it and that stands
+-- at its dock. Items stay in their slots (a class has every slot of the
+-- classes before it); the new class has its own levels.
 
 local CostCurve = require("./CostCurve")
+local Ships = require("./Ships")
 local Slots = require("./Slots")
 
 local Shipyard = {}
@@ -77,6 +85,76 @@ function Shipyard.buyGoods(data, goodsId: string, cfg, itemDefs): (boolean, any,
 	data.ships[shipId :: string].equipped[slotId :: string] = { id = goods.itemId, variant = "normal" }
 	markCatalog(data, goods.itemId, "normal")
 	return true, { shipId = shipId, slotId = slotId, itemId = goods.itemId, price = goods.price }
+end
+
+export type RebuildOffer = {
+	classId: string,
+	price: number,
+	shipId: string,
+	-- "ship_at_sea": every ship that could be rebuilt is away from its dock
+	-- -- at sea, or back with cargo still on board (Ready, or partly
+	-- unloaded into a full warehouse); "not_enough_coins"; nil: it can be
+	-- bought now.
+	blocker: string?,
+}
+
+-- What the shipyard offers to rebuild now, or nil when nothing is on sale
+-- (seas 1-2, a `future` class, or every ship is of that class already).
+-- Shared by the server (Shipyard.rebuild) and the "Верфь" window. A ship
+-- stands at its dock only with no voyage at all. With `now`, a ship away
+-- that is already back (Ready) is offered before one still at sea, so the
+-- window can say "разгрузи" instead of "в рейсе".
+function Shipyard.rebuildOffer(data, cfg, now: number?): RebuildOffer?
+	local classId = Ships.classForSea(data.seaUnlocked, cfg)
+	local def = cfg.shipClasses[classId]
+	if def.price == nil or def.future then
+		return nil
+	end
+	local away = nil
+	for _, shipId in shipOrder(data.ships) do
+		local ship = data.ships[shipId]
+		if cfg.shipClasses[ship.class].seaId < def.seaId then
+			if ship.voyage == nil then
+				local blocker = if data.coins < def.price then "not_enough_coins" else nil
+				return { classId = classId, price = def.price, shipId = shipId, blocker = blocker }
+			end
+			local back = now ~= nil and Ships.state(ship, now) == "Ready"
+			if away == nil or (back and Ships.state(data.ships[away], now :: number) ~= "Ready") then
+				away = shipId
+			end
+		end
+	end
+	if away == nil then
+		return nil
+	end
+	return { classId = classId, price = def.price, shipId = away, blocker = "ship_at_sea" }
+end
+
+-- Shipyard_Buy(classId). A class no honest client offers (unknown, the
+-- boat, `future`, beyond the furthest sea, any class in seas 1-2) is a
+-- strike; a class of an earlier sea is a stale window after a gate.
+function Shipyard.rebuild(data, classId: string, cfg): (boolean, any, boolean?)
+	local def = cfg.shipClasses[classId]
+	local current = Ships.classForSea(data.seaUnlocked, cfg)
+	local currentDef = cfg.shipClasses[current]
+	if def == nil or def.price == nil or def.future or def.seaId > currentDef.seaId or currentDef.price == nil then
+		return false, "no_class_for_sea", true
+	end
+	if classId ~= current then
+		return false, "class_outdated"
+	end
+	local offer = Shipyard.rebuildOffer(data, cfg)
+	if offer == nil then
+		return false, "already_class"
+	end
+	if offer.blocker ~= nil then
+		return false, offer.blocker
+	end
+	local ship = data.ships[offer.shipId]
+	local from = ship.class
+	data.coins -= offer.price
+	ship.class = classId
+	return true, { shipId = offer.shipId, from = from, classId = classId, price = offer.price }
 end
 
 function Shipyard.upgradesUnlocked(data, cfg): boolean

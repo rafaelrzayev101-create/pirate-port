@@ -61,4 +61,14 @@ t:test("completing the dock adds a second boat once", function()
 	Testkit.expectEqual(Gates.completeDock2(data, config), false)
 end)
 
+t:test("the second dock's ship is always a boat, even if ship 1 was rebuilt before it", function()
+	local data = ProfileSchema.template()
+	data.seaUnlocked = 3
+	data.stats.playSeconds = 300
+	data.ships.ship_1.class = "sloop"
+	local ok = Gates.completeDock2(data, config)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(data.ships.ship_2.class, ProfileSchema.FIRST_SHIP_CLASS)
+end)
+
 return t

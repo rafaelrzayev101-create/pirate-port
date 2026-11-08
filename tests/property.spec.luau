@@ -24,8 +24,12 @@
 --      tracker, which survives every rejoin and decays by os.time(); fish
 --      revenue is priced at it; fish is sold after a rejoin on a market
 --      already moved (the S was kept, not reset);
+--   7. ship classes (stage 3 plan, part 1): a ship's class never goes back
+--      down the ladder and is never above the furthest sea's class; a
+--      rebuild takes exactly the class price; a rejoin changes no class
+--      and no equipped item;
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
--- within capacity.
+-- within capacity (Ships.capacity).
 
 local Testkit = require("./testkit")
 local RemoteGuard = require("../src/shared/logic/RemoteGuard")
@@ -115,7 +119,11 @@ local function randomCall(): (string, { n: number, [number]: any })
 	elseif name == "Gate_Unlock" then
 		args = table.pack(maybe(math.random(1, 4)))
 	elseif name == "Shipyard_Buy" then
-		args = table.pack(maybe(pick({ "plank_pine", "plank_pine", "dock_2", "plank_oak" })))
+		args = table.pack(
+			maybe(
+				pick({ "plank_pine", "plank_pine", "dock_2", "plank_oak", "sloop", "sloop", "brig", "boat", "future_9" })
+			)
+		)
 	elseif name == "Ship_Upgrade" then
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick({ "cargo", "speed", "luck" })))
 	elseif name == "Boss_Fight" then
@@ -176,6 +184,8 @@ end
 local leaveSends, quietLeaveSends = 0, 0
 -- Fish sold on a market already moved before a rejoin (the own S survived).
 local ownSalesAfterRejoin = 0
+-- Ships rebuilt into a new class (the sequences must reach it).
+local rebuilds = 0
 
 local function runSequence(seed: number)
 	math.randomseed(seed)
@@ -198,6 +208,8 @@ local function runSequence(seed: number)
 	local firstSales = 0
 	-- Session state, dropped on rejoin: the 5-second first-sale timer.
 	local firstSaleAt: number? = nil
+	-- The highest class (by its sea) each ship has had.
+	local classSeaSeen: { [string]: number } = {}
 
 	local function ctx()
 		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = data.seaUnlocked }
@@ -258,7 +270,7 @@ local function runSequence(seed: number)
 		end
 		for resourceId, entry in data.warehouse do
 			Testkit.expectTrue(
-				Ships.warehouseTotal(entry) <= config.warehouse.capacityPerResource,
+				Ships.warehouseTotal(entry) <= Ships.capacity(resourceId, config),
 				`{where}: warehouse {resourceId} over capacity`
 			)
 		end
@@ -293,6 +305,16 @@ local function runSequence(seed: number)
 		end
 		Testkit.expectEqual(shipCount, data.docks, `{where}: {shipCount} ships for {data.docks} docks`)
 		Testkit.expectTrue(data.docks <= 2, `{where}: {data.docks} docks`)
+		local topSea = config.shipClasses[Ships.classForSea(data.seaUnlocked, config)].seaId
+		for shipId, ship in data.ships do
+			local classSea = config.shipClasses[ship.class].seaId
+			Testkit.expectTrue(classSea <= topSea, `{where}: {shipId} is a {ship.class} above the furthest sea`)
+			Testkit.expectTrue(
+				classSea >= (classSeaSeen[shipId] or 0),
+				`{where}: {shipId} went down the class ladder to {ship.class}`
+			)
+			classSeaSeen[shipId] = classSea
+		end
 		Testkit.expectTrue(boardsGranted <= 2, `{where}: {boardsGranted} boards from rewards`)
 		Testkit.expectTrue(firstSales <= 1, `{where}: {firstSales} automatic first sales`)
 	end
@@ -375,6 +397,17 @@ local function runSequence(seed: number)
 		Testkit.expectEqual(data.stats.lastLeftAt, now, `seed {seed}: lastLeftAt`)
 		local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
 		Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
+		for shipId, ship in data.ships do
+			local back = loaded.ships[shipId]
+			Testkit.expectEqual(back.class, ship.class, `seed {seed}: {shipId} class after a rejoin`)
+			for slotId, equipped in ship.equipped do
+				local same = back.equipped[slotId]
+				Testkit.expectTrue(
+					same ~= nil and same.id == equipped.id and same.variant == equipped.variant,
+					`seed {seed}: {shipId} {slotId} after a rejoin`
+				)
+			end
+		end
 		data = loaded
 		firstSaleAt = nil
 		rejoinedSinceFishSale = true
@@ -494,6 +527,28 @@ local function runSequence(seed: number)
 			elseif name == "Shipyard_Buy" then
 				if config.shipyard.goods[a1] ~= nil then
 					Shipyard.buyGoods(data, a1, config, items)
+				elseif config.shipClasses[a1] ~= nil then
+					local coinsBefore = data.coins
+					local docked = {}
+					for shipId, ship in data.ships do
+						docked[shipId] = ship.voyage == nil
+					end
+					local ok, result = Shipyard.rebuild(data, a1, config)
+					if ok then
+						rebuilds += 1
+						Testkit.expectTrue(
+							docked[result.shipId],
+							`seed {seed} step {step}: rebuilt a ship away from its dock`
+						)
+						Testkit.expectEqual(
+							coinsBefore - data.coins,
+							config.shipClasses[a1].price,
+							`seed {seed} step {step}: a rebuild took its price`
+						)
+						Testkit.expectEqual(data.ships[result.shipId].class, a1, `seed {seed}: rebuilt class`)
+					else
+						Testkit.expectEqual(data.coins, coinsBefore, `seed {seed} step {step}: a refused rebuild`)
+					end
 				end
 			elseif name == "Ship_Upgrade" then
 				Shipyard.upgrade(data, a1, a2, config)
@@ -530,6 +585,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(quietLeaveSends > 0, "no boat sailed on leave in the quiet first minutes")
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
+	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 end)
 
 return t
