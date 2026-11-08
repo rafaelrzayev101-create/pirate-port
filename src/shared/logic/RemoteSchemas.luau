@@ -13,6 +13,7 @@ return {
 	Egg_Open = { G.id, G.positiveInteger }, -- eggId, count
 	Item_Merge = { G.id, G.variant }, -- itemId, variant
 	Item_Sell = { G.id, G.variant, G.positiveInteger }, -- itemId, variant, count
+	Item_AutoSell = { G.enum({ "common", "uncommon" }), G.boolean }, -- rarity, enabled
 	Ship_Equip = { G.id, G.id, G.id, G.variant }, -- shipId, slot, itemId, variant
 	Gate_Unlock = { G.positiveInteger }, -- seaId
 	Shipyard_Buy = { G.id }, -- buildingId | classId | goodsId

@@ -307,3 +307,37 @@ merge is ready, the 14 px measure of the card_lines check for both
 labels): all PASS. The button is 108x48 by offset and the window has no
 UIScale, so it stays at least 44x44 at 667x375 too. `python3 tools/studio_log.py`: warnings 0,
 errors 0 (plus 1 external).
+
+## Part 4, commit 2: auto-sell commons and uncommons
+
+`python3 tools/play/run_autosell_check.py` (a fresh Play on the Studio
+profile past 10:00; the commons checkbox pressed through
+`user_mouse_input`; the check gives itself coins and three copies of every
+common of `egg_s3_basic` with the Studio-only `Dev_GrantCoins` /
+`Dev_GrantItem`, opens 12 eggs through `Egg_Open` one at a time and, for
+each find, predicts the sale with `Items.autoSellDue` on the synced
+profile before the opening; the runner presses "Отлично" on the cards):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the commons checkbox (off) | «Продавать лишние обычные: выкл», fits at 14 px: true, button 567x44 | PASS |
+| a press turns it on, the server saves it | «Продавать лишние обычные: вкл», settings.autoSell.common = true | PASS |
+| closing the window leaves it on | settings.autoSell.common after closing | PASS |
+| the server's auto-sell matches Items.autoSellDue on every find (12 eggs of egg_s3_basic) | 12 of 12 match | PASS |
+| at least one find auto-sold | 2 sold | PASS |
+| the card's «Продано +N» fits at 14 px | «Продано +278», fits: true | PASS |
+| after Stop/Play the checkbox is still on | settings.autoSell.common = true | PASS |
+
+Finds: plank_s3_common sold +278 (twice); the commons with a slot
+(crew_navigator_s3_common, mast_s3_common, cannon_s3_common) kept; new
+finds and the gold cannon_s3_common kept. The first run closed the window
+by pressing "Инвентарь", which the window covers: the press landed on the
+checkbox and turned it off (the runner now uses the window's "Закрыть").
+
+After the review: both checkboxes measured (a TextSize-14 wrapping clone,
+TextFits) — «Продавать лишние обычные: вкл» and «Продавать лишние
+необычные: выкл» fit, 567x44 each. The height is 44 px by offset and the
+window has no UIScale, so they stay at least 44 px at 667x375 too.
+`python3 tools/studio_log.py` after the runs (the opening run and the final
+Stop/Play): warnings 0, errors 0 (plus 1 external, the Rojo plugin's
+sound); RequireCheck 55 server / 62 client modules.

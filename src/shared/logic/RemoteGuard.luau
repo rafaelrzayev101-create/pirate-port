@@ -80,6 +80,10 @@ end
 
 RemoteGuard.variant = RemoteGuard.enum({ "normal", "gold", "rainbow" })
 
+function RemoteGuard.boolean(value: unknown): boolean
+	return typeof(value) == "boolean"
+end
+
 -- True if `args` (packed with table.pack) matches `schema` exactly: one
 -- validator per argument, no extra arguments.
 function RemoteGuard.validate(schema: { Validator }, args: { n: number, [number]: unknown }): boolean

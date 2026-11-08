@@ -39,6 +39,10 @@ function RewardService.eggEvent(result: { [string]: any }, source: string): { [s
 		rarity = result.rarity,
 		variant = result.variant,
 		isNew = result.isNew,
+		-- Auto-sell (stage 3 plan, part 4, decision 2): the find went for
+		-- these coins at once.
+		autoSold = result.autoSold,
+		soldCoins = result.soldCoins,
 	}
 end
 

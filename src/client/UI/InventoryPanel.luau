@@ -41,11 +41,14 @@ local function needsConfirm(itemId: string, variant: string): boolean
 	return variant ~= "normal" or (def ~= nil and CONFIRM_RANK[def.rarity] == true)
 end
 
+-- Sales (and auto-sell) open at 10:00 of play.
+local function canSellYet(data): boolean
+	return data.stats ~= nil and data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds
+end
+
 -- Whether the hold shows "Продать" for this item at all.
 local function canSell(data, itemId: string): boolean
-	return data.stats ~= nil
-		and data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds
-		and Items.sellable(itemId, config, items)
+	return canSellYet(data) and Items.sellable(itemId, config, items)
 end
 
 local function text(props: { [string]: any }): TextLabel
@@ -157,6 +160,29 @@ function InventoryPanel.refresh()
 		Text = string.format(Strings.inventory.fleetPower, Items.fleetPower(data, items, config)),
 		Parent = panel.content,
 	})
+
+	-- The auto-sell checkboxes (stage 3 plan, part 4, decision 2), from
+	-- 10:00 of play like "Продать".
+	if data.settings ~= nil and data.settings.autoSell ~= nil and canSellYet(data) then
+		for _, rarity in { "common", "uncommon" } do
+			local on = data.settings.autoSell[rarity] == true
+			local toggle = Hud.button({
+				Name = `AutoSell_{rarity}`,
+				LayoutOrder = nextOrder(),
+				Size = UDim2.new(1, -8, 0, 44),
+				BackgroundColor3 = if on then Theme.green else Theme.panel,
+				Text = string.format(
+					if on then Strings.inventory.autoSellOn else Strings.inventory.autoSellOff,
+					Strings.inventory.autoSell[rarity]
+				),
+				Parent = panel.content,
+			})
+			toggle.Activated:Connect(function()
+				Juice.play("click")
+				State.send("Item_AutoSell", rarity, not on)
+			end)
+		end
+	end
 
 	text({
 		LayoutOrder = nextOrder(),

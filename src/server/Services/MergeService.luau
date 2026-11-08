@@ -1,7 +1,7 @@
 -- Item_Merge (SPEC_SYSTEMS §9) over Items.merge: always succeeds with
 -- enough copies (no randomness), hold copies first, at most one equipped.
 -- Item_Sell over Items.sell: copies from the hold for coins (stage 3 plan,
--- part 4, decision 1).
+-- part 4, decision 1). Item_AutoSell sets the auto-sell checkboxes.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -75,9 +75,22 @@ local function sell(player: Player, itemId: string, variant: string, count: numb
 	return true
 end
 
+-- Item_AutoSell: the "sell commons / uncommons" checkboxes (stage 3 plan,
+-- part 4, decision 2). The new setting reaches the client with the sync.
+local function setAutoSell(player: Player, rarity: string, enabled: boolean)
+	local ok, result, invalid = PlayerData.update(player, function(data)
+		return Items.setAutoSell(data, rarity, enabled)
+	end)
+	if ok == nil then
+		return false, "not_loaded"
+	end
+	return ok, if ok then nil else result, invalid
+end
+
 function MergeService.init()
 	Remotes.handle("Item_Merge", merge)
 	Remotes.handle("Item_Sell", sell)
+	Remotes.handle("Item_AutoSell", setAutoSell)
 end
 
 return MergeService

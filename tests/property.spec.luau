@@ -106,7 +106,22 @@ items.crew_cook_test = {
 	power = 1,
 }
 local SPEED_TEST_ITEMS = { "sail_fast_test", "mast_fast_test", "crew_nav_test" }
-local eggs = require("../src/shared/data/eggs")
+-- Auto-sell (stage 3 plan, part 4, decision 2) needs repeats of one common
+-- with no slot: a test engine (no class has engine slots yet; they come
+-- with their mechanic) from a test egg whose every rarity holds only it.
+items.engine_test = {
+	id = "engine_test",
+	kind = "engine",
+	name = "test",
+	rarity = "common",
+	seaId = 1,
+	power = 1,
+}
+local eggs = table.clone(require("../src/shared/data/eggs"))
+eggs.egg_test_engine = { id = "egg_test_engine", seaId = 1, tier = "basic", inShop = true, pool = {} }
+for _, rarity in config.eggs.rarityOrder do
+	eggs.egg_test_engine.pool[rarity] = { "engine_test" }
+end
 
 local t = Testkit.new("Property")
 
@@ -143,6 +158,8 @@ local EGG_IDS = {
 	"egg_s3_basic",
 	"egg_s7_basic",
 	"egg_s9_basic",
+	"egg_test_engine",
+	"egg_test_engine",
 }
 local REMOTES = {
 	"Voyage_Send",
@@ -154,6 +171,7 @@ local REMOTES = {
 	"Egg_Open",
 	"Item_Merge",
 	"Item_Sell",
+	"Item_AutoSell",
 	"Ship_Equip",
 	"Gate_Unlock",
 	"Shipyard_Buy",
@@ -194,6 +212,8 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args = table.pack(maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
 	elseif name == "Item_Sell" then
 		args = table.pack(maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)), maybe(pick({ 1, 1, 1, 2, 5 })))
+	elseif name == "Item_AutoSell" then
+		args = table.pack(maybe(pick({ "common", "uncommon", "common", "rare" })), maybe(math.random() < 0.7))
 	elseif name == "Ship_Equip" then
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)), maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
 	elseif name == "Gate_Unlock" then
@@ -296,8 +316,8 @@ local leaveSends, quietLeaveSends = 0, 0
 local ownSalesAfterRejoin = 0
 -- Ships rebuilt into a new class (the sequences must reach it).
 local rebuilds = 0
--- Items sold (the sequences must reach a sale).
-local itemsSold = 0
+-- Items sold by hand and by auto-sell (the sequences must reach both).
+local itemsSold, autoSold = 0, 0
 -- First-entry events granted (counted at each check; the sequences must
 -- reach them).
 local firstEntryGrants = 0
@@ -353,6 +373,39 @@ local function runSequence(seed: number)
 	-- part 4: given, bought, sold, merged).
 	local stepIn, stepOut = 0, 0
 
+	-- An egg's find (stage 3 plan, part 4, decision 2): a new one is always
+	-- kept; an auto-sold one leaves at least one merge of copies behind.
+	local function checkAutoSold(result)
+		if result.isNew then
+			Testkit.expectTrue(
+				Items.count(data, result.itemId, result.variant) >= 1,
+				`seed {seed}: a new find {result.itemId} left the hold`
+			)
+		end
+		if result.autoSold then
+			stepOut += 1
+			autoSold += 1
+			Testkit.expectTrue(
+				not result.isNew and result.variant == "normal",
+				`seed {seed}: auto-sold a new or gold find`
+			)
+			Testkit.expectTrue(
+				Items.count(data, result.itemId, "normal") >= config.merge.requirements[1],
+				`seed {seed}: auto-sell left fewer than one merge of {result.itemId}`
+			)
+			Testkit.expectTrue(data.stats.playSeconds >= QUIET_UNTIL, `seed {seed}: auto-sold in the first ten minutes`)
+			Testkit.expectEqual(
+				Items.slotFor(data, result.itemId, "normal", config, items),
+				nil,
+				`seed {seed}: auto-sold {result.itemId} that had a slot`
+			)
+			Testkit.expectTrue(
+				data.settings.autoSell[items[result.itemId].rarity] == true,
+				`seed {seed}: auto-sold {result.itemId} with its checkbox off`
+			)
+		end
+	end
+
 	local function grant(reward, seaId: number?)
 		local ok, parts = Rewards.grant(data, reward, ctx(seaId))
 		if ok then
@@ -367,6 +420,7 @@ local function runSequence(seed: number)
 					stepIn += part.count
 				elseif part.kind == "egg" then
 					stepIn += 1
+					checkAutoSold(part.result)
 				end
 			end
 		end
@@ -712,9 +766,15 @@ local function runSequence(seed: number)
 				local bought, reason = EggShop.buy(data, a1, a2, rng, config, eggs, now, items)
 				if bought then
 					stepIn += a2
+					checkAutoSold(reason)
 					-- Paid exactly the price of the moment (the furthest sea's),
 					-- for an egg of an open sea that is on sale.
-					Testkit.expectEqual(coinsBefore - data.coins, price, `seed {seed}: egg price`)
+					-- (An auto-sold find paid its coins back in the same step.)
+					Testkit.expectEqual(
+						coinsBefore - data.coins + (reason.soldCoins or 0),
+						price,
+						`seed {seed}: egg price`
+					)
 					Testkit.expectTrue(egg.seaId <= data.seaUnlocked, `seed {seed}: {a1} bought before its sea`)
 					Testkit.expectTrue(egg.inShop and not egg.future, `seed {seed}: {a1} is not on sale`)
 				elseif reason == "egg_locked" then
@@ -740,6 +800,8 @@ local function runSequence(seed: number)
 					copiesBefore - (needed - 1),
 					`seed {seed} step {step}: copies after a merge`
 				)
+			elseif name == "Item_AutoSell" then
+				Items.setAutoSell(data, a1, a2)
 			elseif name == "Item_Sell" then
 				-- Stage 3 plan, part 4, decision 1: the sale pays sellValue x
 				-- count, no multipliers, no totalEarned or stats.sales; the
@@ -864,6 +926,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 	Testkit.expectTrue(itemsSold > 0, "no sequence sold an item")
+	Testkit.expectTrue(autoSold > 0, "no sequence auto-sold a find")
 	Testkit.expectTrue(firstEntryGrants > 0, "no sequence got a first-entry event")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")

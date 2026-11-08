@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 4
+ProfileSchema.VERSION = 5
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -51,7 +51,12 @@ export type Profile = {
 	offers: { [string]: any },
 	purchases: { receipts: { string }, passes: { [string]: boolean } },
 	flags: { onboardingStep: number, ftueBoostEnded: boolean },
-	settings: { reduceFlash: boolean, musicVolume: number, sfxVolume: number },
+	settings: {
+		reduceFlash: boolean,
+		musicVolume: number,
+		sfxVolume: number,
+		autoSell: { common: boolean, uncommon: boolean },
+	},
 	stats: {
 		eggsOpened: number,
 		voyages: number,
@@ -115,7 +120,14 @@ function ProfileSchema.template(): Profile
 		offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },
 		purchases = { receipts = {}, passes = {} },
 		flags = { onboardingStep = 0, ftueBoostEnded = false },
-		settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8 },
+		-- autoSell: the "sell commons / uncommons" checkboxes (stage 3
+		-- plan, part 4, decision 2).
+		settings = {
+			reduceFlash = false,
+			musicVolume = 0.5,
+			sfxVolume = 0.8,
+			autoSell = { common = false, uncommon = false },
+		},
 		stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0, lastLeftAt = 0 },
 	}
 end
@@ -166,6 +178,11 @@ ProfileSchema.MIGRATIONS = {
 		data.boosts = data.boosts or {}
 		data.boosts.caravan = data.boosts.caravan or { mult = 1, expiresAt = 0 }
 		data.boosts.aurora = data.boosts.aurora or { mult = 1, expiresAt = 0 }
+	end,
+	-- v5 (stage 3, part 4): settings.autoSell, both checkboxes off.
+	[4] = function(data: { [string]: any })
+		data.settings = data.settings or {}
+		data.settings.autoSell = data.settings.autoSell or { common = false, uncommon = false }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

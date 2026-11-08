@@ -220,6 +220,8 @@ strings.eggs = {
 	equip = "Надеть",
 	ok = "Отлично",
 	new = "NEW",
+	-- A find auto-sold at the opening.
+	autoSold = "Продано +%s",
 	equipped = "Надето · сила флота %d",
 }
 
@@ -236,6 +238,14 @@ strings.inventory = {
 	sell = "Продать +%s",
 	sellConfirm = "Точно? +%s",
 	sold = "Продано: %s, +%s",
+	-- The auto-sell checkboxes (stage 3 plan, part 4, decision 2): repeats
+	-- beyond one merge that "Надеть" has no slot for go at once.
+	autoSell = {
+		common = "Продавать лишние обычные",
+		uncommon = "Продавать лишние необычные",
+	},
+	autoSellOn = "%s: вкл",
+	autoSellOff = "%s: выкл",
 	count = "×%d",
 	shipName = "Лодка %d",
 }

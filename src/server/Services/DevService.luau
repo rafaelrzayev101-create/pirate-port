@@ -63,6 +63,18 @@ function DevService.init()
 		print(`[Dev] {player.Name} got {itemId} ({v})`)
 	end)
 
+	-- Coins for Play checks that open many eggs (auto-sell, stage 3 part 4).
+	remote(folder, "Dev_GrantCoins", function(player, amount)
+		if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 or amount > 1e12 or amount % 1 ~= 0 then
+			return
+		end
+		PlayerData.update(player, function(data)
+			data.coins += amount
+			return true
+		end)
+		print(`[Dev] {player.Name} got {amount} coins`)
+	end)
+
 	folder.Parent = ReplicatedStorage
 end
 

@@ -64,14 +64,25 @@ local function grant(data, egg, rarity: string, variant: string, rng: RNGLike, e
 	return result
 end
 
--- A real roll: luck, pity, secret and golden bonus (Eggs.open), no cost.
--- Used by bought eggs and by eggs from chests.
+-- A real roll: luck, pity, secret and golden bonus (Eggs.open), no cost,
+-- then auto-sell. Used by bought eggs and by eggs from chests.
 function EggShop.roll(data, egg, rng: RNGLike, cfg, now: number, itemDefs)
 	local pity = data.pity[egg.id] or 0
 	local rolled = Eggs.open(egg.tier, rng, pity, cfg, EggShop.luck(data, now, cfg, itemDefs))
 	data.pity[egg.id] = rolled.pityCountNext
 	local variant = if rolled.isGolden then "gold" else "normal"
-	return grant(data, egg, rolled.rarity, variant, rng, { pityTriggered = rolled.pityTriggered })
+	local result = grant(data, egg, rolled.rarity, variant, rng, { pityTriggered = rolled.pityTriggered })
+	-- Auto-sell (stage 3 plan, part 4, decision 2): a repeat beyond one
+	-- merge with no slot goes for sellValue at once; pity, eggsOpened and
+	-- the ceremony are as without it.
+	if Items.autoSellDue(data, result.itemId, variant, result.isNew, cfg, itemDefs) then
+		local sold, sale = Items.sell(data, result.itemId, variant, 1, cfg, itemDefs)
+		if sold then
+			result.autoSold = true
+			result.soldCoins = sale.coins
+		end
+	end
+	return result
 end
 
 function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggDefs, now: number, itemDefs)

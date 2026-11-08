@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
@@ -44,6 +45,7 @@ local cardRarity: TextLabel
 local cardEffect: TextLabel
 local newBadge: TextLabel
 local equipButton: TextButton
+local soldLabel: TextLabel
 local okButton: TextButton
 local skipButton: TextButton
 local queue: { { [string]: any } } = {}
@@ -115,7 +117,10 @@ local function reveal(event: { [string]: any })
 	if data ~= nil and def ~= nil then
 		shipId = Items.bestSlot(data, event.itemId, event.variant, config, items)
 	end
-	equipButton.Visible = shipId ~= nil
+	equipButton.Visible = shipId ~= nil and event.autoSold ~= true
+	-- Auto-sold at the opening: the coins where "Надеть" would be.
+	soldLabel.Visible = event.autoSold == true
+	soldLabel.Text = string.format(Strings.eggs.autoSold, NumberFormat.short(event.soldCoins or 0))
 	Juice.play(cue.sound, cue.pitch)
 	Juice.flash(color, cue.flash)
 	cameraCue(cue)
@@ -250,6 +255,15 @@ function EggWindow.init()
 		BackgroundColor3 = Theme.green,
 		Text = Strings.eggs.equip,
 	})
+	soldLabel = label({
+		Name = "Sold",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 16, 1, -16),
+		Size = UDim2.new(0.5, -24, 0, 56),
+		TextColor3 = Theme.gold,
+		Text = "",
+	})
+	soldLabel.Visible = false
 	okButton = Hud.button({
 		Name = "Ok",
 		AnchorPoint = Vector2.new(1, 1),
@@ -273,6 +287,7 @@ function EggWindow.init()
 		cardEffect,
 		newBadge,
 		equipButton,
+		soldLabel,
 		okButton,
 	})
 	skipButton = Hud.button({

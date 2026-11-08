@@ -52,6 +52,40 @@ function Items.remove(data, itemId: string, variant: string, n: number?): boolea
 	return true
 end
 
+Items.AUTO_SELL_RARITIES = { common = true, uncommon = true }
+
+-- Item_AutoSell (stage 3 plan, part 4, decision 2): the "sell commons /
+-- uncommons" checkboxes. Saved at any time; they act from 10:00 of play.
+function Items.setAutoSell(data, rarity: string, enabled: boolean): (boolean, any, boolean?)
+	if not Items.AUTO_SELL_RARITIES[rarity] or type(enabled) ~= "boolean" then
+		return false, "bad_setting", true
+	end
+	data.settings.autoSell[rarity] = enabled
+	return true, { rarity = rarity, enabled = enabled }
+end
+
+-- Whether a find just added by an egg is sold at once (stage 3 plan,
+-- part 4, decision 2; SPEC_SYSTEMS §5): the checkbox of its rarity is on,
+-- it is a normal copy already in the catalog before (never a new one),
+-- the hold keeps one merge of its copies besides it (GAME_DESIGN §5: three
+-- make a gold, the rest is sold), "Надеть" has no slot for it, and the
+-- sale itself is open (from 10:00, sellable).
+function Items.autoSellDue(data, itemId: string, variant: string, isNew: boolean, cfg, itemDefs): boolean
+	local def = itemDefs[itemId]
+	local settings = data.settings and data.settings.autoSell
+	if def == nil or settings == nil or not settings[def.rarity] or variant ~= "normal" or isNew then
+		return false
+	end
+	if data.stats.playSeconds < cfg.ftue.quietEvents.untilSeconds or not Items.sellable(itemId, cfg, itemDefs) then
+		return false
+	end
+	local keep = cfg.merge.requirements[Ships.VARIANT_TIER.normal]
+	if Items.count(data, itemId, variant) <= keep then
+		return false
+	end
+	return Items.slotFor(data, itemId, variant, cfg, itemDefs) == nil
+end
+
 -- Whether an item can be sold at all: the secret rarity has no price in
 -- the documents, and shipyard goods (the pine board) can't be bought back
 -- past the hull slots (stage 3 plan, part 4, decision 1).
@@ -268,6 +302,19 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 	end
 	local needed = cfg.merge.requirements[Ships.VARIANT_TIER.normal]
 	if soldAtShipyard and variant == "normal" and Items.count(data, itemId, variant) >= needed - 1 then
+		return nil, nil
+	end
+	return Items.slotFor(data, itemId, variant, cfg, itemDefs)
+end
+
+-- The slot "Надеть" would put a copy into, by rank alone: the first empty
+-- slot of its kind in dock order, else the weakest equipped item it beats
+-- in both numbers (crew of another role is never replaced). No merge or
+-- shipyard rule: auto-sell asks this, so a find with a slot is kept even
+-- while a merge of its copies is ready.
+function Items.slotFor(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
+	local def = itemDefs[itemId]
+	if def == nil then
 		return nil, nil
 	end
 	local newValue, newPower = Ships.variantValue(def, variant, cfg), Items.power(def, variant, cfg)
