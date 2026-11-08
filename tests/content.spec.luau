@@ -169,4 +169,57 @@ t:test("the validator catches broken ship classes", function()
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
 
+t:test("the validator catches broken items: power, effect, value, role", function()
+	local items = require("../src/shared/data/items")
+	local eggs = require("../src/shared/data/eggs")
+	local function with(id: string, def, needle: string)
+		local before = items[id]
+		items[id] = def
+		local ok, err = pcall(function()
+			local found = false
+			for _, message in Validate.run() do
+				found = found or string.find(message, needle, 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{id}: no "{needle}"`)
+		end)
+		items[id] = before
+		Testkit.expectTrue(ok, tostring(err))
+	end
+	local base = { kind = "cannon", name = "Проба", rarity = "common", seaId = 2 }
+	local function item(id: string, extra)
+		local def = table.clone(base)
+		def.id = id
+		for key, value in extra do
+			def[key] = value
+		end
+		return def
+	end
+	with("probe_a", item("probe_a", { power = 1.5 }), "not a whole number")
+	with("probe_b", item("probe_b", { power = -1 }), "power must be a finite number >= 0")
+	with("probe_c", item("probe_c", { power = 0 }), "does nothing")
+	with("probe_d", item("probe_d", { power = 1, effect = "luck" }), "an effect needs a finite value")
+	with("probe_e", item("probe_e", { power = 1, value = 0.1 }), "an effect needs a finite value")
+	with("probe_f", item("probe_f", { kind = "sail", power = 1, effect = "cargo", value = 0.1 }), "cannot have")
+	with("probe_g", item("probe_g", { power = 1, effect = "speed", value = 0.1 }), "cannot have")
+	with("probe_h", item("probe_h", { power = 1, role = "cook" }), "only crew have a role")
+	with("probe_i", item("probe_i", { kind = "crew", power = 1 }), "crew role")
+	with(
+		"probe_j",
+		item("probe_j", { kind = "crew", role = "gunner", power = 1, effect = "cargo", value = 0.1 }),
+		"cannot have"
+	)
+	-- An effect on an item of sea 1's egg pool.
+	local mast = items.mast_spruce
+	local saved = { effect = mast.effect, value = mast.value }
+	mast.effect, mast.value = "sailBoost", 0.1
+	local found = false
+	for _, message in Validate.run() do
+		found = found or string.find(message, "sea 1's egg items give fleet power only", 1, true) ~= nil
+	end
+	mast.effect, mast.value = saved.effect, saved.value
+	Testkit.expectTrue(found, "an effect in sea 1's egg pool")
+	Testkit.expectTrue(eggs.egg_s1_basic ~= nil)
+	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+end)
+
 return t

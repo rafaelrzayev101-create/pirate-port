@@ -16,8 +16,8 @@ local calmRng = {
 }
 
 local ITEMS = {
-	plank_pine = { id = "plank_pine", effect = "cargo", power = 0.25 },
-	mast_spruce = { id = "mast_spruce", effect = "fleetPower", power = 5 },
+	plank_pine = { id = "plank_pine", effect = "cargo", value = 0.25, power = 0 },
+	mast_spruce = { id = "mast_spruce", power = 5 },
 }
 
 local function fresh()
@@ -362,6 +362,36 @@ t:test("cargo of sea 3 fills a sea-3 warehouse up to its own capacity", function
 	local _, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
 	Testkit.expectEqual(result.moved, capacity)
 	Testkit.expectEqual(result.remaining, sent.cargo - capacity)
+end)
+
+-- Two numbers per item (stage 3 plan, part 2, decision 1).
+local TWO = {
+	plank_pine = { id = "plank_pine", kind = "plank", effect = "cargo", value = 0.25, power = 0 },
+	crew_test = { id = "crew_test", kind = "crew", role = "sailor", effect = "cargo", value = 0.1, power = 5 },
+}
+
+t:test("a gold board in sea 2 carries floor(63 x 1.75) = 110", function()
+	local data = fresh()
+	data.seaUnlocked = 2
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "gold" }
+	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, TWO)
+	Testkit.expectEqual(sent.cargo, 110)
+end)
+
+t:test("an item with power and a cargo effect: fleet power +5 and +10% cargo; a board's power is 0", function()
+	local Items = require("../src/shared/logic/Items")
+	local data = fresh()
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_test", variant = "normal" }
+	Testkit.expectEqual(Items.fleetPower(data, TWO, config), 5)
+	Testkit.expectClose(Ships.cargoBonus(data.ships.ship_1, TWO, config), 0.1, 1e-12)
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	Testkit.expectEqual(Items.fleetPower(data, TWO, config), 5, "the board adds no fleet power")
+	Testkit.expectClose(Ships.cargoBonus(data.ships.ship_1, TWO, config), 0.35, 1e-12, "1 + 0.25 + 0.1")
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_test", variant = "gold" }
+	Testkit.expectEqual(Items.fleetPower(data, TWO, config), 15, "tiers multiply power")
+	Testkit.expectClose(Ships.cargoBonus(data.ships.ship_1, TWO, config), 0.55, 1e-12, "and value")
+	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, TWO)
+	Testkit.expectEqual(sent.cargo, math.floor(28 * 1.55 + 1e-9))
 end)
 
 return t

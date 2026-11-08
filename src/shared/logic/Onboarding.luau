@@ -23,7 +23,7 @@ local function anyFleetPowerEquipped(data, itemDefs): boolean
 	for _, ship in data.ships do
 		for _, equipped in ship.equipped do
 			local def = itemDefs[equipped.id]
-			if def ~= nil and def.effect == "fleetPower" then
+			if def ~= nil and def.power > 0 then
 				return true
 			end
 		end
@@ -175,7 +175,7 @@ local function equipGoal(data, cfg, itemDefs): Goal?
 	table.sort(ids)
 	for _, itemId in ids do
 		local def = itemDefs[itemId]
-		if def ~= nil and def.effect == "fleetPower" then
+		if def ~= nil and def.power > 0 then
 			for _, variant in Items.VARIANTS do
 				if Items.count(data, itemId, variant) > 0 then
 					local shipId, slotId = Items.bestSlot(data, itemId, variant, cfg, itemDefs)

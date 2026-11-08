@@ -55,7 +55,7 @@ t:test("the next voyage after buying a board carries +25%", function()
 	local _, after = Ships.send(data, "ship_1", T0 + 20, calmRng, config, items)
 	local base = config.economy.shipUnitsPerMinute * config.seas[1].voyageSeconds / 60
 	Testkit.expectEqual(before.cargo, math.floor(base))
-	Testkit.expectEqual(after.cargo, math.floor(base * (1 + items.plank_pine.power) + 1e-9))
+	Testkit.expectEqual(after.cargo, math.floor(base * (1 + items.plank_pine.value) + 1e-9))
 end)
 
 t:test("no board without coins, without an empty hull, or past the fleet's hull count", function()

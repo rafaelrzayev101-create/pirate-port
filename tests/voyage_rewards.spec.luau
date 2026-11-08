@@ -8,7 +8,7 @@ local t = Testkit.new("VoyageRewards")
 
 local T0 = 1_800_000_000
 local SCRIPTED = config.ftue.quietEvents.scriptedChest
-local ITEMS = { plank_pine = { id = "plank_pine", effect = "cargo", power = 0.25 } }
+local ITEMS = { plank_pine = { id = "plank_pine", effect = "cargo", value = 0.25, power = 0 } }
 local rng = {
 	NextNumber = function(_self)
 		return 0.5

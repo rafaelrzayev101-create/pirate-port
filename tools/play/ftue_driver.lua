@@ -170,7 +170,7 @@ local function step(d)
 	end
 	for itemId, counts in d.inventory do
 		local def = items[itemId]
-		if def and def.effect == "fleetPower" and counts.normal > 0 and ready("equip" .. itemId, 3) then
+		if def and def.power > 0 and counts.normal > 0 and ready("equip" .. itemId, 3) then
 			local shipId, slot = Items.bestSlot(d, itemId, "normal", config, items)
 			if shipId then
 				fire("Ship_Equip", shipId, slot, itemId, "normal")

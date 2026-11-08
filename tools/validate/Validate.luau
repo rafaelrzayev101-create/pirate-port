@@ -24,7 +24,10 @@ local KINDS = {
 	captain = true,
 	pet = true,
 }
-local EFFECTS = { cargo = true, fleetPower = true }
+-- The effect each kind (and crew role) may have, stage 3 plan, part 2,
+-- decision 2. Cannons and gunners have none: fleet power only.
+local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost" }
+local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false }
 
 local function isRarity(value: any): boolean
 	return table.find(RARITIES, value) ~= nil
@@ -61,23 +64,40 @@ function Validate.run(): { string }
 		if type(def.seaId) ~= "number" or config.seas[def.seaId] == nil then
 			problem(`{where}: seaId {tostring(def.seaId)} is not a sea`)
 		end
-		if not EFFECTS[def.effect] then
-			problem(`{where}: effect must be "cargo" or "fleetPower"`)
-		end
-		if (def.kind == "plank") ~= (def.effect == "cargo") then
-			problem(`{where}: boards (and only boards) have the cargo effect`)
-		end
-		if type(def.power) ~= "number" or not (def.power > 0) or def.power == math.huge then
-			problem(`{where}: power must be a positive finite number`)
-		elseif def.effect == "fleetPower" then
-			-- Whole numbers at every merge tier, or a fraction would show
-			-- up on the card after a merge.
+		-- Two numbers (stage 3 plan, part 2, decision 1): power is fleet
+		-- power, whole and >= 0 at every merge tier (a fraction would show
+		-- up on the card after a merge); the effect comes with a value.
+		if type(def.power) ~= "number" or not (def.power >= 0) or def.power == math.huge then
+			problem(`{where}: power must be a finite number >= 0`)
+		else
 			for tier, multiplier in config.merge.powerMultiplier do
 				local power = def.power * multiplier
 				if power % 1 ~= 0 then
 					problem(`{where}: fleet power {power} at merge tier {tier} is not a whole number`)
 				end
 			end
+		end
+		local hasValue = type(def.value) == "number" and def.value > 0 and def.value < math.huge
+		if (def.effect ~= nil) ~= hasValue then
+			problem(`{where}: an effect needs a finite value > 0, and a value needs an effect`)
+		end
+		if def.effect == nil and def.perks == nil and not (type(def.power) == "number" and def.power > 0) then
+			problem(`{where}: does nothing (no fleet power, no effect, no perks)`)
+		end
+		local allowed
+		if def.kind == "crew" then
+			if EFFECT_OF_ROLE[def.role] == nil then
+				problem(`{where}: crew role {tostring(def.role)} is not sailor, navigator, cook or gunner`)
+			end
+			allowed = EFFECT_OF_ROLE[def.role] or nil
+		else
+			if def.role ~= nil then
+				problem(`{where}: only crew have a role`)
+			end
+			allowed = EFFECT_OF_KIND[def.kind]
+		end
+		if def.effect ~= nil and def.effect ~= allowed then
+			problem(`{where}: a {def.kind} cannot have the {tostring(def.effect)} effect`)
 		end
 	end
 
@@ -118,6 +138,13 @@ function Validate.run(): { string }
 						problem(`{where}: {itemId} is {def.rarity}, listed as {rarity}`)
 					elseif def.kind == "plank" then
 						problem(`{where}: {itemId} is a board; boards never come from eggs`)
+					elseif def.seaId ~= egg.seaId then
+						problem(`{where}: {itemId} is from sea {tostring(def.seaId)}, not this egg's sea`)
+					elseif egg.seaId == 1 and def.effect ~= nil then
+						-- Stage 3 plan, part 2, decision 3: the free egg at 1:30 is a
+						-- sea-1 egg; an income effect would make the first ten
+						-- minutes random.
+						problem(`{where}: {itemId} has an effect; sea 1's egg items give fleet power only`)
 					end
 				end
 			end

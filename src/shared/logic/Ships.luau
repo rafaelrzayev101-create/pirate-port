@@ -5,7 +5,7 @@
 -- States (§6.1): Idle (no voyage) -> AtSea (before readyAt)
 -- -> Ready (arrived, cargo on board) -> Idle once all cargo is unloaded.
 -- Cargo is fixed at departure (§6.2):
---   floor(baseCargo(class, sea) * (1 + board bonus) * 2^(L/25))
+--   floor(baseCargo(class, sea) * (1 + cargo bonus) * 2^(L/25))
 -- where L is the class cargo level and baseCargo the class rule of the
 -- stage 3 plan, part 1 (Ships.baseCargo); the speed level only shortens
 -- the voyage. The departure event is rolled at send (§6.3).
@@ -28,8 +28,9 @@ export type RNGLike = {
 
 export type ItemDef = {
 	id: string,
-	effect: "cargo" | "fleetPower",
-	power: number,
+	power: number, -- fleet power
+	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck")?,
+	value: number?, -- the effect's size
 	[string]: any,
 }
 
@@ -53,23 +54,39 @@ function Ships.state(ship: { voyage: any }, now: number): "Idle" | "AtSea" | "Re
 	return "Ready"
 end
 
--- Item power at a merge tier: normal x1, gold x3, rainbow x20.
-function Ships.variantPower(def: ItemDef, variant: string, cfg): number
+-- A merge tier's multiplier (normal x1, gold x3, rainbow x20), for both an
+-- item's power and its effect's value.
+local function tierMultiplier(variant: string, cfg): number
 	local tier = Ships.VARIANT_TIER[variant]
 	assert(tier ~= nil, `unknown variant {variant}`)
-	return def.power * cfg.merge.powerMultiplier[tier]
+	return cfg.merge.powerMultiplier[tier]
 end
 
--- Sum of the cargo bonuses of the ship's equipped items (boards).
-function Ships.boardBonus(ship, itemDefs: { [string]: ItemDef }, cfg): number
-	local bonus = 0
+-- Fleet power of an item at its variant's tier.
+function Ships.variantPower(def: ItemDef, variant: string, cfg): number
+	return def.power * tierMultiplier(variant, cfg)
+end
+
+-- The size of an item's effect at its variant's tier (0 without one).
+function Ships.variantValue(def: ItemDef, variant: string, cfg): number
+	return (def.value or 0) * tierMultiplier(variant, cfg)
+end
+
+-- Sum of the `effect` values of the ship's equipped items.
+function Ships.effectSum(ship, effect: string, itemDefs: { [string]: ItemDef }, cfg): number
+	local total = 0
 	for _, equipped in ship.equipped do
 		local def = itemDefs[equipped.id]
-		if def ~= nil and def.effect == "cargo" then
-			bonus += Ships.variantPower(def, equipped.variant, cfg)
+		if def ~= nil and def.effect == effect then
+			total += Ships.variantValue(def, equipped.variant, cfg)
 		end
 	end
-	return bonus
+	return total
+end
+
+-- Sum of the cargo bonuses of the ship's equipped items (boards, sailors).
+function Ships.cargoBonus(ship, itemDefs: { [string]: ItemDef }, cfg): number
+	return Ships.effectSum(ship, "cargo", itemDefs, cfg)
 end
 
 function Ships.levels(data, ship): { cargo: number, speed: number }
@@ -121,7 +138,7 @@ function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: 
 		costCurve.milestoneInterval,
 		costCurve.milestoneFactor
 	)
-	return math.floor(base * (1 + Ships.boardBonus(ship, itemDefs, cfg)) * levelMultiplier + 1e-9)
+	return math.floor(base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier + 1e-9)
 end
 
 function Ships.duration(data, ship, seaId: number, cfg): number

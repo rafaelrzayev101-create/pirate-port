@@ -37,3 +37,17 @@ The panel is the same 210 px wide at any window size (`Theme.coinPanelWidth`,
 no UIScale on the HUD), so the larger Studio windows (1437x561, 1272x383) give
 the same lines; that is by the code, not measured there. The owner's phone
 check of these lines on a device (plan, «Проверки в Play (часть 1)») stays.
+
+## Part 2, commit 1: item cards with fleet power and the effect apart
+
+`tools/play/run_card_lines.py` + `card_lines.lua` (2026-11-08), on the client
+with "Инвентарь" opened by its menu button.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| card lines match the item's numbers (an effect line if it has an effect, a power line if its power is above 0) | 78 cards: every item x normal, gold, rainbow | PASS |
+| today's cards are one line | gold pine board «+75% груза»; rare bronze cannon «+5 к силе флота» | PASS |
+| "Инвентарь": no text over two lines | 27 labels on this profile | PASS |
+
+With the windows open (`run_phone_layout.py`, 666x316): 0 failures, the
+Studio log has no warning or error from our code.

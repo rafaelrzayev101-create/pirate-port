@@ -37,7 +37,7 @@ FtuePolicy.timing = {
 -- game config in later stage 2 commits (FTUE script, bosses) and are
 -- pointed there when they do.
 FtuePolicy.inputs = {
-	plankCargoBonus = items.plank_pine.power, -- owner: boards pay back in about a minute (+25% cargo)
+	plankCargoBonus = items.plank_pine.value, -- owner: boards pay back in about a minute (+25% cargo)
 	plankPriceShareOfFirstVoyage = 0.9, -- owner: first boards cost ~90% of the first voyage
 	hullSlotsPerBoat = config.shipClasses.boat.slots.plank,
 	-- SPEC_SYSTEMS §6.1; one number for fish and bananas (Ships.capacity),

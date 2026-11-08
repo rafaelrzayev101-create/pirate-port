@@ -132,7 +132,12 @@ strings.variant = {
 
 strings.items = {
 	fleetPower = "+%d к силе флота",
+	-- Effects (config of each item: effect + value), as whole percents.
 	cargo = "+%d%% груза",
+	sailSpeed = "+%d%% к скорости паруса",
+	sailBoost = "+%d%% к скорости парусов корабля",
+	speed = "+%d%% к скорости",
+	luck = "+%d%% к удаче в яйцах",
 }
 
 strings.eggs = {
@@ -216,7 +221,7 @@ strings.bosses = {
 
 strings.merge = {
 	button = "Слить %d→1",
-	done = "%s — сила ×%d!",
+	done = "%s: %s!", -- title, the new tier's effect (ItemView.effect)
 	doneOnShip = "%s — уже на лодке!",
 }
 

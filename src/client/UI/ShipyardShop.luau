@@ -129,7 +129,7 @@ local function boardCard(data, order: number)
 		title = def.name,
 		effect = if blocker == "board_limit" or blocker == "no_empty_hull"
 			then Strings.shipyard.boardLimit
-			else string.format(Strings.shipyard.boardEffect, math.floor(def.power * 100 + 0.5), gain),
+			else string.format(Strings.shipyard.boardEffect, math.floor((def.value or 0) * 100 + 0.5), gain),
 		color = Theme.shipyard.board,
 		buttonText = NumberFormat.short(goods.price),
 		enabled = blocker == nil and affordable,

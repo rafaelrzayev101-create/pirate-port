@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
@@ -23,16 +24,23 @@ function ItemView.title(itemId: string, variant: string): string
 	return if suffix ~= nil and suffix ~= "" then `{name} · {suffix}` else name
 end
 
+-- The card's effect text: the effect line when the item has an effect,
+-- the fleet power line when its power is above 0, one under the other.
 function ItemView.effect(itemId: string, variant: string): string
 	local def = items[itemId]
 	if def == nil then
 		return ""
 	end
-	local power = Items.power(def, variant, config)
-	if def.effect == "cargo" then
-		return string.format(Strings.items.cargo, math.floor(power * 100 + 0.5))
+	local lines = {}
+	if def.effect ~= nil then
+		local percent = math.floor(Ships.variantValue(def, variant, config) * 100 + 0.5)
+		table.insert(lines, string.format(Strings.items[def.effect], percent))
 	end
-	return string.format(Strings.items.fleetPower, power)
+	local power = Items.power(def, variant, config)
+	if power > 0 then
+		table.insert(lines, string.format(Strings.items.fleetPower, power))
+	end
+	return table.concat(lines, "\n")
 end
 
 function ItemView.color(itemId: string): Color3

@@ -45,14 +45,20 @@ function MergeView.init()
 		if event.kind ~= "merged" then
 			return
 		end
-		local tier = Ships.VARIANT_TIER[event.to]
 		local title = ItemView.title(event.itemId, event.to)
 		Juice.play("chord", if event.to == "rainbow" then 1.2 else 1)
 		Juice.flash(if event.to == "rainbow" then Theme.rarity.epic else Theme.gold, 0.45)
 		Juice.toast(
 			if event.shipId ~= nil
 				then string.format(Strings.merge.doneOnShip, title)
-				else string.format(Strings.merge.done, title, config.merge.powerMultiplier[tier])
+				-- The new tier's own effect and power lines, so a board says
+				-- "+75% груза" and a mast "+3 к силе флота", never "сила" for
+				-- a board, whose fleet power is 0.
+				else string.format(
+					Strings.merge.done,
+					title,
+					(string.gsub(ItemView.effect(event.itemId, event.to), "\n", ", "))
+				)
 		)
 	end)
 end

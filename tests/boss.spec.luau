@@ -37,7 +37,7 @@ end)
 
 t:test("the requirement is below any rare find, the minimum fleet power by 5:00", function()
 	for id, def in items do
-		if def.rarity == "rare" and def.effect == "fleetPower" then
+		if def.rarity == "rare" and def.power > 0 then
 			Testkit.expectTrue(def.power >= CRAB.requiredPower, id)
 		end
 	end

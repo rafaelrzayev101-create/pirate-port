@@ -139,4 +139,88 @@ t:test("bestSlot: an empty slot first, then replace the weakest only if stronger
 	Testkit.expectEqual(slot2, "cannon_2")
 end)
 
+-- "Надень" (stage 3 plan, part 2, decision 8): the effect's value first
+-- (a missing effect counts as 0), then power; crew only replace their role.
+local DEFS = {
+	sail_plain = { id = "sail_plain", kind = "sail", power = 30 },
+	sail_fast = { id = "sail_fast", kind = "sail", effect = "sailSpeed", value = 0.05, power = 2 },
+	crew_sailor = { id = "crew_sailor", kind = "crew", role = "sailor", effect = "cargo", value = 0.3, power = 1 },
+	crew_navigator = {
+		id = "crew_navigator",
+		kind = "crew",
+		role = "navigator",
+		effect = "speed",
+		value = 0.01,
+		power = 1,
+	},
+}
+
+t:test("a gold board replaces an equipped normal one", function()
+	local data = fresh()
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	Items.add(data, "plank_pine", "gold")
+	local shipId, slotId = Items.bestSlot(data, "plank_pine", "gold", config, items)
+	Testkit.expectEqual(shipId, "ship_1")
+	Testkit.expectEqual(slotId, "plank_1")
+end)
+
+t:test("an item with an effect beats one of its kind without, whatever the power", function()
+	local data = fresh()
+	data.ships.ship_1.equipped.sail_1 = { id = "sail_plain", variant = "normal" }
+	Items.add(data, "sail_fast", "normal")
+	Testkit.expectEqual(select(2, Items.bestSlot(data, "sail_fast", "normal", config, DEFS)), "sail_1")
+	data.ships.ship_1.equipped.sail_1 = { id = "sail_fast", variant = "normal" }
+	Items.add(data, "sail_plain", "normal")
+	Testkit.expectEqual(Items.bestSlot(data, "sail_plain", "normal", config, DEFS), nil, "power alone loses")
+end)
+
+t:test("crew fill empty seats, and replace only their own role", function()
+	local data = fresh()
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_navigator", variant = "normal" }
+	data.ships.ship_1.equipped.crew_2 = { id = "crew_navigator", variant = "normal" }
+	Items.add(data, "crew_sailor", "normal")
+	Testkit.expectEqual(
+		Items.bestSlot(data, "crew_sailor", "normal", config, DEFS),
+		nil,
+		"a sailor never pushes out a navigator"
+	)
+	data.ships.ship_1.equipped.crew_2 = nil
+	Testkit.expectEqual(
+		select(2, Items.bestSlot(data, "crew_sailor", "normal", config, DEFS)),
+		"crew_2",
+		"an empty seat is fine"
+	)
+end)
+
+t:test("a sailor with cargo replaces sea 1's sailor without an effect, even the secret one", function()
+	local defs = table.clone(items)
+	defs.crew_sailor_cargo = {
+		id = "crew_sailor_cargo",
+		kind = "crew",
+		role = "sailor",
+		effect = "cargo",
+		value = 0.05,
+		power = 1,
+	}
+	local data = fresh()
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_ghost_cabin_boy", variant = "normal" }
+	data.ships.ship_1.equipped.crew_2 = { id = "crew_ghost_cabin_boy", variant = "normal" }
+	Items.add(data, "crew_sailor_cargo", "normal")
+	local shipId = Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs)
+	Testkit.expectEqual(shipId, "ship_1", "the cargo effect wins over the secret's 200 power")
+end)
+
+t:test("rounding noise in the effect value never swaps an item: a tie goes to power", function()
+	local defs = {
+		sail_a = { id = "sail_a", kind = "sail", effect = "sailSpeed", value = 0.3, power = 5 },
+		sail_b = { id = "sail_b", kind = "sail", effect = "sailSpeed", value = 0.1, power = 1 },
+	}
+	local data = fresh()
+	data.ships.ship_1.equipped.sail_1 = { id = "sail_a", variant = "normal" }
+	Items.add(data, "sail_b", "gold")
+	-- 0.1 x 3 = 0.30000000000000004 > 0.3, but it is a tie; power 3 < 5.
+	Testkit.expectTrue(0.1 * 3 > 0.3, "the float noise is real")
+	Testkit.expectEqual(Items.bestSlot(data, "sail_b", "gold", config, defs), nil)
+end)
+
 return t

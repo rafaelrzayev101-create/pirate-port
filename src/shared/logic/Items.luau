@@ -54,19 +54,32 @@ function Items.power(def, variant: string, cfg): number
 	return Ships.variantPower(def, variant, cfg)
 end
 
--- Sum of fleetPower over every equipped item of every ship. Boards
--- (effect "cargo") add nothing here.
+-- Fleet power: the power of every equipped item of every ship (boards
+-- have 0; SPEC_SYSTEMS §9, Boss_Fight).
 function Items.fleetPower(data, itemDefs, cfg): number
 	local total = 0
 	for _, ship in data.ships do
 		for _, equipped in ship.equipped do
 			local def = itemDefs[equipped.id]
-			if def ~= nil and def.effect == "fleetPower" then
+			if def ~= nil then
 				total += Items.power(def, equipped.variant, cfg)
 			end
 		end
 	end
 	return total
+end
+
+-- How good an item is in its slot, for "Надень" (stage 3 plan, part 2,
+-- decision 8): the value of its effect first (a missing effect counts as 0
+-- of the same type), then its power. Items of one kind (and one crew role)
+-- share an effect type, so the values compare like with like.
+local function better(aValue: number, aPower: number, bValue: number, bPower: number): boolean
+	-- Tolerance: 0.1 x 3 is 0.30000000000000004, and rounding noise must not
+	-- swap an item for one that only looks better.
+	if math.abs(aValue - bValue) > 1e-9 then
+		return aValue > bValue
+	end
+	return aPower > bPower
 end
 
 function Items.equip(data, shipId: string, slotId: string, itemId: string, variant: string, cfg, itemDefs)
@@ -160,8 +173,8 @@ function Items.merge(data, itemId: string, variant: string, cfg, itemDefs)
 end
 
 -- Where "Надень" puts an item: the first empty slot of its kind in dock
--- order, else the slot holding the weakest item of that kind if the new
--- one is stronger. nil when no slot would improve.
+-- order, else the slot holding the weakest item of that kind (for crew, of
+-- the same role) if the new one is better. nil when no slot would improve.
 function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
 	local def = itemDefs[itemId]
 	if def == nil then
@@ -187,8 +200,9 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 	if soldAtShipyard and variant == "normal" and Items.count(data, itemId, variant) >= needed - 1 then
 		return nil, nil
 	end
-	local newPower = Items.power(def, variant, cfg)
-	local weakestShip, weakestSlot, weakestPower = nil, nil, math.huge
+	local newValue, newPower = Ships.variantValue(def, variant, cfg), Items.power(def, variant, cfg)
+	local weakestShip, weakestSlot = nil, nil
+	local weakestValue, weakestPower = math.huge, math.huge
 	for _, shipId in Slots.shipOrder(data.ships) do
 		local ship = data.ships[shipId]
 		for _, slotId in Slots.ids(ship.class, cfg) do
@@ -198,14 +212,18 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 					return shipId, slotId
 				end
 				local currentDef = itemDefs[current.id]
-				local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
-				if power < weakestPower then
-					weakestShip, weakestSlot, weakestPower = shipId, slotId, power
+				-- Crew of another role is never replaced, only joined.
+				if currentDef == nil or currentDef.role == def.role then
+					local value = if currentDef then Ships.variantValue(currentDef, current.variant, cfg) else 0
+					local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
+					if better(weakestValue, weakestPower, value, power) then
+						weakestShip, weakestSlot, weakestValue, weakestPower = shipId, slotId, value, power
+					end
 				end
 			end
 		end
 	end
-	if weakestSlot ~= nil and newPower > weakestPower then
+	if weakestSlot ~= nil and better(newValue, newPower, weakestValue, weakestPower) then
 		return weakestShip, weakestSlot
 	end
 	return nil, nil
