@@ -87,7 +87,7 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 	elseif kind == "egg" then
 		local eggId = Rewards.eggIdFor(ctx.seaId or 1, reward.tier, ctx.eggs)
 		for _ = 1, reward.count or 1 do
-			local result = EggShop.roll(data, ctx.eggs[eggId], ctx.rng, ctx.cfg, ctx.now)
+			local result = EggShop.roll(data, ctx.eggs[eggId], ctx.rng, ctx.cfg, ctx.now, ctx.items)
 			table.insert(granted, { kind = "egg", result = result })
 		end
 	elseif kind == "boost" then

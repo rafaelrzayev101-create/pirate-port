@@ -31,7 +31,8 @@
 --   8. speed from items (stage 3 plan, part 2, commit 2a): with three test
 --      speed items equipped, unequipped and merged like any find, a ship's
 --      voyage is never 0 and never longer than without items, and a voyage
---      keeps a duration above 0;
+--      keeps a duration above 0; with a test cook too, luck stays within
+--      1..10 (commit 2b);
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity (Ships.capacity).
 
@@ -89,6 +90,17 @@ items.crew_nav_test = {
 	value = 0.1,
 	power = 1,
 }
+items.crew_cook_test = {
+	id = "crew_cook_test",
+	kind = "crew",
+	role = "cook",
+	name = "test",
+	rarity = "rare",
+	seaId = 2,
+	effect = "luck",
+	value = 0.3,
+	power = 1,
+}
 local SPEED_TEST_ITEMS = { "sail_fast_test", "mast_fast_test", "crew_nav_test" }
 local eggs = require("../src/shared/data/eggs")
 
@@ -112,6 +124,7 @@ local ITEM_IDS = {
 	"sail_fast_test",
 	"mast_fast_test",
 	"crew_nav_test",
+	"crew_cook_test",
 }
 local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9" }
 local VARIANTS = { "normal", "normal", "gold", "rainbow", "golden" }
@@ -238,14 +251,17 @@ local rebuilds = 0
 -- Departures with a speed item on board, and merges of a speed item (the
 -- sequences must reach both).
 local speedySends, speedyMerges = 0, 0
+-- Eggs bought with luck above 1 from a cook (the sequences must reach it).
+local luckyEggs = 0
 
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
-	-- A few copies of the speed test items, to equip and merge.
+	-- A few copies of the speed and cook test items, to equip and merge.
 	for _, id in SPEED_TEST_ITEMS do
 		Items.add(data, id, "normal", math.random(1, 4))
 	end
+	Items.add(data, "crew_cook_test", "normal", math.random(1, 4))
 	local now = T0
 	-- The server's market (marketScope "server"): one per server, it stays
 	-- across these rejoins to the same server.
@@ -361,6 +377,8 @@ local function runSequence(seed: number)
 		end
 		Testkit.expectEqual(shipCount, data.docks, `{where}: {shipCount} ships for {data.docks} docks`)
 		Testkit.expectTrue(data.docks <= 2, `{where}: {data.docks} docks`)
+		local luck = EggShop.luck(data, now, config, items)
+		Testkit.expectTrue(luck >= 1 and luck <= EggShop.MAX_LUCK, `{where}: luck {luck}`)
 		for shipId, ship in data.ships do
 			local with = Ships.duration(data, ship, data.seaUnlocked, config, items)
 			local without = Ships.duration(data, ship, data.seaUnlocked, config, {})
@@ -584,7 +602,10 @@ local function runSequence(seed: number)
 					end
 				end
 			elseif name == "Egg_Open" then
-				EggShop.buy(data, a1, a2, rng, config, eggs, now)
+				local luckBefore = EggShop.luck(data, now, config, items)
+				if EggShop.buy(data, a1, a2, rng, config, eggs, now, items) and luckBefore > 1 then
+					luckyEggs += 1
+				end
 			elseif name == "Item_Merge" then
 				if Items.merge(data, a1, a2, config, items) and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
 					speedyMerges += 1
@@ -657,6 +678,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
+	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 end)
 
 return t

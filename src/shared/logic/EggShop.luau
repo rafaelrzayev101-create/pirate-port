@@ -9,6 +9,7 @@
 local Eggs = require("./Eggs")
 local Economy = require("./Economy")
 local Items = require("./Items")
+local Ships = require("./Ships")
 
 local EggShop = {}
 
@@ -21,12 +22,21 @@ function EggShop.price(egg, cfg): number
 	return math.floor(Economy.eggPrice(egg.seaId, egg.tier, cfg) + 0.5)
 end
 
-function EggShop.luck(data, now: number): number
+-- The player's luck: the product of its sources, capped at 10 (SPEC_SYSTEMS
+-- §4) -- an active luck boost, and the fleet's cooks: x (1 + their luck),
+-- summed over every ship (stage 3 plan, part 2, commit 2b).
+function EggShop.luck(data, now: number, cfg, itemDefs: { [string]: Ships.ItemDef }): number
+	assert(itemDefs ~= nil, "EggShop.luck needs itemDefs (the fleet's cooks)")
+	local luck = 1
 	local boost = data.boosts.luck
 	if boost ~= nil and boost.expiresAt > now then
-		return math.min(boost.mult, EggShop.MAX_LUCK)
+		luck *= boost.mult
 	end
-	return 1
+	local cooks = 0
+	for _, ship in data.ships do
+		cooks += Ships.effectSum(ship, "luck", itemDefs, cfg)
+	end
+	return math.min(luck * (1 + cooks), EggShop.MAX_LUCK)
 end
 
 -- A uniform pick among the pool items of `rarity`.
@@ -50,15 +60,15 @@ end
 
 -- A real roll: luck, pity, secret and golden bonus (Eggs.open), no cost.
 -- Used by bought eggs and by eggs from chests.
-function EggShop.roll(data, egg, rng: RNGLike, cfg, now: number)
+function EggShop.roll(data, egg, rng: RNGLike, cfg, now: number, itemDefs)
 	local pity = data.pity[egg.id] or 0
-	local rolled = Eggs.open(egg.tier, rng, pity, cfg, EggShop.luck(data, now))
+	local rolled = Eggs.open(egg.tier, rng, pity, cfg, EggShop.luck(data, now, cfg, itemDefs))
 	data.pity[egg.id] = rolled.pityCountNext
 	local variant = if rolled.isGolden then "gold" else "normal"
 	return grant(data, egg, rolled.rarity, variant, rng, { pityTriggered = rolled.pityTriggered })
 end
 
-function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggDefs, now: number)
+function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggDefs, now: number, itemDefs)
 	local egg = eggDefs[eggId]
 	if egg == nil or not egg.inShop then
 		return false, "unknown_egg", true
@@ -71,7 +81,7 @@ function EggShop.buy(data, eggId: string, count: number, rng: RNGLike, cfg, eggD
 		return false, "not_enough_coins"
 	end
 	data.coins -= price
-	local result = EggShop.roll(data, egg, rng, cfg, now)
+	local result = EggShop.roll(data, egg, rng, cfg, now, itemDefs)
 	result.price = price
 	return true, result
 end

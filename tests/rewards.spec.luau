@@ -119,4 +119,33 @@ t:test("chest contents map to rewards (coins scale with V)", function()
 	Testkit.expectEqual(item.minRarity, "rare")
 end)
 
+t:test("an egg from a chest rolls with the fleet's cooks, like a bought one", function()
+	local defs = table.clone(items)
+	defs.crew_cook_test = {
+		id = "crew_cook_test",
+		kind = "crew",
+		role = "cook",
+		name = "test",
+		rarity = "rare",
+		seaId = 2,
+		effect = "luck",
+		value = 0.3,
+		power = 1,
+	}
+	local function rarityAt(withCook: boolean): string
+		local data = ProfileSchema.template()
+		data.boosts.luck = { mult = 2, expiresAt = NOW + 60 }
+		if withCook then
+			data.ships.ship_1.equipped.crew_1 = { id = "crew_cook_test", variant = "normal" }
+		end
+		local context = ctx({ 0.5, 0.57, 0.5, 0.5 })
+		context.items = defs
+		local _, granted = Rewards.grant(data, { kind = "egg", tier = "basic" }, context)
+		return granted[1].result.rarity
+	end
+	-- Common below 0.586 at luck 2, below 0.553 at 2.6 (SPEC_SYSTEMS §4).
+	Testkit.expectEqual(rarityAt(false), "common")
+	Testkit.expectEqual(rarityAt(true), "uncommon")
+end)
+
 return t

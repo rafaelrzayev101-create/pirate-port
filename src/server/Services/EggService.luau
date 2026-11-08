@@ -50,7 +50,7 @@ end
 
 local function open(player: Player, eggId: string, count: number)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return EggShop.buy(data, eggId, count, rng, config, eggs, os.time())
+		return EggShop.buy(data, eggId, count, rng, config, eggs, os.time(), items)
 	end)
 	if ok == nil then
 		return false, "not_loaded"

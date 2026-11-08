@@ -51,3 +51,11 @@ with "Инвентарь" opened by its menu button.
 
 With the windows open (`run_phone_layout.py`, 666x316): 0 failures, the
 Studio log has no warning or error from our code.
+
+## Part 2, commit 2b: a bought egg goes through the luck with cooks
+
+Through MCP (2026-11-08), on the Studio profile: "Яйца" opened by its menu
+button, "111" on the basic egg clicked. Coins 3.13K -> 3.02K (one price), the
+find card came up («Обычный · Бронзовая пушка · +1 к силе флота · NEW»), and
+the Studio log has no warning or error from our code. No item in the data
+has the luck effect yet, so the roll's luck is the boost alone (1 here).
