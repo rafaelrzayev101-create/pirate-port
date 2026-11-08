@@ -402,3 +402,28 @@ the floor. Both checks were rerun after the review (the crossbars made
 deeper than the bars): same numbers. The gate's look
 in 3D and the ships waiting in front of it at SeaExit go to the owner's
 batch. `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Commit B: the first-entry events of seas 6-7
+
+2026-11-08, Studio through MCP. `python3 tools/play/run_event_cards.py`
+(on the Client, by substitution on clones of the chest card's labels and
+of the boost bar; gates 4-7 can't be reached in Play without a long run):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| sea 2: «Подарок обезьяны!» / «Легендарный канонир островов» | title 42 px, line 72 px | PASS |
+| sea 3: «Жемчужина устрицы!» / «+5K монет» | title 38 px, line 66 px | PASS |
+| sea 4: «Караван!» / «Продажа ×3 на 2 мин» | title 43 px, line 90 px | PASS |
+| sea 5: «Сундук из пещеры!» / «+500K монет» | title 43 px, line 52 px | PASS |
+| sea 6: «Золотой галеон!» / «+10.4M монет» | title 43 px, line 51 px | PASS |
+| sea 7: «Северное сияние!» / «Мутации ×2 · рейсов: 3» | title 43 px, line 90 px | PASS |
+| boost bar: the aurora alone | «Сияние ×2 · рейсов: 3», 26 px a line | PASS |
+| boost bar: the aurora and a coins boost | «Монеты ×2 · 29:59 / Сияние ×2 · рейсов: 3», 24 px a line | PASS |
+| boost bar: luck, coins and the aurora (the most at once) | «Удача ×2 · 14:59 / Монеты ×2 · 29:59 / Сияние ×2 · рейсов: 3», 16 px a line | PASS |
+
+Rerun after the review: the Play window was 666x374 (the phone's size;
+the card's 360x180 scales by `chestScale`, the bar's 210x48 doesn't
+depend on the window). The caravan's 2 minutes at gate 4 never meet the
+aurora of gate 7, so three boost lines are the most at once: 16 px.
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external). No
+3D look for the events.

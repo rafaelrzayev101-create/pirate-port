@@ -406,12 +406,64 @@ t:test("the validator catches broken first-entry events", function()
 		},
 		{
 			"coins without a share",
-			"coins need nextGateShare",
+			"coins need exactly one of",
 			function()
 				events.cave_chest.reward.nextGateShare = 0
 			end,
 			function()
 				events.cave_chest.reward.nextGateShare = 0.05
+			end,
+		},
+		{
+			"a sea 6-7 without one",
+			"seas[6]: no firstEntryEvent",
+			function()
+				config.seas[6].firstEntryEvent = nil
+			end,
+			function()
+				config.seas[6].firstEntryEvent = "golden_galleon"
+			end,
+		},
+		{
+			"coins with both a share and a chest's V",
+			"coins need exactly one of",
+			function()
+				events.golden_galleon.reward.nextGateShare = 0.05
+			end,
+			function()
+				events.golden_galleon.reward.nextGateShare = nil
+			end,
+		},
+		{
+			"a chest's V flag that isn't true",
+			"offVoyageChest must be true or absent",
+			function()
+				events.golden_galleon.reward.offVoyageChest = "yes"
+			end,
+			function()
+				events.golden_galleon.reward.offVoyageChest = true
+			end,
+		},
+		{
+			"an aurora by minutes",
+			"a departures boost needs",
+			function()
+				events.northern_lights.reward.departures = nil
+				events.northern_lights.reward.durationMinutes = 30
+			end,
+			function()
+				events.northern_lights.reward.departures = 3
+				events.northern_lights.reward.durationMinutes = nil
+			end,
+		},
+		{
+			"an aurora over a fraction of a departure",
+			"a departures boost needs",
+			function()
+				events.northern_lights.reward.departures = 2.5
+			end,
+			function()
+				events.northern_lights.reward.departures = 3
 			end,
 		},
 		{

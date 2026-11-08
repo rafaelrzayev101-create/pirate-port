@@ -222,8 +222,14 @@ function Ships.send(
 	if forcedEvent ~= nil then
 		event = forcedEvent
 	else
+		-- The aurora (sea 7's first-entry event) covers the fleet's next
+		-- departures that roll an event, the send on leave too.
 		local aurora = data.boosts and data.boosts.aurora
-		local mutationMult = if aurora ~= nil and aurora.expiresAt > now then aurora.mult else 1
+		local mutationMult = 1
+		if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then
+			mutationMult = aurora.mult
+			aurora.departuresLeft -= 1
+		end
 		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg, mutationMult)
 		data.chestPity = rolled.chestPityNext
 		event = rolled.outcome

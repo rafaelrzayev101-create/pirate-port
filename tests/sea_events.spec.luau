@@ -67,9 +67,10 @@ local function voyage(data, now: number)
 	return claimAll(data, "ship_1", back), back
 end
 
-t:test("seas 2-5 have an event, sea 1 none; the gate marks it waiting", function()
+t:test("seas 2-7 have an event, seas 1 and 8 none; the gate marks it waiting", function()
 	Testkit.expectEqual(SeaEvents.eventOf(1, config), nil)
-	for seaId = 2, 5 do
+	Testkit.expectEqual(SeaEvents.eventOf(8, config), nil)
+	for seaId = 2, 7 do
 		local eventId = SeaEvents.eventOf(seaId, config)
 		Testkit.expectTrue(eventId ~= nil and config.seaEvents[eventId] ~= nil, `sea {seaId}`)
 	end
@@ -217,7 +218,7 @@ t:test("a coins boost bigger than the caravan stays", function()
 	Testkit.expectEqual(Warehouse.saleMultiplier(data, 4, T0, config), 5)
 end)
 
-t:test("the aurora: mutation chances x2 (3.8% / 0.8% / nothing 87.7%), back after it ends", function()
+t:test("the aurora: mutation chances x2 (3.8% / 0.8% / nothing 87.7%) on three departures, then back", function()
 	local chances = VoyageEvents.chances(config, 2)
 	Testkit.expectClose(chances.golden_mutation, 0.038, 1e-12)
 	Testkit.expectClose(chances.rainbow_mutation, 0.008, 1e-12)
@@ -231,27 +232,61 @@ t:test("the aurora: mutation chances x2 (3.8% / 0.8% / nothing 87.7%), back afte
 	Testkit.expectEqual(config.voyage.eventChances.golden_mutation, 0.019, "the table itself unchanged")
 
 	-- A roll of 0.993 is golden at x1 (0.977-0.996) and rainbow at x2
-	-- (0.992-1). Sends past the first ten minutes roll as usual.
+	-- (0.992-1). Sends past the first ten minutes roll as usual. Sea 7's
+	-- event grants three departures (owner's answer 6), however much time
+	-- passes between them.
 	local data = ProfileSchema.template()
 	data.stats.playSeconds = QUIET_UNTIL
-	data.boosts.aurora = { mult = 2, expiresAt = T0 + 1800 }
+	Testkit.expectTrue(Rewards.grant(data, SeaEvents.reward(7, config), ctx(T0)))
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 3)
+	Testkit.expectEqual(data.boosts.aurora.mult, 2)
+	for index = 1, 3 do
+		Ships.send(data, "ship_1", T0 + index * 86400, fixedRng(0.993), config, items)
+		Testkit.expectEqual(data.ships.ship_1.voyage.event, "rainbow_mutation", `departure {index}`)
+		Testkit.expectEqual(data.boosts.aurora.departuresLeft, 3 - index)
+		data.ships.ship_1.voyage = nil
+	end
 	Ships.send(data, "ship_1", T0, fixedRng(0.993), config, items)
-	Testkit.expectEqual(data.ships.ship_1.voyage.event, "rainbow_mutation")
-	data.ships.ship_1.voyage = nil
-	Ships.send(data, "ship_1", T0 + 1800, fixedRng(0.993), config, items)
-	Testkit.expectEqual(data.ships.ship_1.voyage.event, "golden_mutation", "after expiresAt")
+	Testkit.expectEqual(data.ships.ship_1.voyage.event, "golden_mutation", "the fourth departure")
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 0, "never below 0")
+end)
+
+t:test("a forced departure doesn't spend the aurora; a second aurora adds its departures", function()
+	local data = ProfileSchema.template()
+	data.stats.playSeconds = QUIET_UNTIL
+	data.boosts.aurora = { mult = 2, departuresLeft = 1 }
+	Ships.send(data, "ship_1", T0, fixedRng(0.993), config, items, "nothing")
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 1, "a Studio-forced event rolls nothing")
+	Testkit.expectTrue(Rewards.grant(data, SeaEvents.reward(7, config), ctx(T0)))
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 4)
+end)
+
+t:test("the golden galleon: a chest of 10 M of sea 6 in coins, 10 415 625", function()
+	local data = ProfileSchema.template()
+	data.stats.playSeconds = QUIET_UNTIL
+	data.seaUnlocked = 5
+	openTo(data, 6)
+	local before = data.coins
+	local reward = SeaEvents.reward(6, config)
+	Testkit.expectEqual(reward.kind, "coins")
+	Testkit.expectClose(reward.amount, 10415625, 1e-6)
+	Testkit.expectEqual(reward.offVoyageChest, nil)
+	Testkit.expectTrue(Rewards.grant(data, reward, ctx(T0)))
+	Testkit.expectEqual(data.coins - before, 10415625)
+	Testkit.expectEqual(data.rewards.first_entry_s6, "claimed")
 end)
 
 t:test("the aurora survives a rejoin and covers the send on leave", function()
 	local data = ProfileSchema.template()
 	data.stats.playSeconds = QUIET_UNTIL
 	data.stats.voyages = 1
-	data.boosts.aurora = { mult = 2, expiresAt = T0 + 1800 }
+	data.boosts.aurora = { mult = 2, departuresLeft = 2 }
 	local _, rejoined = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
-	Testkit.expectEqual(rejoined.boosts.aurora.expiresAt, T0 + 1800)
+	Testkit.expectEqual(rejoined.boosts.aurora.departuresLeft, 2)
 	Testkit.expectEqual(rejoined.boosts.aurora.mult, 2)
 	Departures.beforeRelease(rejoined, T0 + 60, fixedRng(0.993), config, items)
 	Testkit.expectEqual(rejoined.ships.ship_1.voyage.event, "rainbow_mutation")
+	Testkit.expectEqual(rejoined.boosts.aurora.departuresLeft, 1, "the send on leave spends one")
 end)
 
 return t

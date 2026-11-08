@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 5
+ProfileSchema.VERSION = 6
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -42,7 +42,8 @@ export type Profile = {
 	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
 	chestPity: number,
-	boosts: { [string]: { mult: number, expiresAt: number } },
+	-- Timed boosts carry expiresAt; the aurora counts departures instead.
+	boosts: { [string]: { mult: number, expiresAt: number?, departuresLeft: number? } },
 	shipyard: { boardsBought: number },
 	bosses: { [string]: "available" | "defeated" },
 	rewards: { [string]: "ready" | "claimed" },
@@ -100,14 +101,15 @@ function ProfileSchema.template(): Profile
 		pity = {},
 		chestPity = 0,
 		-- Timed boosts by os.time(). caravan (sea 4's first-entry event)
-		-- multiplies sales; aurora multiplies the voyage mutation chances
-		-- (SPEC_SYSTEMS §6.3). Each is its own kind, so one never stretches
-		-- another (stage 3 plan, part 3, decision 2).
+		-- multiplies sales. aurora (sea 7's) multiplies the voyage mutation
+		-- chances of the fleet's next departuresLeft departures
+		-- (SPEC_SYSTEMS §6.3; owner's answer 6). Each is its own kind, so one
+		-- never stretches another (stage 3 plan, part 3, decision 2).
 		boosts = {
 			luck = { mult = 1, expiresAt = 0 },
 			coins = { mult = 1, expiresAt = 0 },
 			caravan = { mult = 1, expiresAt = 0 },
-			aurora = { mult = 1, expiresAt = 0 },
+			aurora = { mult = 1, departuresLeft = 0 },
 		},
 		-- Boards bought at the shipyard; capped by the fleet's hull slots
 		-- regardless of slot state (SPEC_SYSTEMS §9).
@@ -183,6 +185,13 @@ ProfileSchema.MIGRATIONS = {
 	[4] = function(data: { [string]: any })
 		data.settings = data.settings or {}
 		data.settings.autoSell = data.settings.autoSell or { common = false, uncommon = false }
+	end,
+	-- v6 (stage 3, commit B): the aurora counts the fleet's next departures
+	-- instead of minutes (owner's answer 6). No game sea granted a timed
+	-- aurora before, so it starts idle.
+	[5] = function(data: { [string]: any })
+		data.boosts = data.boosts or {}
+		data.boosts.aurora = { mult = 1, departuresLeft = 0 }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

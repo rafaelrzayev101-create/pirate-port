@@ -49,6 +49,8 @@ Theme.chests = {
 	giant_oyster = Color3.fromRGB(235, 225, 245),
 	caravan = Color3.fromRGB(230, 150, 60),
 	cave_chest = Color3.fromRGB(170, 150, 130),
+	golden_galleon = Color3.fromRGB(245, 195, 70),
+	northern_lights = Color3.fromRGB(120, 225, 200),
 }
 -- Shipyard card swatches: board, cargo level, speed level.
 Theme.shipyard = {

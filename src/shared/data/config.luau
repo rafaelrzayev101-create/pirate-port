@@ -213,6 +213,7 @@ config.seas = {
 	},
 	{
 		name = "EmeraldShore",
+		firstEntryEvent = "golden_galleon",
 		resourceId = "emerald",
 		marketScope = "server",
 		gateCostToEnter = 1e7,
@@ -222,6 +223,7 @@ config.seas = {
 	},
 	{
 		name = "FrozenSea",
+		firstEntryEvent = "northern_lights",
 		resourceId = "fur",
 		marketScope = "server",
 		gateCostToEnter = 1e8,
@@ -294,8 +296,9 @@ config.timeGifts = {
 -- has none: its first voyage is the fixed 0:05-0:25 of SPEC_ENGAGEMENT §2.
 -- Sizes do not follow the voyage's value: coins are `nextGateShare` of the
 -- gate into the next sea, the same share in every sea, so the
--- voyage/T(n) drift of the voyage value does not repeat. Seas 6-7 wait for
--- the owner's question 6.
+-- voyage/T(n) drift of the voyage value does not repeat -- or, for the
+-- golden galleon, the owner's V = 10 M of the sea (`offVoyageChest`).
+-- Seas 6-7 by the owner's answer 6.
 config.seaEvents = {
 	-- Sea 2: a monkey brings a random item, a find of the sea's basic egg
 	-- pool at least rare (like an item from a chest).
@@ -309,6 +312,16 @@ config.seaEvents = {
 	-- Sea 5: a rockfall opens a cave with a chest of coins (not the gold
 	-- chest's table: its V would be the voyage's).
 	cave_chest = { reward = { kind = "coins", nextGateShare = 0.05 } },
+	-- Sea 6: a golden galleon, a chest of coins V = 10 M of sea 6 by the
+	-- rule of a chest not from a voyage (owner's answer 6; SPEC_SYSTEMS
+	-- §6.3): voyage.offVoyageChestMinutes minutes of the sea's reference
+	-- income, 10 x 1 041 562.5 = 10 415 625 coins.
+	golden_galleon = { reward = { kind = "coins", offVoyageChest = true } },
+	-- Sea 7: the northern lights -- the fleet's next three departures roll
+	-- with mutation chances x2 (owner's answer 6: "the first three voyages
+	-- come back with mutations x2"; any ship, any sea, the send on leave
+	-- too).
+	northern_lights = { reward = { kind = "boost", boost = "aurora", mult = 2, departures = 3 } },
 }
 
 -- SPEC_ENGAGEMENT §2, first minutes. `boost` is ftueBoost: it multiplies
@@ -361,7 +374,8 @@ config.ftue = {
 -- cargoFactor is k, the per-sea lever of SPEC_SYSTEMS §11 п. 3: 1 for the
 -- boat for good (the first ten minutes), the rest calibrated by
 -- tools/sim/CalibrateReference.luau, with the seas' first-entry events
--- (stage 3 plan, part 1, decision 6; part 3, decision 2:
+-- (stage 3 plan, part 1, decision 6; part 3, decision 2; seas 6-9 again
+-- with the events of seas 6-7, commit B:
 -- seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
@@ -396,32 +410,32 @@ config.shipClasses = {
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 2.37,
+		cargoFactor = 1.51,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.99,
+		cargoFactor = 2.34,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 1.55,
+		cargoFactor = 1.47,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 1.37,
+		cargoFactor = 1.41,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 1.37,
+		cargoFactor = 1.41,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},

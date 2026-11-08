@@ -35,6 +35,11 @@
 --      voyage is never 0 and never longer than without items, and a voyage
 --      keeps a duration above 0; with a test cook too, luck stays within
 --      1..10 (commit 2b);
+--   9. the seas' first-entry events and the aurora (commit B, own test):
+--      from sea 1 to sea 7, each event is granted at most once and never
+--      lost, and departuresLeft equals an independent count of the
+--      aurora's departures spent; seas past the launch's last one never
+--      open (commit A, own test);
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity (Ships.capacity).
 
@@ -1029,6 +1034,98 @@ t:test("random gate requests never open a sea past the launch's last one", funct
 	end
 	Testkit.expectTrue(reachedLast > 0, "no sequence reached the launch's last sea")
 	Testkit.expectTrue(closed > 0, "no closed gate was ever refused")
+end)
+
+-- Commit B: from sea 1 past 10:00 with endless coins -- random gates
+-- (garbage too), claims, sends (garbage ship ids too), the send on leave
+-- and rejoins, the seas' events granted as the game does (SeaEvents.due
+-- after a gate or a claim). Each sea's event comes once and none is lost;
+-- the aurora spends exactly one of its departures on each departure that
+-- rolls, never more than three a grant.
+t:test("random play to sea 7: each first-entry event once, the aurora's departures counted exactly", function()
+	math.randomseed(91)
+	local playRng = {
+		NextNumber = function(_self)
+			return math.random()
+		end,
+	}
+	local auroraGrants, boostedSends, reachedLast = 0, 0, 0
+	for _ = 1, 40 do
+		local data = ProfileSchema.template()
+		data.coins = 1e15
+		data.stats.playSeconds = QUIET_UNTIL
+		data.stats.voyages = 1
+		data.docks = 2
+		data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+		local now = 1_800_000_000
+		local expectedLeft, grants = 0, {}
+		local function grantDue()
+			local due = SeaEvents.due(data, config)
+			if due == nil then
+				return
+			end
+			local reward = SeaEvents.reward(due, config)
+			local ctx = { rng = playRng, cfg = config, eggs = eggs, items = items, now = now, seaId = due }
+			if Rewards.grant(data, reward, ctx) then
+				grants[due] = (grants[due] or 0) + 1
+				if reward.boost == "aurora" then
+					expectedLeft += reward.departures
+					auroraGrants += 1
+				end
+			end
+		end
+		local function spent(count: number)
+			for _ = 1, count do
+				if expectedLeft > 0 then
+					expectedLeft -= 1
+					boostedSends += 1
+				end
+			end
+		end
+		for step = 1, 80 do
+			now += math.random(0, 3000)
+			local roll = math.random()
+			if roll < 0.3 then
+				if Gates.unlock(data, maybe(math.random(1, #config.seas + 1)), config) then
+					grantDue()
+				end
+			elseif roll < 0.7 then
+				-- Claim a returned ship (as Voyage_Claim, cargo aside), then send.
+				local shipId = maybe(pick({ "ship_1", "ship_2" }))
+				local ship = data.ships[shipId]
+				if ship ~= nil and ship.voyage ~= nil and Ships.state(ship, now) == "Ready" then
+					ship.voyage = nil
+					grantDue()
+				end
+				if Departures.sendWithRules(data, shipId, now, playRng, config, items) then
+					spent(1)
+				end
+			elseif roll < 0.85 then
+				-- Leave (the send on leave), then join again.
+				spent(#Departures.beforeRelease(data, now, playRng, config, items))
+				local _, rejoined = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+				data = rejoined
+			end
+			local where = `step {step}, sea {data.seaUnlocked}`
+			Testkit.expectEqual(data.boosts.aurora.departuresLeft, expectedLeft, `{where}: aurora departures`)
+			Testkit.expectTrue(boostedSends <= 3 * auroraGrants, `{where}: {boostedSends} boosted sends`)
+			for seaId, count in grants do
+				Testkit.expectEqual(count, 1, `{where}: sea {seaId}'s event granted {count} times`)
+			end
+		end
+		-- None lost: each opened sea's event was granted or still waits.
+		for seaId = 2, data.seaUnlocked do
+			local key = SeaEvents.keyFor(seaId)
+			Testkit.expectTrue(
+				grants[seaId] == 1 or data.rewards[key] == "ready",
+				`sea {seaId}: {tostring(data.rewards[key])}, granted {grants[seaId] or 0}`
+			)
+		end
+		reachedLast += if data.seaUnlocked == config.launchLastSea then 1 else 0
+	end
+	Testkit.expectTrue(reachedLast > 0, "no run reached sea 7")
+	Testkit.expectTrue(auroraGrants > 0, "no aurora was granted")
+	Testkit.expectTrue(boostedSends > 0, "the aurora never covered a departure")
 end)
 
 return t

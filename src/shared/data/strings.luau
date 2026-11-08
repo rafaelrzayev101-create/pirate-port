@@ -274,6 +274,8 @@ strings.chests = {
 		giant_oyster = "Жемчужина устрицы!",
 		caravan = "Караван!",
 		cave_chest = "Сундук из пещеры!",
+		golden_galleon = "Золотой галеон!",
+		northern_lights = "Северное сияние!",
 	},
 	coins = "+%s монет",
 	egg = "Яйцо: %s",
@@ -282,7 +284,8 @@ strings.chests = {
 	luck = "Удача ×%d на %d мин",
 	coinsBoost = "Монеты ×%d на %d мин",
 	caravan = "Продажа ×%d на %d мин",
-	aurora = "Мутации ×%d на %d мин",
+	-- The aurora counts the fleet's next departures (owner's answer 6).
+	aurora = "Мутации ×%d · рейсов: %d",
 	golden = "Золотой улов! Ценность ×5",
 	rainbow = "Радужный улов! Ценность ×20",
 }
@@ -291,7 +294,7 @@ strings.boosts = {
 	luck = "Удача ×%d · %s",
 	coins = "Монеты ×%d · %s",
 	caravan = "Караван ×%d · %s",
-	aurora = "Сияние ×%d · %s",
+	aurora = "Сияние ×%d · рейсов: %d",
 }
 
 strings.gates = {

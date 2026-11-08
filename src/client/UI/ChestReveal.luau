@@ -39,6 +39,8 @@ local CHEST_SOUNDS = {
 	giant_oyster = "fanfare",
 	caravan = "fanfare",
 	cave_chest = "fanfare",
+	golden_galleon = "fanfare",
+	northern_lights = "fanfare",
 }
 -- The card line of a granted boost, by its kind.
 local BOOST_LINES = {
@@ -67,7 +69,9 @@ local function describe(parts: { any }): string
 				if (part.count or 1) > 1 then string.format(Strings.chests.items, name, part.count) else name
 			)
 		elseif part.kind == "boost" then
-			table.insert(lines, string.format(BOOST_LINES[part.boost], part.mult, part.durationMinutes))
+			-- A departures boost (the aurora) prints its departures, a timed one its minutes.
+			local amount = if part.departures ~= nil then part.departures else part.durationMinutes
+			table.insert(lines, string.format(BOOST_LINES[part.boost], part.mult, amount))
 		end
 	end
 	return table.concat(lines, "\n")

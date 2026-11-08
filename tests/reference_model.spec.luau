@@ -86,7 +86,7 @@ t:test("the reference gets the seas' first-entry events, after 10:00", function(
 	Testkit.expectTrue(on.rows[4].seaEventShare > 0, "sea 4: the caravan's coins over the coins boost")
 	for trial = 1, 2 do
 		Testkit.expectTrue(on.caravanCoins[trial] > 0, `trajectory {trial}: the caravan sold something`)
-		Testkit.expectEqual(on.auroraExpected[trial], 0, "no aurora in the game's seas yet")
+		Testkit.expectEqual(on.auroraExpected[trial], 0, "no aurora before sea 7, none without voyage events")
 		Testkit.expectEqual(off.caravanCoins[trial], 0)
 	end
 	Testkit.expectTrue(on.rows[5].seaEventShare > 0, "sea 5: the cave's coins")
@@ -100,13 +100,14 @@ t:test("the reference gets the seas' first-entry events, after 10:00", function(
 end)
 
 t:test("an aurora event in the reference counts its expected extra value", function()
-	-- Sea 3's event swapped for an aurora on a copy of the config.
+	-- Sea 3's event swapped for an aurora of three departures on a copy of
+	-- the config.
 	local cfg = table.clone(config)
 	cfg.seas = table.clone(config.seas)
 	cfg.seas[3] = table.clone(config.seas[3])
 	cfg.seas[3].firstEntryEvent = "aurora_test"
 	cfg.seaEvents = table.clone(config.seaEvents)
-	cfg.seaEvents.aurora_test = { reward = { kind = "boost", boost = "aurora", mult = 2, durationMinutes = 600 } }
+	cfg.seaEvents.aurora_test = { reward = { kind = "boost", boost = "aurora", mult = 2, departures = 3 } }
 	local run = ReferenceModel.run({
 		costFn = function(level, seaIndex)
 			return CostCurve.upgradePrice(level, seaIndex, cfg.costCurve)
@@ -120,6 +121,24 @@ t:test("an aurora event in the reference counts its expected extra value", funct
 	})
 	for trial = 1, 2 do
 		Testkit.expectTrue(run.auroraExpected[trial] > 0, `trajectory {trial}`)
+	end
+end)
+
+t:test("the reference gets the events of seas 6-7: the galleon's coins, the aurora's departures", function()
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 222,
+		trials = 2,
+		lastSea = 7,
+		cfg = config,
+	})
+	Testkit.expectTrue(run.rows[6].seaEventShare > 0, "sea 6: the galleon's 10 M")
+	for trial = 1, 2 do
+		Testkit.expectTrue(run.auroraExpected[trial] > 0, `trajectory {trial}: the aurora's departures`)
 	end
 end)
 

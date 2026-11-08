@@ -1,4 +1,5 @@
--- Active boosts with time left, under the warehouse panel.
+-- Active boosts with time left (the aurora: departures left), under the
+-- warehouse panel.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -23,12 +24,16 @@ local function refresh()
 	local lines = {}
 	if data ~= nil and data.boosts ~= nil then
 		local now = State.serverNow()
-		for _, name in { "luck", "coins", "caravan", "aurora" } do
+		for _, name in { "luck", "coins", "caravan" } do
 			local boost = data.boosts[name]
 			if boost ~= nil and boost.expiresAt > now then
 				local left = math.floor(boost.expiresAt - now)
 				table.insert(lines, string.format(Strings.boosts[name], boost.mult, clock(left)))
 			end
+		end
+		local aurora = data.boosts.aurora
+		if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then
+			table.insert(lines, string.format(Strings.boosts.aurora, aurora.mult, aurora.departuresLeft))
 		end
 	end
 	label.Visible = #lines > 0

@@ -90,6 +90,20 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 			local result = EggShop.roll(data, ctx.eggs[eggId], ctx.rng, ctx.cfg, ctx.now, ctx.items)
 			table.insert(granted, { kind = "egg", result = result })
 		end
+	elseif kind == "boost" and reward.departures ~= nil then
+		-- A boost of the fleet's next departures (the aurora): the bigger
+		-- multiplier while one is running, the departures added on.
+		local boost = data.boosts[reward.boost]
+		local active = boost.departuresLeft > 0
+		boost.mult = if active then math.max(boost.mult, reward.mult) else reward.mult
+		boost.departuresLeft += reward.departures
+		table.insert(granted, {
+			kind = "boost",
+			boost = reward.boost,
+			mult = boost.mult,
+			departures = reward.departures,
+			departuresLeft = boost.departuresLeft,
+		})
 	elseif kind == "boost" then
 		local boost = data.boosts[reward.boost]
 		local active = boost.expiresAt > ctx.now

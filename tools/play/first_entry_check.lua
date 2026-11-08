@@ -2,10 +2,11 @@
 -- Play check through Studio's MCP (execute_luau on the Client), stage 3
 -- part 3 commit 2, after tools/play/run_ftue.py (the profile has seas 2
 -- and 3 open and both first-entry events given):
---   1. the cards of the first-entry events of seas 2-5 read: each card's
+--   1. the cards of the first-entry events of seas 2-7 read: each card's
 --      title and lines are set on clones of the chest card's own labels
 --      (TextScaled; the card is 360 x 180) and their rendered height is at
---      least 14 px -- seas 4-5 can't be reached in Play without a long run;
+--      least 14 px -- seas 4-7 can't be reached in Play without a long run
+--      (tools/play/event_cards.lua checks the cards alone, quicker);
 --   2. after Stop and Play the events don't come again: the profile keeps
 --      first_entry_s2 and first_entry_s3 "claimed", and this part plays
 --      voyages for `CLAIMS` claims, counting chest cards with an event id.
@@ -83,7 +84,11 @@ else
 			elseif reward.kind == "randomItem" then
 				text = longestItem
 			else
-				text = string.format(Strings.chests[reward.boost], reward.mult, reward.durationMinutes)
+				text = string.format(
+					Strings.chests[reward.boost],
+					reward.mult,
+					reward.departures or reward.durationMinutes
+				)
 			end
 			table.insert(cases, { sea = seaId, title = Strings.chests.names[eventId], text = text })
 		end

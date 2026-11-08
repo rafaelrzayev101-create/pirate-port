@@ -451,8 +451,7 @@ function Validate.run(): { string }
 	end
 
 	-- First-entry events (SPEC_SYSTEMS §6.4; stage 3 plan, part 3,
-	-- decision 2): sea 1 has none, seas 2-5 have one (6-7 with the owner's
-	-- question 6), each names an event of config.seaEvents with a reward
+	-- decision 2; owner's answer 6): sea 1 has none, seas 2-7 have one, each names an event of config.seaEvents with a reward
 	-- the game can grant, a card title and, for a boost, a profile field.
 	local template = ProfileSchema.template()
 	local REWARD_KINDS = { coins = true, randomItem = true, boost = true }
@@ -462,7 +461,7 @@ function Validate.run(): { string }
 	local usedEvents = {}
 	for seaId, sea in config.seas do
 		local eventId = sea.firstEntryEvent
-		if eventId == nil and seaId >= 2 and seaId <= 5 then
+		if eventId == nil and seaId >= 2 and seaId <= 7 then
 			problem(`seas[{seaId}]: no firstEntryEvent`)
 		end
 		if eventId ~= nil then
@@ -491,8 +490,17 @@ function Validate.run(): { string }
 		if not REWARD_KINDS[reward.kind] then
 			problem(`{where}: reward kind {tostring(reward.kind)} is not one the game grants`)
 		elseif reward.kind == "coins" then
-			if type(reward.nextGateShare) ~= "number" or reward.nextGateShare <= 0 or reward.nextGateShare >= 1 then
-				problem(`{where}: coins need nextGateShare in (0, 1)`)
+			-- Exactly one size: a share of the next gate, or V of a chest not
+			-- from a voyage (the golden galleon).
+			local byShare = type(reward.nextGateShare) == "number"
+				and reward.nextGateShare > 0
+				and reward.nextGateShare < 1
+			local byChest = reward.offVoyageChest == true
+			if reward.offVoyageChest ~= nil and not byChest then
+				problem(`{where}: offVoyageChest must be true or absent`)
+			end
+			if byShare == byChest or (reward.nextGateShare ~= nil and not byShare) then
+				problem(`{where}: coins need exactly one of nextGateShare in (0, 1) or offVoyageChest = true`)
 			end
 		elseif reward.kind == "randomItem" then
 			if not isRarity(reward.minRarity) then
@@ -518,7 +526,15 @@ function Validate.run(): { string }
 			then
 				problem(`{where}: aurora mult leaves no chance for nothing`)
 			end
-			if type(reward.durationMinutes) ~= "number" or reward.durationMinutes <= 0 then
+			-- Timed, or (the aurora: its profile field counts departures) a
+			-- whole number of the fleet's next departures.
+			local field = template.boosts[reward.boost]
+			if field ~= nil and field.departuresLeft ~= nil then
+				local departures = reward.departures
+				if type(departures) ~= "number" or departures < 1 or departures % 1 ~= 0 or reward.durationMinutes then
+					problem(`{where}: a departures boost needs whole departures >= 1 and no durationMinutes`)
+				end
+			elseif type(reward.durationMinutes) ~= "number" or reward.durationMinutes <= 0 or reward.departures then
 				problem(`{where}: boost needs durationMinutes`)
 			end
 		end

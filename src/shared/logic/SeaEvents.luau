@@ -8,6 +8,7 @@
 -- grants at most one waiting event, the lowest sea first, so the events
 -- of gates 2 and 3 come with two claims, not at once.
 
+local Economy = require("./Economy")
 local Voyage = require("./Voyage")
 
 local SeaEvents = {}
@@ -44,13 +45,19 @@ function SeaEvents.due(data, cfg): number?
 end
 
 -- The keyed reward of sea `seaId`'s event: coins as a share of the gate
--- into the next sea, other kinds as written in config.seaEvents.
+-- into the next sea, or (offVoyageChest) V of a chest not from a voyage,
+-- cfg.voyage.offVoyageChestMinutes minutes of the sea's reference income
+-- (SPEC_SYSTEMS §6.3; the golden galleon, owner's answer 6); other kinds
+-- as written in config.seaEvents.
 function SeaEvents.reward(seaId: number, cfg): { [string]: any }
 	local eventId = SeaEvents.eventOf(seaId, cfg) :: string
 	local def = cfg.seaEvents[eventId].reward
 	local reward = table.clone(def)
 	reward.nextGateShare = nil
-	if def.kind == "coins" then
+	reward.offVoyageChest = nil
+	if def.kind == "coins" and def.offVoyageChest then
+		reward.amount = cfg.voyage.offVoyageChestMinutes * Economy.incomePerMinute(seaId, cfg)
+	elseif def.kind == "coins" then
 		reward.amount = def.nextGateShare * Voyage.gateCost(seaId + 1, cfg)
 	end
 	reward.key = SeaEvents.keyFor(seaId)

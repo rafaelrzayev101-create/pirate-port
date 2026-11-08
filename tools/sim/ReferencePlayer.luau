@@ -21,6 +21,7 @@
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
 local Voyage = require("../../src/shared/logic/Voyage")
+local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Economy = require("../../src/shared/logic/Economy")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
@@ -339,20 +340,8 @@ function ReferencePlayer.run()
 	closestCfg.economy.shipUnitsPerMinute = CLOSEST_FIT_R
 	local closestFit = ReferenceModel.run(options({ cfg = closestCfg, costFn = gameCost(closestCfg) }))
 	-- The seas' first-entry events (stage 3 plan, part 3, decision 2), for
-	-- information: run (b) without them at the same k (to sea 7), and the
-	-- northern lights of sea 7 (owner's question 6) at 30 and 60 minutes.
-	local noSeaEvents = ReferenceModel.run(options({ seaEvents = false, lastSea = 6 }))
-	local function auroraRun(minutes: number)
-		local cfg = table.clone(config)
-		cfg.seas = table.clone(config.seas)
-		cfg.seas[7] = table.clone(config.seas[7])
-		cfg.seas[7].firstEntryEvent = "aurora_probe"
-		cfg.seaEvents = table.clone(config.seaEvents)
-		cfg.seaEvents.aurora_probe =
-			{ reward = { kind = "boost", boost = "aurora", mult = 2, durationMinutes = minutes } }
-		return ReferenceModel.run(options({ cfg = cfg, costFn = gameCost(cfg), lastSea = 7 }))
-	end
-	local aurora30, aurora60 = auroraRun(30), auroraRun(60)
+	-- information: run (b) without them at the same k (to sea 7).
+	local noSeaEvents = ReferenceModel.run(options({ seaEvents = false, lastSea = 7 }))
 
 	-- §11 sim 8: no variant is faster than the reference by the median.
 	local sim8Lines = {
@@ -443,13 +432,22 @@ function ReferencePlayer.run()
 		local spread = ReferenceModel.spreadOf(shares)
 		return string.format("%.1f%% (p10 .. p90 %.1f .. %.1f%%)", spread.median, spread.p10, spread.p90)
 	end
-	local function auroraLine(run, minutes: number): string
-		return string.format(
-			"%d min: %s of G(8), sea 7 median %.1f min",
-			minutes,
-			shareOf(run.auroraExpected, 8),
-			rowOf(run, 7).medianMinutes
-		)
+	-- How often the aurora's departures bring a mutation (analytic, from the
+	-- event table): at least one golden or rainbow batch among them.
+	local auroraReward = config.seaEvents.northern_lights.reward
+	local auroraDepartures = auroraReward.departures
+	local function anyMutation(mult: number): number
+		local chances = VoyageEvents.chances(config, mult)
+		return 1 - (1 - chances.golden_mutation - chances.rainbow_mutation) ^ auroraDepartures
+	end
+	local auroraAny, plainAny = anyMutation(auroraReward.mult), anyMutation(1)
+	-- Seas `from`..`to`'s medians, "a / b / c".
+	local function medians(run, from: number, to: number): string
+		local list = {}
+		for seaIndex = from, to do
+			table.insert(list, string.format("%.1f", rowOf(run, seaIndex).medianMinutes))
+		end
+		return table.concat(list, " / ")
 	end
 	local sea1 = rowOf(reference, 1).medianMinutes
 	local savingsLow, savingsHigh = savingsRange(reference, noLevels)
@@ -501,22 +499,17 @@ function ReferencePlayer.run()
 			deltas(closestFit, 3)
 		),
 		string.format(
-			"First-entry events (info): the caravan's coins over the coins boost, median %s of G(5). Run (b) without the events at the same k: sea 3 %.1f, sea 4 %.1f, sea 5 %.1f min (with them %.1f, %.1f, %.1f); to sea 7 %.1f min (with them %.1f).",
+			"First-entry events (info): the caravan's coins over the coins boost, median %s of G(5); the northern lights' expected extra value on the fleet's next %d departures, median %s of G(8) -- those departures bring a mutation with it in %.1f%% of cases, without it %.1f%% (+%.1f pp). Run (b) without the events at the same k: seas 3-7 %s min (with them %s); to sea 7 %.1f min (with them %.1f).",
 			shareOf(reference.caravanCoins, 5),
-			rowOf(noSeaEvents, 3).medianMinutes,
-			rowOf(noSeaEvents, 4).medianMinutes,
-			rowOf(noSeaEvents, 5).medianMinutes,
-			rowOf(reference, 3).medianMinutes,
-			rowOf(reference, 4).medianMinutes,
-			rowOf(reference, 5).medianMinutes,
+			auroraDepartures,
+			shareOf(reference.auroraExpected, 8),
+			auroraAny * 100,
+			plainAny * 100,
+			(auroraAny - plainAny) * 100,
+			medians(noSeaEvents, 3, 7),
+			medians(reference, 3, 7),
 			if noSeaEvents.cumulativeSpread then noSeaEvents.cumulativeSpread.median else 0,
 			if reference.cumulativeSpread then reference.cumulativeSpread.median else 0
-		),
-		string.format(
-			"Northern lights of sea 7 (owner's question 6; not in the game yet): mutation chances x2 from gate 7, the expected extra value of the departures it covers -- %s; %s; without it sea 7's median is %.1f min (info).",
-			auroraLine(aurora30, 30),
-			auroraLine(aurora60, 60),
-			rowOf(reference, 7).medianMinutes
 		),
 		string.format(
 			"Level purchases cut time by %.1f%%-%.1f%% vs run (a) over seas 2-9.",

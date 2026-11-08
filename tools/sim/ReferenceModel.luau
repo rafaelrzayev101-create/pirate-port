@@ -31,7 +31,7 @@
 -- comes with a gate or a return, one per trigger. Coins are coins, an item
 -- counts at its sell value (like a chest's), the caravan multiplies sales
 -- (the bigger of it and a chest's coins boost), the aurora multiplies the
--- mutation chances of departures. The income invariant at a gate is
+-- mutation chances of the fleet's next departures (owner's answer 6). The income invariant at a gate is
 -- counted without these boosts (minIncomeRatio) and with them
 -- (minIncomeRatioBoosted). The caravan's coins over the coins boost count
 -- in the sea's first-entry share; the aurora's expected extra value is
@@ -207,7 +207,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local chestPity = 0
 	local boostUntil, boostMult = -1, 1
 	local caravanUntil, caravanMult = -1, 1
-	local auroraUntil, auroraMult = -1, 1
+	local auroraLeft, auroraMult = 0, 1 -- the aurora: departures left
 	local ships = {}
 	data.ships = ships -- the fleet the game's income function sums over
 	local sales = {} -- { at, sea, qty, mult }
@@ -258,7 +258,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		local sea = Ships.routeSea(data, ship, cfg)
 		note(`depart {sea}`)
 		local event = "nothing"
-		local mutationMult = if t < auroraUntil then auroraMult else 1
+		-- As Ships.send: the aurora covers the next departures that roll.
+		local mutationMult = if events and auroraLeft > 0 then auroraMult else 1
+		if mutationMult > 1 then
+			auroraLeft -= 1
+		end
 		if events and mutationMult > 1 then
 			local chances, extra = cfg.voyage.eventChances, cfg.voyage.mutationMultiplier
 			local perValue = chances.golden_mutation * (extra.golden_mutation - 1)
@@ -314,7 +318,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		elseif reward.kind == "boost" and reward.boost == "caravan" then
 			caravanUntil, caravanMult = t + reward.durationMinutes * 60, reward.mult
 		elseif reward.kind == "boost" and reward.boost == "aurora" then
-			auroraUntil, auroraMult = t + reward.durationMinutes * 60, reward.mult
+			-- As Rewards.grant: the bigger multiplier while one is running.
+			auroraMult = if auroraLeft > 0 then math.max(auroraMult, reward.mult) else reward.mult
+			auroraLeft += reward.departures
 		else
 			error(`the reference has no rule for a {reward.kind} first-entry event`)
 		end

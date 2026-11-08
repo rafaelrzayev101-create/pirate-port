@@ -7,9 +7,11 @@
 -- Sea 2 is the boat's (k = 1 for good) and is not fitted. The class of sea
 -- 10 takes sea 9's k (validate). r = 84 and c0 = 10 stay (owner).
 --
--- Usage: lune run tools/sim/CalibrateReference.luau [trials]
+-- Usage: lune run tools/sim/CalibrateReference.luau [trials] [fromSea]
 -- Prints the k of each class and the median of its sea at it; changes
 -- nothing on disk (the numbers go into config.shipClasses by hand).
+-- fromSea (default 3) skips the earlier seas, whose k a change in a later
+-- sea can't move: a sea's time is from its own gate.
 
 local process = require("@lune/process")
 local CostCurve = require("../../src/shared/logic/CostCurve")
@@ -18,6 +20,7 @@ local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
 local TRIALS = tonumber(process.args[1]) or 200
+local FROM_SEA = tonumber(process.args[2]) or 3
 local SEED = 444
 local LOW, HIGH, STEPS = 0.5, 4, 12
 
@@ -45,7 +48,7 @@ end
 print(`{TRIALS} trajectories per step, seeds {SEED}`)
 print("| Sea | Class | k | Median, min | T(n) | Delta |")
 print("| --- | --- | --- | --- | --- | --- |")
-for seaIndex = 3, 9 do
+for seaIndex = FROM_SEA, 9 do
 	local classId = Ships.classForSea(seaIndex, cfg)
 	local target = cfg.seas[seaIndex + 1].gateTimeMinutesRef
 	local lo, hi = LOW, HIGH
