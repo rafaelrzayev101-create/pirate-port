@@ -49,6 +49,7 @@ t:test("the validator catches broken ship classes", function()
 	local config = require("../src/shared/data/config")
 	local strings = require("../src/shared/data/strings")
 	local classes = config.shipClasses
+	local saved = {} -- values a case changes, put back by its undo
 	-- Each case breaks one rule, expects a message containing `needle`,
 	-- and is undone before the next.
 	local cases = {
@@ -106,10 +107,32 @@ t:test("the validator catches broken ship classes", function()
 			"the last sea's k apart from the one before",
 			"the last sea's k",
 			function()
-				classes.future_10.cargoFactor = 1.5
+				classes.future_10.cargoFactor = classes.future_9.cargoFactor + 0.5
 			end,
 			function()
-				classes.future_10.cargoFactor = 1
+				classes.future_10.cargoFactor = classes.future_9.cargoFactor
+			end,
+		},
+		{
+			"a class that earns less than the one before",
+			"earns no more in sea 4 than sloop",
+			function()
+				saved.brigK = classes.brig.cargoFactor
+				classes.brig.cargoFactor = classes.sloop.cargoFactor / 5
+			end,
+			function()
+				classes.brig.cargoFactor = saved.brigK
+			end,
+		},
+		{
+			"a ship sent past its own sea out-earning it",
+			"would out-earn its own sea",
+			function()
+				saved.older = config.economy.olderClassFactor
+				config.economy.olderClassFactor = 0.3
+			end,
+			function()
+				config.economy.olderClassFactor = saved.older
 			end,
 		},
 		{

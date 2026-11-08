@@ -6,12 +6,12 @@
 
 local Market = require("../../src/shared/logic/Market")
 local Voyage = require("../../src/shared/logic/Voyage")
+local Ships = require("../../src/shared/logic/Ships")
 local config = require("../../src/shared/data/config")
 local ReferenceEconomy = require("./ReferenceEconomy")
 
 local Sensitivity = {}
 
-local r = config.economy.shipUnitsPerMinute -- one ship at level 0 (SPEC_SYSTEMS §1), no upgrades
 local SAMPLE_SEAS = { 1, 4, 7 }
 -- A solo reference player barely dents a K=50000 market by design (SPEC_SYSTEMS
 -- §1), so +/-20% to K or decay is invisible to them. 8 players sharing one
@@ -28,8 +28,9 @@ local function timeToGateMinutes(seaIndex: number, K: number, decayPerMinute: nu
 	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
 	local tickSeconds = voyageSeconds / shipCount
 	-- The fleet is the sum of its ships: each departure carries one full
-	-- ship's cargo (r units/min).
-	local cargoPerTick = math.floor(r * voyageSeconds / 60)
+	-- ship's cargo -- the sea's class in its own sea at level 0, r x k
+	-- units/min (Ships.baseCargo; stage 3 plan, part 1, decision 5).
+	local cargoPerTick = math.floor(Ships.baseCargo(Ships.classForSea(seaIndex, config), seaIndex, config) + 1e-9)
 
 	local coins = table.create(SHARED_PLAYER_COUNT, 0)
 	local S, elapsedSeconds, crossed = 0, 0, 0

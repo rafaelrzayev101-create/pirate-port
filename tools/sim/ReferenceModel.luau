@@ -1,32 +1,38 @@
 -- Core of the SPEC_SYSTEMS §1 reference player, shared by ReferencePlayer
--- (the report), the r/c0 calibration and the early FTUE estimate. No
--- report rendering here.
+-- (the report) and the k calibration (CalibrateReference). No report
+-- rendering here.
 --
 -- The player never pauses, claims voyages immediately, sells cargo at the
--- live market price, and buys an upgrade only when it makes the next gate
--- arrive sooner ((G-coins+c)/(income+d) < (G-coins)/income, SPEC_SYSTEMS
--- §1), picking whichever affordable upgrade saves the most time.
+-- live market price, and buys only when it makes the next gate arrive
+-- sooner ((G-coins+c)/(income+d) < (G-coins)/income, SPEC_SYSTEMS §1),
+-- picking whichever affordable purchase saves the most time.
 --
--- Fleet (SPEC_SYSTEMS §1): one ship in sea 1, two from sea 2 on, the second
--- offset by half a voyage. The fleet is the SUM of its ships: each ship
--- carries its own full cargo, r units/min at level 0 (r =
--- config.economy.shipUnitsPerMinute). Modeled as one departure every
--- voyageDuration/shipCount seconds, each delivering one full ship's cargo.
---
--- Cargo level: the GAME_DESIGN §13 "x2 every 25 levels" shape, smoothed
--- (CostCurve.smoothMilestoneMultiplier) -- each level gives x2^(1/25).
--- Speed level: CostCurve.time. Levels belong to the ship class and apply
--- to every ship of it. No egg purchases: item values are stage 3 content.
--- Chest coins and the gold-chest "coins x2 for 30 min" boost feed into
--- income; luck boosts have no modeled effect (no eggs opened).
+-- Ship classes (stage 3 plan, part 1, decisions 2 and 5). Ships are
+-- simulated one by one, each with its class, voyage and return time:
+--   * one boat in sea 1; on entering sea 2 the second boat leaves at once
+--     (so the two sail almost in phase);
+--   * a ship sails to its class's sea (Ships.routeSea): after a gate the
+--     old ships keep their sea, its market and its price;
+--   * cargo and voyage length are fixed at departure by the game's own
+--     Ships.cargoUnits / Ships.duration (no items: the reference buys no
+--     eggs before part 2); levels bought now act from the next departure;
+--   * a returned ship's cargo sells in parts, one a minute until the
+--     fleet's next return, the first at once -- claim, sell, rebuild, send;
+--   * purchases from one list: a cargo or speed level of each class in the
+--     fleet (levels belong to the class), and the rebuild of a ship into
+--     the furthest sea's class, only when it is back at its dock;
+--   * coins carry over a gate; a ship at sea at a gate comes back from the
+--     sea it left for.
+-- Chests, mutations and the chest pity as before; an egg from a chest is
+-- counted as coins at the egg's price (part 2 replaces this).
 
-local CostCurve = require("../../src/shared/logic/CostCurve")
 local Market = require("../../src/shared/logic/Market")
+local Ships = require("../../src/shared/logic/Ships")
 local Voyage = require("../../src/shared/logic/Voyage")
 local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Chests = require("../../src/shared/logic/Chests")
 local Economy = require("../../src/shared/logic/Economy")
-local ReferenceEconomy = require("./ReferenceEconomy")
+local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 
 local ReferenceModel = {}
 
@@ -34,8 +40,18 @@ export type CostFn = (level: number, seaIndex: number) -> number
 
 export type Options = {
 	costFn: CostFn,
+	-- true: levels belong to the class and start at 0 on a new class (the
+	-- game); false: one level table for every class (run (c), comparison).
 	resetLevelsPerSea: boolean,
-	canPurchase: boolean,
+	canPurchase: boolean, -- level purchases
+	rebuild: ("always" | "never")?, -- default "always"
+	skipClassSea: number?, -- SPEC_SYSTEMS §11 sim 8: no rebuild in this sea
+	events: boolean?, -- voyage events and chests; default true
+	maxMinutes: number?, -- a trajectory stops after this much play
+	-- When given (one trial), "sell <sea> <t>", "rebuild <class> <t>" and
+	-- "depart <sea> <t>" in order, for the test of the claim -> sell ->
+	-- rebuild -> send order.
+	log: { string }?,
 	seedBase: number,
 	trials: number,
 	lastSea: number,
@@ -56,7 +72,17 @@ export type Row = {
 	p10Minutes: number,
 	p90Minutes: number,
 	medianDelta: number,
+	-- Rebuilds in this sea: share of trajectories where every ship was
+	-- rebuilt here, and the median minute after the gate of the first one.
+	allRebuiltShare: number,
+	firstRebuildMinute: number?,
+	reached: number, -- trajectories that opened this sea's next gate
+	-- The median with every trajectory that did not open the gate counted
+	-- as never (math.huge): for runs stopped by maxMinutes.
+	paddedMedianMinutes: number,
 }
+
+export type Spread = { median: number, p10: number, p90: number }
 
 function ReferenceModel.makeRng(seed: number)
 	math.randomseed(seed)
@@ -67,6 +93,8 @@ function ReferenceModel.makeRng(seed: number)
 	}
 end
 
+local NO_ITEMS = {}
+
 local function isChestOutcome(outcome: string): boolean
 	return outcome == "wooden_chest"
 		or outcome == "silver_chest"
@@ -74,190 +102,290 @@ local function isChestOutcome(outcome: string): boolean
 		or outcome == "cursed_chest"
 end
 
--- One ship's cargo for one voyage in this sea at this cargo level.
-function ReferenceModel.shipCargo(seaIndex: number, cargoLevel: number, cfg): number
-	local r = cfg.economy.shipUnitsPerMinute
-	local costCurve = cfg.costCurve
-	return r
-		* cfg.seas[seaIndex].voyageSeconds
-		/ 60
-		* CostCurve.smoothMilestoneMultiplier(cargoLevel, costCurve.milestoneInterval, costCurve.milestoneFactor)
-end
-
--- Simulates one sea. Returns the updated levels/chest pity to carry on.
-local function simulateSea(
-	seaIndex: number,
-	cargoLevelIn: number,
-	speedLevelIn: number,
-	chestPityIn: number,
-	opts: Options,
-	rng
-)
-	local cfg = opts.cfg
-	local sea = cfg.seas[seaIndex]
-	local baseValue = sea.baseValue
-	local baseVoyageSeconds = sea.voyageSeconds
-	local gateCost = Voyage.gateCost(seaIndex + 1, cfg)
-	local K = cfg.market.K
-	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
-
-	local cargoLevel, speedLevel = cargoLevelIn, speedLevelIn
-	local chestPity = chestPityIn
-	local coins, S = 0, 0
-	local elapsedSeconds = 0
-	local cargoUnitsTotal = 0
-	local chestValueTotal, incomeValueTotal = 0, 0
-	local coinsBoostUntil, coinsBoostMultiplier = 0, 1
-
-	local function departureCargo(level: number): number
-		return ReferenceModel.shipCargo(seaIndex, level, cfg)
-	end
-	-- One departure every voyageDuration/shipCount seconds.
-	local function tickSeconds(level: number): number
-		return CostCurve.time(baseVoyageSeconds, level, cfg.costCurve.timeDecay) / shipCount
-	end
-	local function incomePerMinute(cargoLvl: number, speedLvl: number): number
-		local price = Market.price(S, baseValue, K)
-		return departureCargo(cargoLvl) * price / (tickSeconds(speedLvl) / 60)
-	end
-
-	while coins < gateCost do
-		if opts.canPurchase then
-			local income = incomePerMinute(cargoLevel, speedLevel)
-			local remaining = gateCost - coins
-			local oldTime = remaining / income
-
-			local best = nil :: { kind: string, cost: number, gain: number }?
-			local cargoCost = opts.costFn(cargoLevel, seaIndex)
-			if coins >= cargoCost then
-				local dIncome = incomePerMinute(cargoLevel + 1, speedLevel) - income
-				if dIncome > 0 then
-					local gain = oldTime - (remaining + cargoCost) / (income + dIncome)
-					if gain > 0 and (best == nil or gain > best.gain) then
-						best = { kind = "cargo", cost = cargoCost, gain = gain }
-					end
-				end
-			end
-			local speedCost = opts.costFn(speedLevel, seaIndex)
-			if coins >= speedCost then
-				local dIncome = incomePerMinute(cargoLevel, speedLevel + 1) - income
-				if dIncome > 0 then
-					local gain = oldTime - (remaining + speedCost) / (income + dIncome)
-					if gain > 0 and (best == nil or gain > best.gain) then
-						best = { kind = "speed", cost = speedCost, gain = gain }
-					end
-				end
-			end
-
-			if best ~= nil then
-				coins -= best.cost
-				if best.kind == "cargo" then
-					cargoLevel += 1
-				else
-					speedLevel += 1
-				end
-				continue
-			end
-		end
-
-		-- No beneficial purchase (or purchases are disabled): next departure.
-		local duration = tickSeconds(speedLevel)
-		elapsedSeconds += duration
-
-		local cargo = math.floor(departureCargo(cargoLevel))
-		cargoUnitsTotal += cargo
-
-		-- Sell in per-minute chunks (decay is specified per minute,
-		-- SPEC_SYSTEMS §7) rather than one lump: a single large sale can be
-		-- a big fraction of K and crash the price in a way continuous
-		-- selling never would.
-		local minutes = math.max(1, math.floor(duration / 60 + 0.5))
-		local baseChunk = math.floor(cargo / minutes)
-		local chunkRemainder = cargo - baseChunk * minutes
-		local revenue = 0
-		for chunkIndex = 1, minutes do
-			S = Market.decaySupply(S, 1, cfg.market.decayPerMinute)
-			local qty = baseChunk + (if chunkIndex <= chunkRemainder then 1 else 0)
-			if qty > 0 then
-				local chunkRevenue, newS = Market.sell(S, qty, baseValue, K)
-				revenue += chunkRevenue
-				S = newS
-			end
-		end
-
-		local eventResult = VoyageEvents.roll(rng, chestPity, cfg)
-		chestPity = eventResult.chestPityNext
-
-		local mutation = cfg.voyage.mutationMultiplier[eventResult.outcome]
-		if mutation ~= nil then
-			revenue *= mutation
-		end
-		if elapsedSeconds < coinsBoostUntil then
-			revenue *= coinsBoostMultiplier
-		end
-
-		local chestValue = 0
-		if isChestOutcome(eventResult.outcome) then
-			local V = cargo * baseValue
-			local content = Chests.open(eventResult.outcome, V, rng, cfg)
-			if content.kind == "coins" then
-				chestValue = content.coins
-			elseif content.kind == "egg" then
-				chestValue = (content.count or 1) * Economy.eggPrice(seaIndex, content.tier, cfg)
-			elseif content.kind == "item" then
-				chestValue = Economy.sellValue(content.minRarity, "normal", seaIndex, cfg)
-			elseif content.kind == "coins_boost" then
-				coinsBoostUntil = elapsedSeconds + content.durationMinutes * 60
-				coinsBoostMultiplier = content.multiplier
-			end
-		end
-
-		coins += revenue + chestValue
-		incomeValueTotal += revenue + chestValue
-		chestValueTotal += chestValue
-	end
-
-	return {
-		elapsedSeconds = elapsedSeconds,
-		chestShare = if incomeValueTotal > 0 then chestValueTotal / incomeValueTotal else 0,
-		cargoLevel = cargoLevel,
-		speedLevel = speedLevel,
-		chestPity = chestPity,
-		unitsPerMinute = if elapsedSeconds > 0 then cargoUnitsTotal / (elapsedSeconds / 60) else 0,
-	}
-end
-
 local function runTrajectory(opts: Options, rng)
-	local chestPity = 0
-	local cargoLevel, speedLevel = 0, 0
-	local cumulativeSeconds = 0
-	local cumulativeToSea7 = nil
-	local rows = {}
+	local cfg = opts.cfg
+	local K = cfg.market.K
+	local decay = cfg.market.decayPerMinute
+	local events = opts.events ~= false
+	local maxSeconds = (opts.maxMinutes or math.huge) * 60
 
-	for seaIndex = 1, opts.lastSea do
-		local inCargo = if opts.resetLevelsPerSea then 0 else cargoLevel
-		local inSpeed = if opts.resetLevelsPerSea then 0 else speedLevel
-		local result = simulateSea(seaIndex, inCargo, inSpeed, chestPity, opts, rng)
-
-		chestPity = result.chestPity
-		cargoLevel, speedLevel = result.cargoLevel, result.speedLevel
-		cumulativeSeconds += result.elapsedSeconds
-
-		table.insert(rows, {
-			seaIndex = seaIndex,
-			measuredMinutes = result.elapsedSeconds / 60,
-			cargoLevel = result.cargoLevel,
-			speedLevel = result.speedLevel,
-			unitsPerMinute = result.unitsPerMinute,
-			chestShare = result.chestShare,
+	-- A profile shape for the game's Ships functions.
+	local shared = { cargo = 0, speed = 0 }
+	local upgrades = if opts.resetLevelsPerSea
+		then {}
+		else setmetatable({}, {
+			__index = function()
+				return shared
+			end,
 		})
+	local data = { upgrades = upgrades, seaUnlocked = 1 }
+	local function levels(class: string)
+		if not opts.resetLevelsPerSea then
+			return shared
+		end
+		local entry = upgrades[class]
+		if entry == nil then
+			entry = { cargo = 0, speed = 0 }
+			upgrades[class] = entry
+		end
+		return entry
+	end
 
-		if seaIndex == 6 then
-			cumulativeToSea7 = cumulativeSeconds / 60
+	local t = 0
+	local coins = 0
+	local S, lastSaleAt = {}, {}
+	local chestPity = 0
+	local boostUntil, boostMult = -1, 1
+	local ships = {}
+	data.ships = ships -- the fleet the game's income function sums over
+	local sales = {} -- { at, sea, qty, mult }
+	local seaStart = 0
+	local result = {
+		seaMinutes = {},
+		levelsAtGate = {},
+		rebuildMinutes = {},
+		units = {}, -- units of sea n's own resource sold while n was the furthest
+		chestValue = {},
+		income = {},
+		minIncomeRatio = math.huge,
+	}
+
+	local function supplyNow(seaId: number): number
+		local at = lastSaleAt[seaId]
+		if at == nil then
+			return S[seaId] or 0
+		end
+		return Market.decaySupply(S[seaId] or 0, (t - at) / 60, decay)
+	end
+	local function priceOf(seaId: number): number
+		return Market.price(supplyNow(seaId), cfg.seas[seaId].baseValue, K)
+	end
+	local function income(): number
+		return Ships.fleetIncomePerMinute(data, cfg, NO_ITEMS, priceOf)
+	end
+
+	local function note(text: string)
+		if opts.log ~= nil then
+			table.insert(opts.log, string.format("%s %.3f", text, t))
 		end
 	end
 
-	return { rows = rows, cumulativeToSea7 = cumulativeToSea7 }
+	local function depart(ship)
+		local sea = Ships.routeSea(data, ship, cfg)
+		note(`depart {sea}`)
+		local event = "nothing"
+		if events then
+			local rolled = VoyageEvents.roll(rng, chestPity, cfg)
+			chestPity = rolled.chestPityNext
+			event = rolled.outcome
+		end
+		local duration = Ships.duration(data, ship, sea, cfg, NO_ITEMS)
+		ship.voyage = {
+			sea = sea,
+			cargo = Ships.cargoUnits(data, ship, sea, cfg, NO_ITEMS),
+			duration = duration,
+			returnAt = t + duration,
+			event = event,
+		}
+	end
+
+	local function sell(sale)
+		local s = sale.sea
+		note(`sell {s}`)
+		S[s] = supplyNow(s)
+		lastSaleAt[s] = t
+		local revenue, newS = Market.sell(S[s], sale.qty, cfg.seas[s].baseValue, K)
+		S[s] = newS
+		revenue *= sale.mult
+		if t < boostUntil then
+			revenue *= boostMult
+		end
+		coins += revenue
+		local m = data.seaUnlocked
+		result.income[m] = (result.income[m] or 0) + revenue
+		if s == m then
+			result.units[m] = (result.units[m] or 0) + sale.qty
+		end
+	end
+	local function sellDue()
+		local i = 1
+		while i <= #sales do
+			if sales[i].at <= t then
+				sell(table.remove(sales, i))
+			else
+				i += 1
+			end
+		end
+	end
+
+	local function checkGate()
+		while data.seaUnlocked <= opts.lastSea do
+			local m = data.seaUnlocked
+			local G = Voyage.gateCost(m + 1, cfg)
+			if coins < G then
+				return
+			end
+			coins -= G
+			result.seaMinutes[m] = (t - seaStart) / 60
+			local classLevels = levels(Ships.classForSea(m, cfg))
+			result.levelsAtGate[m] = { cargo = classLevels.cargo, speed = classLevels.speed }
+			-- Owner's invariant: income right before and after the gate.
+			local before = income()
+			data.seaUnlocked = m + 1
+			local after = income()
+			if before > 0 then
+				result.minIncomeRatio = math.min(result.minIncomeRatio, after / before)
+			end
+			seaStart = t
+			if data.seaUnlocked == 2 then
+				local second = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
+				table.insert(ships, second)
+				depart(second)
+			end
+		end
+	end
+
+	local function tryPurchases(returning)
+		while true do
+			local m = data.seaUnlocked
+			if m < cfg.ftue.upgradesUnlockSea or m > opts.lastSea then
+				return
+			end
+			local remaining = Voyage.gateCost(m + 1, cfg) - coins
+			if remaining <= 0 then
+				return
+			end
+			local inc = income()
+			local oldTime = remaining / inc
+			local best = nil
+			local function consider(kind: string, cost: number, apply: () -> (), undo: () -> (), arg: any)
+				if coins < cost then
+					return
+				end
+				apply()
+				local newInc = income()
+				undo()
+				if newInc > inc then
+					local gain = oldTime - (remaining + cost) / newInc
+					if gain > 0 and (best == nil or gain > best.gain) then
+						best = { kind = kind, cost = cost, gain = gain, arg = arg }
+					end
+				end
+			end
+			if opts.canPurchase then
+				local seen = {}
+				for _, ship in ships do
+					local class = ship.class
+					if not seen[class] then
+						seen[class] = true
+						local L = levels(class)
+						consider("cargo", opts.costFn(L.cargo, m), function()
+							L.cargo += 1
+						end, function()
+							L.cargo -= 1
+						end, L)
+						consider("speed", opts.costFn(L.speed, m), function()
+							L.speed += 1
+						end, function()
+							L.speed -= 1
+						end, L)
+					end
+				end
+			end
+			local target = Ships.classForSea(m, cfg)
+			local def = cfg.shipClasses[target]
+			if
+				returning ~= nil
+				and opts.rebuild ~= "never"
+				and opts.skipClassSea ~= m
+				and def.price ~= nil
+				and cfg.shipClasses[returning.class].seaId < def.seaId
+			then
+				local from = returning.class
+				consider("rebuild", def.price, function()
+					returning.class = target
+				end, function()
+					returning.class = from
+				end, returning)
+			end
+			if best == nil then
+				return
+			end
+			coins -= best.cost
+			if best.kind == "cargo" then
+				best.arg.cargo += 1
+			elseif best.kind == "speed" then
+				best.arg.speed += 1
+			else
+				best.arg.class = target
+				note(`rebuild {target}`)
+				result.rebuildMinutes[m] = result.rebuildMinutes[m] or {}
+				table.insert(result.rebuildMinutes[m], (t - seaStart) / 60)
+			end
+		end
+	end
+
+	local first = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
+	table.insert(ships, first)
+	depart(first)
+
+	while data.seaUnlocked <= opts.lastSea and t <= maxSeconds do
+		local nextShip, nextAt = nil, math.huge
+		for _, ship in ships do
+			if ship.voyage.returnAt < nextAt then
+				nextShip, nextAt = ship, ship.voyage.returnAt
+			end
+		end
+		local saleAt = math.huge
+		for _, sale in sales do
+			saleAt = math.min(saleAt, sale.at)
+		end
+		if saleAt <= nextAt then
+			t = math.max(t, saleAt)
+			sellDue()
+			checkGate()
+			tryPurchases(nil)
+		else
+			t = nextAt
+			local ship = nextShip :: any
+			local voyage = ship.voyage
+			local mult = cfg.voyage.mutationMultiplier[voyage.event] or 1
+			local gap = voyage.duration / #ships
+			local parts = math.max(1, math.floor(gap / 60 + 0.5))
+			local base = math.floor(voyage.cargo / parts)
+			local rest = voyage.cargo - base * parts
+			for j = 1, parts do
+				local qty = base + (if j <= rest then 1 else 0)
+				if qty > 0 then
+					table.insert(sales, { at = t + (j - 1) * 60, sea = voyage.sea, qty = qty, mult = mult })
+				end
+			end
+			if isChestOutcome(voyage.event) then
+				local V = voyage.cargo * cfg.seas[voyage.sea].baseValue
+				local content = Chests.open(voyage.event, V, rng, cfg)
+				local value = 0
+				if content.kind == "coins" then
+					value = content.coins
+				elseif content.kind == "egg" then
+					value = (content.count or 1) * Economy.eggPrice(voyage.sea, content.tier, cfg)
+				elseif content.kind == "item" then
+					value = Economy.sellValue(content.minRarity, "normal", voyage.sea, cfg)
+				elseif content.kind == "coins_boost" then
+					boostUntil = t + content.durationMinutes * 60
+					boostMult = content.multiplier
+				end
+				coins += value
+				local m = data.seaUnlocked
+				result.chestValue[m] = (result.chestValue[m] or 0) + value
+				result.income[m] = (result.income[m] or 0) + value
+			end
+			sellDue()
+			checkGate()
+			tryPurchases(ship)
+			depart(ship)
+		end
+	end
+	return result
 end
 
 local function percentile(sorted: { number }, p: number): number
@@ -268,73 +396,115 @@ local function percentile(sorted: { number }, p: number): number
 	return sorted[index]
 end
 
-export type Spread = { median: number, p10: number, p90: number }
-
-local function spreadOf(values: { number }): Spread
+function ReferenceModel.spreadOf(values: { number }): Spread
 	local sorted = table.clone(values)
 	table.sort(sorted)
 	return { median = percentile(sorted, 0.5), p10 = percentile(sorted, 0.1), p90 = percentile(sorted, 0.9) }
 end
 
--- Over opts.trials independent trajectories: the mean (a single seed is
--- dominated by chest-luck noise, especially in cheap early seas) and the
--- median and p10-p90 of the time to each gate and to sea 7.
-function ReferenceModel.run(opts: Options): { rows: { Row }, cumulativeToSea7: number?, cumulativeSpread: Spread? }
-	local sums = {}
+-- Over opts.trials independent trajectories: the mean, the median and
+-- p10-p90 of the time to each gate and to sea 7, plus the rebuilds and the
+-- owner's income invariant (the least after/before ratio at any gate).
+function ReferenceModel.run(opts: Options): {
+	rows: { Row },
+	cumulativeToSea7: number?,
+	cumulativeSpread: Spread?,
+	minIncomeRatio: number,
+}
 	local perSea: { [number]: { number } } = {}
+	local sums = {}
 	local cumulative: { number } = {}
-	local cumulativeToSea7Sum = 0
-
+	local minRatio = math.huge
 	for trial = 1, opts.trials do
 		local rng = ReferenceModel.makeRng(opts.seedBase + trial)
-		local trajectory = runTrajectory(opts, rng)
-		for _, row in trajectory.rows do
-			local sum = sums[row.seaIndex]
+		local result = runTrajectory(opts, rng)
+		minRatio = math.min(minRatio, result.minIncomeRatio)
+		local total = 0
+		for seaIndex = 1, opts.lastSea do
+			local minutes = result.seaMinutes[seaIndex]
+			local sum = sums[seaIndex]
 			if sum == nil then
-				sum = { measuredMinutes = 0, cargoLevel = 0, speedLevel = 0, unitsPerMinute = 0, chestShare = 0 }
-				sums[row.seaIndex] = sum
+				sum = {
+					minutes = 0,
+					reached = 0,
+					cargo = 0,
+					speed = 0,
+					units = 0,
+					chestShare = 0,
+					allRebuilt = 0,
+					firstRebuild = {},
+				}
+				sums[seaIndex] = sum
 			end
-			sum.measuredMinutes += row.measuredMinutes
-			perSea[row.seaIndex] = perSea[row.seaIndex] or {}
-			table.insert(perSea[row.seaIndex], row.measuredMinutes)
-			sum.cargoLevel += row.cargoLevel
-			sum.speedLevel += row.speedLevel
-			sum.unitsPerMinute += row.unitsPerMinute
-			sum.chestShare += row.chestShare
-		end
-		cumulativeToSea7Sum += trajectory.cumulativeToSea7 or 0
-		if opts.lastSea >= 6 then
-			assert(trajectory.cumulativeToSea7 ~= nil, "every trajectory reaching sea 7 has a time to it")
-			table.insert(cumulative, trajectory.cumulativeToSea7)
+			if minutes ~= nil then
+				sum.minutes += minutes
+				sum.reached += 1
+				perSea[seaIndex] = perSea[seaIndex] or {}
+				table.insert(perSea[seaIndex], minutes)
+				local at = result.levelsAtGate[seaIndex]
+				sum.cargo += at.cargo
+				sum.speed += at.speed
+				sum.units += if minutes > 0 then (result.units[seaIndex] or 0) / minutes else 0
+				local income = result.income[seaIndex] or 0
+				sum.chestShare += if income > 0 then (result.chestValue[seaIndex] or 0) / income else 0
+				total += minutes
+				if seaIndex == 6 then
+					table.insert(cumulative, total)
+				end
+			end
+			local rebuilds = result.rebuildMinutes[seaIndex]
+			if rebuilds ~= nil then
+				if #rebuilds >= 2 then
+					sum.allRebuilt += 1
+				end
+				table.insert(sum.firstRebuild, rebuilds[1])
+			end
 		end
 	end
 
 	local rows = {}
+	local cumulativeSum = 0
+	for _, value in cumulative do
+		cumulativeSum += value
+	end
 	for seaIndex = 1, opts.lastSea do
 		local sum = sums[seaIndex]
 		local targetMinutes = opts.cfg.seas[seaIndex + 1].gateTimeMinutesRef
-		local measuredMinutes = sum.measuredMinutes / opts.trials
-		local spread = spreadOf(perSea[seaIndex])
+		local n = math.max(sum.reached, 1)
+		local measuredMinutes = sum.minutes / n
+		local spread = ReferenceModel.spreadOf(perSea[seaIndex] or {})
+		local padded = table.clone(perSea[seaIndex] or {})
+		for _ = sum.reached + 1, opts.trials do
+			table.insert(padded, math.huge)
+		end
 		table.insert(rows, {
-			medianMinutes = spread.median,
-			p10Minutes = spread.p10,
-			p90Minutes = spread.p90,
-			medianDelta = (spread.median - targetMinutes) / targetMinutes,
 			seaIndex = seaIndex,
 			targetMinutes = targetMinutes,
 			measuredMinutes = measuredMinutes,
 			delta = (measuredMinutes - targetMinutes) / targetMinutes,
-			cargoLevel = sum.cargoLevel / opts.trials,
-			speedLevel = sum.speedLevel / opts.trials,
-			unitsPerMinute = sum.unitsPerMinute / opts.trials,
-			chestShare = sum.chestShare / opts.trials,
+			medianMinutes = spread.median,
+			p10Minutes = spread.p10,
+			p90Minutes = spread.p90,
+			medianDelta = (spread.median - targetMinutes) / targetMinutes,
+			cargoLevel = sum.cargo / n,
+			speedLevel = sum.speed / n,
+			unitsPerMinute = sum.units / n,
+			chestShare = sum.chestShare / n,
+			allRebuiltShare = sum.allRebuilt / opts.trials,
+			firstRebuildMinute = if #sum.firstRebuild > 0
+				then ReferenceModel.spreadOf(sum.firstRebuild).median
+				else nil,
+			reached = sum.reached,
+			paddedMedianMinutes = ReferenceModel.spreadOf(padded).median,
 		})
 	end
 
+	local complete = #cumulative == opts.trials
 	return {
 		rows = rows,
-		cumulativeToSea7 = if opts.lastSea >= 6 then cumulativeToSea7Sum / opts.trials else nil,
-		cumulativeSpread = if opts.lastSea >= 6 then spreadOf(cumulative) else nil,
+		cumulativeToSea7 = if opts.lastSea >= 6 and complete then cumulativeSum / #cumulative else nil,
+		cumulativeSpread = if opts.lastSea >= 6 and complete then ReferenceModel.spreadOf(cumulative) else nil,
+		minIncomeRatio = minRatio,
 	}
 end
 

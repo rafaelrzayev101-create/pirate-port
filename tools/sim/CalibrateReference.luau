@@ -1,93 +1,75 @@
--- Grid search for r (config.economy.shipUnitsPerMinute) and c0
--- (config.costCurve.c0), SPEC_SYSTEMS §1. Calibration targets, seas 2-3
--- only: the reference player's run (b) lands on T(2) and T(3), and its
--- upgrades cut time by 30-40% vs the no-purchase run (a). Seas 4-9 are
--- the held-out check in ReferencePlayer, not a target here.
+-- Calibration of the ship classes' cargo factor k (stage 3 plan, part 1,
+-- decision 6; SPEC_SYSTEMS §1, §11 sim 3): for seas 3-9 in order, a
+-- bisection on k of the sea's class on [0.5, 4], 12 steps, rounded to
+-- 0.01, so that the reference player's median time to the next gate lands
+-- on T(n). Seeds 444 (200 trajectories); the +/-20% verdict is on the
+-- report's seeds 222 (ReferencePlayer), so it is not met by construction.
+-- Sea 2 is the boat's (k = 1 for good) and is not fitted. The class of sea
+-- 10 takes sea 9's k (validate). r = 84 and c0 = 10 stay (owner).
 --
 -- Usage: lune run tools/sim/CalibrateReference.luau [trials]
--- Prints one row per (r, c0) pair, best first. The +/-20% term of the
--- score is on the median (the criterion since 2026-11-07, owner); the
--- 30-40% savings term stays on the mean, as ReferencePlayer reports it.
--- The mean delta of each sea is printed next to the median. 200
--- trajectories by default: medians need them. Changes nothing on disk.
+-- Prints the k of each class and the median of its sea at it; changes
+-- nothing on disk (the numbers go into config.shipClasses by hand).
 
 local process = require("@lune/process")
 local CostCurve = require("../../src/shared/logic/CostCurve")
+local Ships = require("../../src/shared/logic/Ships")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
 local TRIALS = tonumber(process.args[1]) or 200
-local R_VALUES = { 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 95, 100 }
-local C0_VALUES = { 5, 8, 10, 12, 15, 20 }
-local CALIBRATION_SEAS = { 2, 3 }
+local SEED = 444
+local LOW, HIGH, STEPS = 0.5, 4, 12
 
-local function withParams(r: number, c0: number)
-	local cfg = table.clone(config)
-	cfg.economy = table.clone(config.economy)
-	cfg.economy.shipUnitsPerMinute = r
-	cfg.costCurve = table.clone(config.costCurve)
-	cfg.costCurve.c0 = c0
-	return cfg
+local cfg = table.clone(config)
+cfg.shipClasses = {}
+for classId, def in config.shipClasses do
+	cfg.shipClasses[classId] = table.clone(def)
 end
 
-print(`{TRIALS} trajectories per pair`)
-local results = {}
-for _, r in R_VALUES do
-	for _, c0 in C0_VALUES do
-		local cfg = withParams(r, c0)
-		local withUpgrades = ReferenceModel.run({
-			costFn = function(level, seaIndex)
-				return CostCurve.upgradePrice(level, seaIndex, cfg.costCurve)
-			end,
-			resetLevelsPerSea = true,
-			canPurchase = true,
-			seedBase = 222,
-			trials = TRIALS,
-			lastSea = 3,
-			cfg = cfg,
-		})
-		local noPurchases = ReferenceModel.run({
-			costFn = function()
-				return math.huge
-			end,
-			resetLevelsPerSea = true,
-			canPurchase = false,
-			seedBase = 111,
-			trials = TRIALS,
-			lastSea = 3,
-			cfg = cfg,
-		})
-		local worst, savingsText, savingsPenalty = 0, {}, 0
-		for _, sea in CALIBRATION_SEAS do
-			local row = withUpgrades.rows[sea]
-			worst = math.max(worst, math.abs(row.medianDelta))
-			local savings = 1 - row.measuredMinutes / noPurchases.rows[sea].measuredMinutes
-			table.insert(savingsText, string.format("%.0f%%", savings * 100))
-			savingsPenalty += math.max(0, 0.30 - savings) + math.max(0, savings - 0.40)
+local function medianOf(seaIndex: number): number
+	local run = ReferenceModel.run({
+		costFn = function(level, sea)
+			return CostCurve.upgradePrice(level, sea, cfg.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = SEED,
+		trials = TRIALS,
+		lastSea = seaIndex,
+		cfg = cfg,
+	})
+	return run.rows[seaIndex].medianMinutes
+end
+
+print(`{TRIALS} trajectories per step, seeds {SEED}`)
+print("| Sea | Class | k | Median, min | T(n) | Delta |")
+print("| --- | --- | --- | --- | --- | --- |")
+for seaIndex = 3, 9 do
+	local classId = Ships.classForSea(seaIndex, cfg)
+	local target = cfg.seas[seaIndex + 1].gateTimeMinutesRef
+	local lo, hi = LOW, HIGH
+	for _ = 1, STEPS do
+		local mid = (lo + hi) / 2
+		cfg.shipClasses[classId].cargoFactor = mid
+		if medianOf(seaIndex) > target then
+			lo = mid
+		else
+			hi = mid
 		end
-		table.insert(results, {
-			r = r,
-			c0 = c0,
-			score = worst + savingsPenalty,
-			text = string.format(
-				"r=%3d c0=%3d | mean: sea1 %+6.1f%% sea2 %+6.1f%% sea3 %+6.1f%% | median: sea1 %+6.1f%% sea2 %+6.1f%% sea3 %+6.1f%% | savings %s",
-				r,
-				c0,
-				withUpgrades.rows[1].delta * 100,
-				withUpgrades.rows[2].delta * 100,
-				withUpgrades.rows[3].delta * 100,
-				withUpgrades.rows[1].medianDelta * 100,
-				withUpgrades.rows[2].medianDelta * 100,
-				withUpgrades.rows[3].medianDelta * 100,
-				table.concat(savingsText, " / ")
-			),
-		})
 	end
-end
-
-table.sort(results, function(a, b)
-	return a.score < b.score
-end)
-for _, row in results do
-	print(row.text)
+	local k = math.floor((lo + hi) / 2 * 100 + 0.5) / 100
+	cfg.shipClasses[classId].cargoFactor = k
+	local median = medianOf(seaIndex)
+	print(
+		string.format(
+			"| %d | %s | %.2f | %.1f | %.0f | %+.1f%% |",
+			seaIndex,
+			classId,
+			k,
+			median,
+			target,
+			(median - target) / target * 100
+		)
+	)
 end

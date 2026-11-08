@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-07 19:54:18 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-08 14:59:17 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -8,9 +8,9 @@ time doubling (GateTiming), the chest pity guarantee (ChestPity), a
 reference player's time to each gate (ReferencePlayer), market
 crowding and resource-switching (MarketCrowding), and K/decay
 sensitivity (Sensitivity), and an early estimate of the stage 2
-first-minutes window (FtueEstimate). ReferencePlayer's model (fleet as
-a sum of ships at r units/min, cargo/speed level curves) is a stand-in
-pending stage 3 ship/item content -- see its own section.
+first-minutes window (FtueEstimate). ReferencePlayer sails ship classes
+(stage 3 part 1, with §11 sim 8: the class of every sea is needed);
+items and eggs join it with stage 3 part 2 -- see its own section.
 
 Overall: **PASS**
 
@@ -138,79 +138,104 @@ Sequences reaching voyage 30 without a natural silver-or-better chest (N = 10000
 
 ## Reference player: time to each gate (SPEC_SYSTEMS §1)
 
-Each row is over 200 independent trajectories: the mean (a single
-seed is dominated by chest-luck noise, especially in cheap early seas),
-the median and p10 .. p90. The +/-20% check uses the median. Median and
-percentiles: the round(p * (n - 1)) + 1-th of the n sorted trajectories
-(for n = 200 the median is the upper of the two middle values).
-Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class
-rule (CostCurve.upgradePrice: cost scales x10 per furthest sea, rounded
-up to a whole coin, levels reset each sea) -- this is the run
-SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas 2-9 except
-the expected deviation of seas 6-7 (owner, edit 10); sea 1
-is checked by the first-minutes scenario with ftueBoost (§11 sim 9) and
-is info only here; (c) comparison only, never tuned -- the disproven flat
-variant (100 * 1.15^L) with levels carried across seas.
+Each row is over 200 independent trajectories: the mean, the median and
+p10 .. p90; the +/-20% check uses the median. Median and percentiles:
+the round(p * (n - 1)) + 1-th of the n sorted trajectories.
 
-Fleet = sum of ships: r=84 units/min per ship at level 0, one ship
-in sea 1, two staggered from sea 2 (SPEC_SYSTEMS §1). r and
-c0=10 were calibrated on seas 2-3 (tools/sim/CalibrateReference.luau):
-targets: run (b) lands on T(2) and T(3), and its upgrades cut time by
-30-40% vs run (a). Seas 4-9 are the held-out check.
-Run (b) at r=84: sea 2 -> 3 -7.0% mean / -3.7% median, sea 3 -> 4 -0.4% mean / +5.6% median; upgrades cut time by 39% / 37% on seas 2 / 3 (by the mean).
-The closest fit on seas 2-3 by the median with c0=10, r=86 (same seeds): sea 2 -> 3 -8.9% mean / -5.5% median, sea 3 -> 4 -3.3% mean / +1.9% median (worst |median| 5.5% vs 5.6% at r=84), held-out sea 6 -> 7 +12.1% mean / +20.7% median, sea 7 -> 8 +14.3% mean / +16.6% median; the owner keeps r=84 (SPEC_SYSTEMS §1, edit 10).
-The drift from sea 2 to sea 7 is an open question for stage 3 (SPEC_SYSTEMS §11).
-Drift from sea 2 to sea 7 in run (b): 23.4 points by the mean, 28.5 by the median.
-Upgrades cut time by 33.9%-39.0% vs run (a) over seas 2-9.
-The cargo model (r, smoothed milestones) stays a stand-in until stage 3
-ship/plank/power content replaces it with real data.
+Ship classes (stage 3 plan, part 1): ships are simulated one by one,
+each on its class's route (Ships.routeSea), cargo and voyage length by
+the game's Ships functions, levels per class from the next departure,
+the rebuild into the sea's class only at a ship's return (claim, sell,
+rebuild, send). One boat in sea 1, the second boat from sea 2 at once.
+Runs: (a) no level purchases (rebuilds still bought); (b) the game --
+the run SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas
+2-9, sea 1 being the first-minutes scenario's (§11 sim 9); (c)
+comparison only -- the disproven flat cost (100 * 1.15^L) with one
+level table for every class; (d) run (b) without voyage events.
 
-### (a) No purchases
+r = 84 units/min per ship at level 0, c0 = 10 (owner). k of each
+class (seeds 444, tools/sim/CalibrateReference.luau): boat 1.00, sloop 1.26, brig 1.40, frigate 1.66, galleon 2.19, ship_of_the_line 2.05, flagship 1.47, future_9 1.41, future_10 1.41; the
+class of sea 10 takes sea 9's k. The verdict is on seeds 222.
+Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x1.00 (>= 1) -- PASS.
+Sea 1 of the model (no levels until gate 2, no ftueBoost): median 9.3 min; the time to sea 7 with the scenario's sea 1 (3.02 min) instead: 183.7 min (info).
+Run (b) at r = 86 (the stage 1 closest fit), same k and seeds: sea 2 -> 3 -5.7% mean / -1.4% median, sea 3 -> 4 -1.1% mean / +2.9% median (info).
+Level purchases cut time by 24.5%-35.7% vs run (a) over seas 2-9.
+p10 .. p90 width in points of the target, (b) vs stage 1: 2: 45.1 (stage 1 38.3), 3: 43.5 (stage 1 51.7), 4: 55.7 (stage 1 49.6), 5: 49.6 (stage 1 59.0), 6: 44.5 (stage 1 65.8), 7: 52.2 (stage 1 52.1), 8: 51.6 (stage 1 59.7), 9: 35.8 (stage 1 38.5).
+Wider than stage 1: seas 2, 4, 7 -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share.
+Eggs from chests count as coins at the egg's price; the reference buys no eggs or items before stage 3 part 2.
 
-| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (median) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 8.4 | +179.1% | 9.3 | +211.1% | 5.3 .. 10.3 | 0.0 | 0.0 | 84 | 27.9% | info |
-| 2 -> 3 | 6 | 9.1 | +51.4% | 9.8 | +62.5% | 5.6 .. 11.2 | 0.0 | 0.0 | 168 | 21.3% | info |
-| 3 -> 4 | 12 | 18.9 | +57.5% | 20.0 | +66.7% | 14.0 .. 23.0 | 0.0 | 0.0 | 168 | 15.7% | info |
-| 4 -> 5 | 24 | 39.3 | +63.8% | 40.0 | +66.7% | 27.5 .. 50.0 | 0.0 | 0.0 | 168 | 14.2% | info |
-| 5 -> 6 | 48 | 85.1 | +77.4% | 90.0 | +87.5% | 60.0 .. 102.0 | 0.0 | 0.0 | 168 | 10.5% | info |
-| 6 -> 7 | 96 | 172.2 | +79.4% | 180.0 | +87.5% | 120.0 .. 210.0 | 0.0 | 0.0 | 168 | 12.4% | info |
-| 7 -> 8 | 192 | 338.2 | +76.2% | 360.0 | +87.5% | 210.0 .. 420.0 | 0.0 | 0.0 | 168 | 13.9% | info |
-| 8 -> 9 | 384 | 646.2 | +68.3% | 660.0 | +71.9% | 480.0 .. 780.0 | 0.0 | 0.0 | 168 | 13.9% | info |
-| 9 -> 10 | 768 | 1271.8 | +65.6% | 1320.0 | +71.9% | 960.0 .. 1500.0 | 0.0 | 0.0 | 168 | 12.6% | info |
-Cumulative time to sea 7: mean 333.0 min, median 340.0 (p10 .. p90 275.6 .. 384.8) (target ~189 min) (info)
+### (a) No level purchases (rebuilds still bought)
 
-### (b) Ship-class rule (checked)
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 8.4 | +179.3% | 9.3 | +211.1% | 5.3 .. 10.3 | 0.0 | 0.0 | 84 | 28.0% | 0% | -- | info |
+| 2 -> 3 | 6 | 9.0 | +49.5% | 9.8 | +62.5% | 5.2 .. 11.2 | 0.0 | 0.0 | 164 | 20.6% | 0% | -- | info |
+| 3 -> 4 | 12 | 18.0 | +50.1% | 18.5 | +54.2% | 12.5 .. 22.5 | 0.0 | 0.0 | 172 | 15.7% | 100% | 1.5 | info |
+| 4 -> 5 | 24 | 36.4 | +51.7% | 39.0 | +62.5% | 26.0 .. 45.0 | 0.0 | 0.0 | 182 | 12.8% | 100% | 2.5 | info |
+| 5 -> 6 | 48 | 68.4 | +42.5% | 71.0 | +47.9% | 46.2 .. 83.0 | 0.0 | 0.0 | 198 | 13.8% | 100% | 8.0 | info |
+| 6 -> 7 | 96 | 123.4 | +28.5% | 133.0 | +38.5% | 81.8 .. 145.0 | 0.0 | 0.0 | 232 | 12.5% | 100% | 16.2 | info |
+| 7 -> 8 | 192 | 248.3 | +29.3% | 273.0 | +42.2% | 162.0 .. 290.5 | 0.0 | 0.0 | 227 | 10.8% | 100% | 25.0 | info |
+| 8 -> 9 | 384 | 554.4 | +44.4% | 575.8 | +49.9% | 404.0 .. 673.0 | 0.0 | 0.0 | 189 | 14.4% | 100% | 55.0 | info |
+| 9 -> 10 | 768 | 1076.7 | +40.2% | 1134.0 | +47.7% | 791.2 .. 1282.2 | 0.0 | 0.0 | 194 | 15.3% | 100% | 119.8 | info |
+Cumulative time to sea 7: mean 263.5 min, median 268.8 (p10 .. p90 221.3 .. 295.8) (target ~189 min) (info)
 
-| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (median) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 5.2 | +73.4% | 5.5 | +82.0% | 3.5 .. 6.5 | 6.8 | 10.7 | 177 | 26.1% | info |
-| 2 -> 3 | 6 | 5.6 | -7.0% | 5.8 | -3.7% | 4.2 .. 6.5 | 7.1 | 10.9 | 366 | 18.9% | PASS |
-| 3 -> 4 | 12 | 11.9 | -0.4% | 12.7 | +5.6% | 8.2 .. 14.4 | 7.3 | 10.8 | 367 | 15.2% | PASS |
-| 4 -> 5 | 24 | 24.8 | +3.3% | 25.3 | +5.3% | 18.1 .. 30.0 | 6.8 | 10.7 | 364 | 14.5% | PASS |
-| 5 -> 6 | 48 | 51.9 | +8.1% | 54.3 | +13.0% | 37.4 .. 65.7 | 7.3 | 10.7 | 366 | 14.4% | PASS |
-| 6 -> 7 | 96 | 109.7 | +14.3% | 116.1 | +20.9% | 70.8 .. 134.0 | 7.3 | 10.7 | 361 | 13.2% | expected |
-| 7 -> 8 | 192 | 223.5 | +16.4% | 239.6 | +24.8% | 168.9 .. 268.9 | 7.4 | 10.8 | 363 | 13.0% | expected |
-| 8 -> 9 | 384 | 411.8 | +7.2% | 433.2 | +12.8% | 268.1 .. 497.5 | 6.9 | 10.8 | 367 | 16.4% | PASS |
-| 9 -> 10 | 768 | 802.6 | +4.5% | 831.3 | +8.2% | 635.3 .. 931.3 | 7.8 | 10.9 | 382 | 14.6% | PASS |
-Cumulative time to sea 7: mean 209.1 min, median 213.2 (p10 .. p90 173.9 .. 242.7) (target ~189 min) -- by the median: PASS
+### (b) The game: levels per class, rebuilds, routes (checked)
 
-Expected deviation, outside the verdict (owner question 2, docs/plans/stage2.md edit 10; stage 3): 6 -> 7 +20.9%, 7 -> 8 +24.8%. The time to sea 7 includes sea 6 -> 7 and is checked strictly.
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 8.4 | +181.6% | 9.3 | +211.1% | 5.0 .. 10.7 | 0.0 | 0.0 | 84 | 26.7% | 0% | -- | info |
+| 2 -> 3 | 6 | 5.8 | -3.7% | 6.1 | +1.2% | 4.1 .. 6.8 | 6.7 | 10.8 | 348 | 17.9% | 0% | -- | PASS |
+| 3 -> 4 | 12 | 12.1 | +0.9% | 12.6 | +5.4% | 9.5 .. 14.7 | 6.6 | 10.7 | 345 | 14.3% | 99% | 0.7 | PASS |
+| 4 -> 5 | 24 | 23.4 | -2.5% | 24.4 | +1.6% | 15.9 .. 29.3 | 7.3 | 10.8 | 369 | 14.4% | 100% | 1.2 | PASS |
+| 5 -> 6 | 48 | 45.4 | -5.4% | 46.4 | -3.4% | 33.5 .. 57.3 | 7.5 | 10.7 | 388 | 17.7% | 100% | 2.4 | PASS |
+| 6 -> 7 | 96 | 89.6 | -6.7% | 92.6 | -3.6% | 65.4 .. 108.2 | 7.7 | 10.8 | 428 | 13.7% | 98% | 5.7 | PASS |
+| 7 -> 8 | 192 | 187.5 | -2.3% | 198.5 | +3.4% | 126.0 .. 226.3 | 7.7 | 10.7 | 414 | 16.0% | 98% | 11.6 | PASS |
+| 8 -> 9 | 384 | 378.5 | -1.4% | 393.8 | +2.5% | 266.6 .. 464.6 | 7.9 | 10.8 | 377 | 16.0% | 100% | 25.6 | PASS |
+| 9 -> 10 | 768 | 756.4 | -1.5% | 784.3 | +2.1% | 614.8 .. 889.7 | 7.8 | 10.9 | 402 | 15.5% | 100% | 53.1 | PASS |
+Cumulative time to sea 7: mean 184.8 min, median 190.0 (p10 .. p90 152.9 .. 207.1) (target ~189 min) -- by the median: PASS
 
-### (c) Disproven flat cost, persistent levels (comparison only)
+### (c) Disproven flat cost, one level table (comparison only)
 
-| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (median) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 -> 2 | 3 | 8.5 | +183.7% | 9.3 | +211.1% | 5.0 .. 10.3 | 0.0 | 0.0 | 84 | 23.7% | info |
-| 2 -> 3 | 6 | 5.6 | -7.5% | 5.8 | -3.5% | 4.0 .. 6.5 | 7.0 | 10.8 | 364 | 18.7% | info |
-| 3 -> 4 | 12 | 4.7 | -60.7% | 4.9 | -59.3% | 3.3 .. 5.9 | 23.4 | 23.7 | 933 | 14.8% | info |
-| 4 -> 5 | 24 | 4.6 | -80.8% | 5.0 | -79.2% | 3.0 .. 5.5 | 39.4 | 37.4 | 2080 | 12.0% | info |
-| 5 -> 6 | 48 | 5.4 | -88.8% | 6.2 | -87.1% | 3.3 .. 6.2 | 54.6 | 50.6 | 4058 | 13.8% | info |
-| 6 -> 7 | 96 | 7.5 | -92.2% | 8.2 | -91.4% | 4.6 .. 8.3 | 71.6 | 66.5 | 7894 | 12.1% | info |
-| 7 -> 8 | 192 | 12.2 | -93.6% | 13.7 | -92.8% | 7.1 .. 13.8 | 86.7 | 79.9 | 14559 | 15.8% | info |
-| 8 -> 9 | 384 | 17.9 | -95.3% | 22.7 | -94.1% | 8.8 .. 22.7 | 104.8 | 96.8 | 29743 | 24.6% | info |
-| 9 -> 10 | 768 | 32.9 | -95.7% | 27.7 | -96.4% | 7.6 .. 68.1 | 121.2 | 113.1 | 56348 | 45.7% | info |
-Cumulative time to sea 7: mean 36.3 min, median 37.0 (p10 .. p90 31.2 .. 40.3) (target ~189 min) (info)
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 8.5 | +183.7% | 9.3 | +211.1% | 5.0 .. 10.7 | 0.0 | 0.0 | 84 | 23.8% | 0% | -- | info |
+| 2 -> 3 | 6 | 5.7 | -5.6% | 6.0 | +0.4% | 3.9 .. 6.8 | 6.7 | 10.8 | 345 | 18.9% | 0% | -- | info |
+| 3 -> 4 | 12 | 6.5 | -45.7% | 6.5 | -46.0% | 4.4 .. 8.7 | 23.3 | 23.7 | 680 | 12.2% | 99% | 2.0 | info |
+| 4 -> 5 | 24 | 5.6 | -76.8% | 5.7 | -76.3% | 3.5 .. 7.2 | 39.8 | 37.7 | 1667 | 9.5% | 100% | 1.6 | info |
+| 5 -> 6 | 48 | 5.2 | -89.2% | 5.4 | -88.7% | 3.3 .. 6.4 | 55.0 | 50.9 | 4475 | 9.0% | 100% | 1.0 | info |
+| 6 -> 7 | 96 | 7.0 | -92.7% | 7.4 | -92.3% | 5.3 .. 8.7 | 70.7 | 65.2 | 7669 | 5.8% | 100% | 0.0 | info |
+| 7 -> 8 | 192 | 11.5 | -94.0% | 12.2 | -93.7% | 8.7 .. 13.5 | 88.5 | 81.5 | 11179 | 9.5% | 100% | 1.2 | info |
+| 8 -> 9 | 384 | 25.6 | -93.3% | 23.9 | -93.8% | 9.5 .. 43.0 | 104.4 | 97.6 | 11998 | 29.2% | 85% | 15.5 | info |
+| 9 -> 10 | 768 | 42.8 | -94.4% | 40.0 | -94.8% | 15.1 .. 76.9 | 121.3 | 113.3 | 35803 | 42.0% | 96% | 10.8 | info |
+Cumulative time to sea 7: mean 38.4 min, median 39.1 (p10 .. p90 31.9 .. 43.6) (target ~189 min) (info)
+
+### (d) Run (b) without voyage events (the events' share of the spread)
+
+| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 -> 2 | 3 | 12.3 | +311.1% | 12.3 | +311.1% | 12.3 .. 12.3 | 0.0 | 0.0 | 84 | 0.0% | 0% | -- | info |
+| 2 -> 3 | 6 | 7.6 | +27.3% | 7.6 | +27.3% | 7.6 .. 7.6 | 7.0 | 11.0 | 365 | 0.0% | 0% | -- | info |
+| 3 -> 4 | 12 | 15.6 | +29.7% | 15.6 | +29.7% | 15.6 .. 15.6 | 7.0 | 11.0 | 355 | 0.0% | 100% | 1.1 | info |
+| 4 -> 5 | 24 | 32.0 | +33.3% | 32.0 | +33.3% | 32.0 .. 32.0 | 7.0 | 11.0 | 369 | 0.0% | 100% | 1.9 | info |
+| 5 -> 6 | 48 | 58.6 | +22.2% | 58.6 | +22.2% | 58.6 .. 58.6 | 8.0 | 11.0 | 420 | 0.0% | 100% | 2.4 | info |
+| 6 -> 7 | 96 | 106.5 | +10.9% | 106.5 | +10.9% | 106.5 .. 106.5 | 8.0 | 11.0 | 478 | 0.0% | 100% | 5.7 | info |
+| 7 -> 8 | 192 | 217.4 | +13.2% | 217.4 | +13.2% | 217.4 .. 217.4 | 8.0 | 11.0 | 480 | 0.0% | 100% | 9.3 | info |
+| 8 -> 9 | 384 | 489.4 | +27.4% | 489.4 | +27.4% | 489.4 .. 489.4 | 8.0 | 11.0 | 398 | 0.0% | 100% | 42.4 | info |
+| 9 -> 10 | 768 | 1004.0 | +30.7% | 1004.0 | +30.7% | 1004.0 .. 1004.0 | 8.0 | 11.0 | 408 | 0.0% | 100% | 72.7 | info |
+Cumulative time to sea 7: mean 232.7 min, median 232.7 (p10 .. p90 232.7 .. 232.7) (target ~189 min) (info)
+
+### §11 sim 8: the class of every sea is needed
+
+| Variant | Sea | Median, min (variant) | Median, min (reference) | Not faster | OK |
+| --- | --- | --- | --- | --- | --- |
+| never rebuilds (stopped at 3000 min of play; "never": most trajectories did not get there) | 3-9 | 3: 35.0 vs 12.6; 4: 337.1 vs 24.4; 5: never vs 46.4; 6: never vs 92.6; 7: never vs 198.5; 8: never vs 393.8; 9: never vs 784.3 | (after "vs") | yes | PASS |
+| skips the sloop (sea 3) | 3 | 35.0 | 12.6 | yes | PASS |
+| skips the brig (sea 4) | 4 | 61.9 | 24.4 | yes | PASS |
+| skips the frigate (sea 5) | 5 | 116.7 | 46.4 | yes | PASS |
+| skips the galleon (sea 6) | 6 | 211.4 | 92.6 | yes | PASS |
+| skips the ship_of_the_line (sea 7) | 7 | 343.3 | 198.5 | yes | PASS |
+| skips the flagship (sea 8) | 8 | 722.8 | 393.8 | yes | PASS |
+| skips the future_9 (sea 9) | 9 | 1875.8 | 784.3 | yes | PASS |
 
 ## Market: crowding and resource switching (SPEC_SYSTEMS §11 sim 4)
 
@@ -243,8 +268,8 @@ After 10 sales, the crowded resource's price is 3.5714; a fresh resource's price
 | --- | --- | --- | --- | --- |
 | 1 | own per player | 12.3 | 12.3 | 1.00x |
 | 2 | shared | 12.4 | 13.9 | 1.12x |
-| 4 | shared | 50.0 | 67.5 | 1.35x |
-| 7 | shared | 420.0 | 720.0 | 1.71x |
+| 4 | shared | 37.5 | 52.5 | 1.40x |
+| 7 | shared | 240.0 | 480.0 | 2.00x |
 
 Sharing the market never speeds the gate up (>=1x) in every sampled sea, and an own market is exactly 1.00x -- PASS
 
@@ -255,40 +280,40 @@ Sharing the market never speeds the gate up (>=1x) in every sampled sea, and an 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
 | 1 | 13.00 | (baseline) |
-| 4 | 67.50 | (baseline) |
-| 7 | 720.00 | (baseline) |
+| 4 | 52.50 | (baseline) |
+| 7 | 480.00 | (baseline) |
 
 ### K +20% (deeper market) (K=60000, decayPerMinute=0.95)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
 | 1 | 12.67 | -2.6% |
-| 4 | 65.00 | -3.7% |
-| 7 | 660.00 | -8.3% |
+| 4 | 50.00 | -4.8% |
+| 7 | 450.00 | -6.2% |
 
 ### K -20% (shallower market) (K=40000, decayPerMinute=0.95)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
 | 1 | 13.00 | +0.0% |
-| 4 | 72.50 | +7.4% |
-| 7 | 780.00 | +8.3% |
+| 4 | 57.50 | +9.5% |
+| 7 | 540.00 | +12.5% |
 
 ### Decay rate +20% (faster decay) (K=50000, decayPerMinute=0.94)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
 | 1 | 13.00 | +0.0% |
-| 4 | 65.00 | -3.7% |
-| 7 | 690.00 | -4.2% |
+| 4 | 50.00 | -4.8% |
+| 7 | 450.00 | -6.2% |
 
 ### Decay rate -20% (slower decay) (K=50000, decayPerMinute=0.96)
 
 | Sea | Time, min | vs baseline |
 | --- | --- | --- |
 | 1 | 13.00 | +0.0% |
-| 4 | 70.00 | +3.7% |
-| 7 | 750.00 | +4.2% |
+| 4 | 55.00 | +4.8% |
+| 7 | 510.00 | +6.2% |
 
 Direction check -- bigger K / faster decay never slower, smaller K / slower decay never faster: PASS
 

@@ -8,19 +8,20 @@
 
 local Market = require("../../src/shared/logic/Market")
 local Voyage = require("../../src/shared/logic/Voyage")
+local Ships = require("../../src/shared/logic/Ships")
 local config = require("../../src/shared/data/config")
 local ReferenceEconomy = require("./ReferenceEconomy")
 
 local MarketCrowding = {}
 
-local r = config.economy.shipUnitsPerMinute -- one ship at level 0 (SPEC_SYSTEMS §1), no upgrades
 local SHARED_SEAS = { 1, 2, 4, 7 }
 local FIRST_SHARED_SEA = 2
 local SHARED_PLAYER_COUNTS = { 1, 8 }
 
 -- Time (minutes) for `playerCount` symmetric players (each running
--- SPEC_SYSTEMS §1's reference fleet: 1 ship in sea 1, 2 staggered from sea
--- 2), all selling into one shared market, to each individually reach the
+-- SPEC_SYSTEMS §1's reference fleet: 1 ship in sea 1, 2 from sea 2, each
+-- departure one ship of the sea's class; spread evenly here), all selling
+-- into one shared market, to each individually reach the
 -- gate into the next sea. No upgrades -- isolates the market-sharing
 -- effect.
 local function timeToGateSharedMinutes(seaIndex: number, playerCount: number): number
@@ -31,8 +32,9 @@ local function timeToGateSharedMinutes(seaIndex: number, playerCount: number): n
 	local shipCount = ReferenceEconomy.shipsForSea(seaIndex)
 	local tickSeconds = voyageSeconds / shipCount
 	-- The fleet is the sum of its ships: each departure carries one full
-	-- ship's cargo (r units/min).
-	local cargoPerTick = math.floor(r * voyageSeconds / 60)
+	-- ship's cargo -- the sea's class in its own sea at level 0, r x k
+	-- units/min (Ships.baseCargo; stage 3 plan, part 1, decision 5).
+	local cargoPerTick = math.floor(Ships.baseCargo(Ships.classForSea(seaIndex, config), seaIndex, config) + 1e-9)
 
 	local coins = table.create(playerCount, 0)
 	-- One S for a shared market; one per player for an own market.

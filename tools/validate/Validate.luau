@@ -162,9 +162,9 @@ function Validate.run(): { string }
 	end
 	-- Ship classes (docs/plans/stage3.md, part 1): one class per sea from
 	-- the boat's sea 2 on, prices by the gate rule and a slot ladder that
-	-- never shrinks (items stay in their slots on a rebuild). "Each sea's
-	-- class carries more there than the class before it" waits for owner
-	-- question 1 (the old-class cargo rule), stage 3 part 1 commit 2.
+	-- never shrinks (items stay in their slots on a rebuild); each sea's
+	-- class earns more in its sea than the class before it in its own, and
+	-- a ship sent past its sea earns no more than at home (below).
 	local classBySea: { [number]: string } = {}
 	local share = config.shipyard.classPriceShareOfGate
 	for classId, def in config.shipClasses do
@@ -250,6 +250,7 @@ function Validate.run(): { string }
 	if classBySea[2] ~= ProfileSchema.FIRST_SHIP_CLASS then
 		problem(`shipClasses: sea 2's class must be the first class {ProfileSchema.FIRST_SHIP_CLASS}`)
 	end
+	local outEarnsAt: number? = nil
 	for seaId = 3, #config.seas do
 		local classId, previousId = classBySea[seaId], classBySea[seaId - 1]
 		if classId == nil then
@@ -264,7 +265,25 @@ function Validate.run(): { string }
 			if def.future and seaId == #config.seas and def.cargoFactor ~= previous.cargoFactor then
 				problem(`shipClasses.{classId}: the last sea's k must equal {previousId}'s`)
 			end
+			-- The rebuild pays (stage 3 plan, part 1, decision 4): in its own
+			-- sea a class earns more coins a minute than the class before in
+			-- its own, on empty markets: k(n) x base(n) > k(n-1) x base(n-1).
+			local ratio = config.seas[seaId].baseValue / config.seas[seaId - 1].baseValue
+			if type(def.cargoFactor) == "number" and type(previous.cargoFactor) == "number" then
+				if def.cargoFactor * ratio <= previous.cargoFactor then
+					problem(`shipClasses.{classId}: earns no more in sea {seaId} than {previousId} in its own sea`)
+				end
+			end
+			-- Sent one sea past its own, a class earns no more coins than at
+			-- home (owner's answer 1): olderClassFactor x base ratio <= 1.
+			if config.economy.olderClassFactor * ratio > 1 + 1e-9 and outEarnsAt == nil then
+				outEarnsAt = seaId
+			end
 		end
+	end
+
+	if outEarnsAt ~= nil then
+		problem(`economy.olderClassFactor: a ship sent to sea {outEarnsAt} would out-earn its own sea`)
 	end
 
 	-- Seas: one unique resource each, with a display name.

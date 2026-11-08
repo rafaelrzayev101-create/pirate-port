@@ -1,23 +1,25 @@
--- SPEC_SYSTEMS §1/§11 simulation 3: the reference player's time to each
--- gate. The model itself (fleet = sum of ships at r units/min each, greedy
--- upgrades, chests) lives in ReferenceModel.luau; this file runs three
--- variants and renders the report section:
---   (a) no purchases at all;
---   (b) the GAME_DESIGN §13 ship-class rule: a new class each sea (levels
---       reset), price CostCurve.upgradePrice (c0 * 1.15^L * 10^(m-1), m =
---       furthest open sea = this sea, rounded up to a whole coin). THIS is
---       the run SPEC_SYSTEMS §11's +/-20% criterion (on the median) is
---       checked against, for seas 2-9 except the owner's expected
---       deviation of seas 6-7 (EXPECTED_DEVIATION_SEAS); sea 1 is checked
---       by the first-minutes scenario with ftueBoost (§11 sim 9), so its
---       row is info only here;
---   (c) comparison only, never tuned: the disproven flat variant
---       (config.disprovenFlatCost, 100 * 1.15^L, no sea scaling), with
---       levels carried across seas.
--- r and c0 are calibrated on seas 2-3 (tools/sim/CalibrateReference.luau);
--- seas 4-9 are the held-out check.
+-- SPEC_SYSTEMS §1/§11 simulations 3 and 8: the reference player's time to
+-- each gate, with ship classes (stage 3 plan, part 1, decisions 5-6). The
+-- model lives in ReferenceModel.luau; this file runs its variants and
+-- renders the report section:
+--   (a) no level purchases (rebuilds into the sea's class still bought:
+--       without them the boats never leave sea 2);
+--   (b) the game: levels per class (GAME_DESIGN §13, CostCurve.upgradePrice,
+--       c0 * 1.15^L * 10^(m-1)), rebuilds, ships on their class's route.
+--       THIS is the run SPEC_SYSTEMS §11's +/-20% criterion (on the median)
+--       is checked against, seas 2-9; sea 1 is checked by the first-minutes
+--       scenario with ftueBoost (§11 sim 9), so its row is info only here;
+--   (c) comparison only, never tuned: the disproven flat cost (100 * 1.15^L,
+--       no sea scaling) with one level table carried over every class;
+--   (d) run (b) with no voyage events (chests and mutations): the spread's
+--       share from events;
+--   §11 sim 8: "never rebuilds" and "skips the class of sea n" (n = 3-9),
+--       each no faster than (b) by the median.
+-- k of each class is calibrated on seeds 444 (CalibrateReference.luau); the
+-- verdict is on these seeds (222).
 
 local CostCurve = require("../../src/shared/logic/CostCurve")
+local Ships = require("../../src/shared/logic/Ships")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
@@ -28,47 +30,50 @@ local LAST_SEA_TO_SIMULATE = 9 -- crossing into sea 10, the last gated sea
 local FIRST_CHECKED_SEA = 2 -- sea 1 is the FTUE scenario's job
 local TRIALS = 200
 -- Seas whose time to the next gate is the owner's expected deviation
--- (docs/plans/stage2.md, edit 10, owner question 2): shown with their
--- numbers, outside the verdict, until stage 3's per-sea lever. Every
--- other checked sea, and the time to sea 7, are checked strictly.
-local EXPECTED_DEVIATION_SEAS = { [6] = true, [7] = true }
--- The closest fit on seas 2-3 by the median with config's c0
--- (tools/sim/CalibrateReference.luau, 200 trajectories), run here too to
--- compare with config's r.
+-- (docs/plans/stage2.md, edit 10, owner question 2), shown outside the
+-- verdict until stage 3's per-sea lever. The lever (k) came with stage 3
+-- part 1 and seas 6-7 are back inside +/-20%, so the mark is lifted (the
+-- owner allowed it in advance, DECISIONS 2026-11-07).
+local EXPECTED_DEVIATION_SEAS: { [number]: boolean } = {}
+-- p10 .. p90 width of each sea in points of its target, from
+-- reports/stage1.md before stage 3 (the stage 1 model), to compare with
+-- (stage 3 plan, part 1, decision 6).
+local STAGE1_WIDTH = { [2] = 38.3, [3] = 51.7, [4] = 49.6, [5] = 59.0, [6] = 65.8, [7] = 52.1, [8] = 59.7, [9] = 38.5 }
+-- The stage 1 closest fit by the median on seas 2-3 (r = 86); shown for
+-- information with the same k (SPEC_SYSTEMS §1, edit 10: the owner keeps 84).
 local CLOSEST_FIT_R = 86
+-- Sea 1 of the first-minutes scenario: gate 2 at 3:01 in
+-- reports/stage2_ftue.md (tools/sim/Ftue.luau); update it with that gate.
+local SCENARIO_SEA1_MINUTES = 181 / 60
+-- §11 sim 8 "never rebuilds" stops a trajectory after this much play.
+local NEVER_REBUILD_CAP_MINUTES = 3000
 
 local function renderRun(title: string, run, checkPassFail: boolean): ({ string }, boolean)
 	local lines = { `### {title}`, "" }
 	table.insert(
 		lines,
-		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | units/min | Chest share | OK (median) |"
+		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | All ships rebuilt | First rebuild, min | OK (median) |"
 	)
-	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 
 	local passed = true
 	local expectedNotes = {}
 	for _, row in run.rows do
 		local expected = checkPassFail and EXPECTED_DEVIATION_SEAS[row.seaIndex] == true
 		local checked = checkPassFail and row.seaIndex >= FIRST_CHECKED_SEA and not expected
-		local inside = math.abs(row.medianDelta) <= TOLERANCE
+		local inside = math.abs(row.medianDelta) <= TOLERANCE and row.reached == TRIALS
 		local ok = not checked or inside
 		passed = passed and ok
 		if expected then
 			table.insert(
 				expectedNotes,
-				string.format(
-					"%d -> %d %+.1f%%%s",
-					row.seaIndex,
-					row.seaIndex + 1,
-					row.medianDelta * 100,
-					if inside then " (inside +/-20%: the mark can be lifted)" else ""
-				)
+				string.format("%d -> %d %+.1f%%", row.seaIndex, row.seaIndex + 1, row.medianDelta * 100)
 			)
 		end
 		table.insert(
 			lines,
 			string.format(
-				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %s |",
+				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %.0f%% | %s | %s |",
 				row.seaIndex,
 				row.seaIndex + 1,
 				row.targetMinutes,
@@ -82,6 +87,8 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 				row.speedLevel,
 				row.unitsPerMinute,
 				row.chestShare * 100,
+				row.allRebuiltShare * 100,
+				if row.firstRebuildMinute then string.format("%.1f", row.firstRebuildMinute) else "--",
 				if expected then "expected" elseif not checked then "info" elseif ok then "PASS" else "FAIL"
 			)
 		)
@@ -101,22 +108,15 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 			if checkPassFail then ` -- by the median: {if cumulativeOk then "PASS" else "FAIL"}` else " (info)"
 		)
 	)
-	if checkPassFail then
+	if checkPassFail and #expectedNotes > 0 then
 		table.insert(lines, "")
-		table.insert(
-			lines,
-			`Expected deviation, outside the verdict (owner question 2, docs/plans/stage2.md edit 10; stage 3): {table.concat(
-				expectedNotes,
-				", "
-			)}. The time to sea 7 includes sea 6 -> 7 and is checked strictly.`
-		)
+		table.insert(lines, `Expected deviation, outside the verdict: {table.concat(expectedNotes, ", ")}.`)
 	end
 	table.insert(lines, "")
-
 	return lines, passed
 end
 
-local function driftRow(run, seaIndex: number)
+local function rowOf(run, seaIndex: number)
 	for _, row in run.rows do
 		if row.seaIndex == seaIndex then
 			return row
@@ -136,134 +136,203 @@ local function savingsRange(withUpgrades, noPurchases): (number, number)
 	return low, high
 end
 
+local function gameCost(cfg)
+	return function(level, seaIndex)
+		return CostCurve.upgradePrice(level, seaIndex, cfg.costCurve)
+	end
+end
+
 function ReferencePlayer.run()
-	local function options(costFn, resetLevelsPerSea: boolean, canPurchase: boolean, seedBase: number, cfg: any?)
-		return {
-			costFn = costFn,
-			resetLevelsPerSea = resetLevelsPerSea,
-			canPurchase = canPurchase,
-			seedBase = seedBase,
+	local function options(extra: { [string]: any })
+		local opts = {
+			costFn = gameCost(config),
+			resetLevelsPerSea = true,
+			canPurchase = true,
+			seedBase = 222,
 			trials = TRIALS,
 			lastSea = LAST_SEA_TO_SIMULATE,
-			cfg = cfg or config,
+			cfg = config,
 		}
+		for key, value in extra do
+			opts[key] = value
+		end
+		return opts
 	end
 
-	local noPurchases = ReferenceModel.run(options(function()
-		return math.huge
-	end, true, false, 111))
-
-	-- In sea n the reference player's furthest open sea is n.
-	local shipClassModel = ReferenceModel.run(options(function(level, seaIndex)
-		return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
-	end, true, true, 222))
-
+	local reference = ReferenceModel.run(options({}))
+	local noLevels = ReferenceModel.run(options({ canPurchase = false, seedBase = 111 }))
 	local flat = config.disprovenFlatCost
-	local flatPersistent = ReferenceModel.run(options(function(level, _seaIndex)
-		return math.ceil(CostCurve.cost(level, flat.baseCost, flat.growth))
-	end, false, true, 333))
-
-	local savingsLow, savingsHigh = savingsRange(shipClassModel, noPurchases)
-
-	-- Run (b) at the closest fit's r, same seeds.
+	local flatPersistent = ReferenceModel.run(options({
+		costFn = function(level, _seaIndex)
+			return math.ceil(CostCurve.cost(level, flat.baseCost, flat.growth))
+		end,
+		resetLevelsPerSea = false,
+		seedBase = 333,
+	}))
+	local noEvents = ReferenceModel.run(options({ events = false }))
 	local closestCfg = table.clone(config)
 	closestCfg.economy = table.clone(config.economy)
 	closestCfg.economy.shipUnitsPerMinute = CLOSEST_FIT_R
-	local closestFit = ReferenceModel.run(options(function(level, seaIndex)
-		return CostCurve.upgradePrice(level, seaIndex, closestCfg.costCurve)
-	end, true, true, 222, closestCfg))
+	local closestFit = ReferenceModel.run(options({ cfg = closestCfg, costFn = gameCost(closestCfg) }))
 
-	local function seaSavings(seaIndex: number): number
-		return 1 - driftRow(shipClassModel, seaIndex).measuredMinutes / driftRow(noPurchases, seaIndex).measuredMinutes
+	-- §11 sim 8: no variant is faster than the reference by the median.
+	local sim8Lines = {
+		"### §11 sim 8: the class of every sea is needed",
+		"",
+		"| Variant | Sea | Median, min (variant) | Median, min (reference) | Not faster | OK |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	local sim8Passed = true
+	-- Never rebuilds: to sea 9 with a cap on play; a trajectory that did not
+	-- open a gate in time counts as never there (the padded median).
+	local never = ReferenceModel.run(options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES }))
+	local neverParts, neverOk = {}, true
+	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
+		local variant, base = rowOf(never, seaIndex), rowOf(reference, seaIndex)
+		neverOk = neverOk and variant.paddedMedianMinutes >= base.medianMinutes
+		table.insert(
+			neverParts,
+			string.format(
+				"%d: %s vs %.1f",
+				seaIndex,
+				if variant.paddedMedianMinutes == math.huge
+					then "never"
+					else string.format("%.1f", variant.paddedMedianMinutes),
+				base.medianMinutes
+			)
+		)
 	end
-	-- The worse of seas 2 and 3 by the median (the calibration's measure).
-	local function worstMedian(run): number
-		return math.max(math.abs(driftRow(run, 2).medianDelta), math.abs(driftRow(run, 3).medianDelta))
+	sim8Passed = sim8Passed and neverOk
+	table.insert(
+		sim8Lines,
+		string.format(
+			'| never rebuilds (stopped at %d min of play; "never": most trajectories did not get there) | 3-9 | %s | (after "vs") | %s | %s |',
+			NEVER_REBUILD_CAP_MINUTES,
+			table.concat(neverParts, "; "),
+			if neverOk then "yes" else "no",
+			if neverOk then "PASS" else "FAIL"
+		)
+	)
+	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
+		local skipped = ReferenceModel.run(options({ skipClassSea = seaIndex, lastSea = seaIndex }))
+		local variant, base = rowOf(skipped, seaIndex), rowOf(reference, seaIndex)
+		local ok = variant.reached == TRIALS and variant.medianMinutes >= base.medianMinutes
+		sim8Passed = sim8Passed and ok
+		table.insert(
+			sim8Lines,
+			string.format(
+				"| skips the %s (sea %d) | %d | %.1f | %.1f | %s | %s |",
+				Ships.classForSea(seaIndex, config),
+				seaIndex,
+				seaIndex,
+				variant.medianMinutes,
+				base.medianMinutes,
+				if ok then "yes" else "no",
+				if ok then "PASS" else "FAIL"
+			)
+		)
 	end
+	table.insert(sim8Lines, "")
+
+	-- k of each class.
+	local kLine = {}
+	for seaIndex = 2, #config.seas do
+		local classId = Ships.classForSea(seaIndex, config)
+		if seaIndex == config.shipClasses[classId].seaId then
+			table.insert(kLine, string.format("%s %.2f", classId, config.shipClasses[classId].cargoFactor))
+		end
+	end
+
+	-- p10 .. p90 widths against stage 1.
+	local widthRow, wider = {}, {}
+	for seaIndex = 2, LAST_SEA_TO_SIMULATE do
+		local row = rowOf(reference, seaIndex)
+		local width = (row.p90Minutes - row.p10Minutes) / row.targetMinutes * 100
+		table.insert(widthRow, string.format("%d: %.1f (stage 1 %.1f)", seaIndex, width, STAGE1_WIDTH[seaIndex]))
+		if width > STAGE1_WIDTH[seaIndex] then
+			table.insert(wider, tostring(seaIndex))
+		end
+	end
+
+	local incomeOk = reference.minIncomeRatio >= 1 - 1e-9
+	local sea1 = rowOf(reference, 1).medianMinutes
+	local savingsLow, savingsHigh = savingsRange(reference, noLevels)
 	local function deltas(run, seaIndex: number): string
-		local row = driftRow(run, seaIndex)
+		local row = rowOf(run, seaIndex)
 		return string.format("%+.1f%% mean / %+.1f%% median", row.delta * 100, row.medianDelta * 100)
 	end
 
 	local lines = {
 		"## Reference player: time to each gate (SPEC_SYSTEMS §1)",
 		"",
-		`Each row is over {TRIALS} independent trajectories: the mean (a single`,
-		"seed is dominated by chest-luck noise, especially in cheap early seas),",
-		"the median and p10 .. p90. The +/-20% check uses the median. Median and",
-		"percentiles: the round(p * (n - 1)) + 1-th of the n sorted trajectories",
-		"(for n = 200 the median is the upper of the two middle values).",
-		"Three runs: (a) no purchases at all; (b) the GAME_DESIGN §13 ship-class",
-		"rule (CostCurve.upgradePrice: cost scales x10 per furthest sea, rounded",
-		"up to a whole coin, levels reset each sea) -- this is the run",
-		"SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas 2-9 except",
-		"the expected deviation of seas 6-7 (owner, edit 10); sea 1",
-		"is checked by the first-minutes scenario with ftueBoost (§11 sim 9) and",
-		"is info only here; (c) comparison only, never tuned -- the disproven flat",
-		"variant (100 * 1.15^L) with levels carried across seas.",
+		`Each row is over {TRIALS} independent trajectories: the mean, the median and`,
+		"p10 .. p90; the +/-20% check uses the median. Median and percentiles:",
+		"the round(p * (n - 1)) + 1-th of the n sorted trajectories.",
 		"",
-		`Fleet = sum of ships: r={config.economy.shipUnitsPerMinute} units/min per ship at level 0, one ship`,
-		"in sea 1, two staggered from sea 2 (SPEC_SYSTEMS §1). r and",
-		`c0={config.costCurve.c0} were calibrated on seas 2-3 (tools/sim/CalibrateReference.luau):`,
-		"targets: run (b) lands on T(2) and T(3), and its upgrades cut time by",
-		"30-40% vs run (a). Seas 4-9 are the held-out check.",
+		"Ship classes (stage 3 plan, part 1): ships are simulated one by one,",
+		"each on its class's route (Ships.routeSea), cargo and voyage length by",
+		"the game's Ships functions, levels per class from the next departure,",
+		"the rebuild into the sea's class only at a ship's return (claim, sell,",
+		"rebuild, send). One boat in sea 1, the second boat from sea 2 at once.",
+		"Runs: (a) no level purchases (rebuilds still bought); (b) the game --",
+		"the run SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas",
+		"2-9, sea 1 being the first-minutes scenario's (§11 sim 9); (c)",
+		"comparison only -- the disproven flat cost (100 * 1.15^L) with one",
+		"level table for every class; (d) run (b) without voyage events.",
+		"",
+		`r = {config.economy.shipUnitsPerMinute} units/min per ship at level 0, c0 = {config.costCurve.c0} (owner). k of each`,
+		`class (seeds 444, tools/sim/CalibrateReference.luau): {table.concat(kLine, ", ")}; the`,
+		"class of sea 10 takes sea 9's k. The verdict is on seeds 222.",
 		string.format(
-			"Run (b) at r=%d: sea 2 -> 3 %s, sea 3 -> 4 %s; upgrades cut time by %.0f%% / %.0f%% on seas 2 / 3 (by the mean).",
-			config.economy.shipUnitsPerMinute,
-			deltas(shipClassModel, 2),
-			deltas(shipClassModel, 3),
-			seaSavings(2) * 100,
-			seaSavings(3) * 100
+			"Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x%.2f (>= 1) -- %s.",
+			reference.minIncomeRatio,
+			if incomeOk then "PASS" else "FAIL"
 		),
 		string.format(
-			"The closest fit on seas 2-3 by the median with c0=%d, r=%d (same seeds): sea 2 -> 3 %s, sea 3 -> 4 %s (worst |median| %.1f%% vs %.1f%% at r=%d), held-out sea 6 -> 7 %s, sea 7 -> 8 %s; the owner keeps r=%d (SPEC_SYSTEMS §1, edit 10).",
-			config.costCurve.c0,
+			"Sea 1 of the model (no levels until gate 2, no ftueBoost): median %.1f min; the time to sea 7 with the scenario's sea 1 (%.2f min) instead: %.1f min (info).",
+			sea1,
+			SCENARIO_SEA1_MINUTES,
+			(if reference.cumulativeSpread then reference.cumulativeSpread.median else 0) - sea1 + SCENARIO_SEA1_MINUTES
+		),
+		string.format(
+			"Run (b) at r = %d (the stage 1 closest fit), same k and seeds: sea 2 -> 3 %s, sea 3 -> 4 %s (info).",
 			CLOSEST_FIT_R,
 			deltas(closestFit, 2),
-			deltas(closestFit, 3),
-			worstMedian(closestFit) * 100,
-			worstMedian(shipClassModel) * 100,
-			config.economy.shipUnitsPerMinute,
-			deltas(closestFit, 6),
-			deltas(closestFit, 7),
-			config.economy.shipUnitsPerMinute
-		),
-		"The drift from sea 2 to sea 7 is an open question for stage 3 (SPEC_SYSTEMS §11).",
-		string.format(
-			"Drift from sea 2 to sea 7 in run (b): %.1f points by the mean, %.1f by the median.",
-			(driftRow(shipClassModel, 7).delta - driftRow(shipClassModel, 2).delta) * 100,
-			(driftRow(shipClassModel, 7).medianDelta - driftRow(shipClassModel, 2).medianDelta) * 100
+			deltas(closestFit, 3)
 		),
 		string.format(
-			"Upgrades cut time by %.1f%%-%.1f%% vs run (a) over seas 2-9.",
+			"Level purchases cut time by %.1f%%-%.1f%% vs run (a) over seas 2-9.",
 			savingsLow * 100,
 			savingsHigh * 100
 		),
-		"The cargo model (r, smoothed milestones) stays a stand-in until stage 3",
-		"ship/plank/power content replaces it with real data.",
+		`p10 .. p90 width in points of the target, (b) vs stage 1: {table.concat(widthRow, ", ")}.`,
+		if #wider > 0
+			then `Wider than stage 1: seas {table.concat(wider, ", ")} -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share.`
+			else "No sea is wider than in stage 1.",
+		"Eggs from chests count as coins at the egg's price; the reference buys no eggs or items before stage 3 part 2.",
 		"",
 	}
 
-	local noPurchaseLines, _ = renderRun("(a) No purchases", noPurchases, false)
-	local shipClassLines, shipClassPassed = renderRun("(b) Ship-class rule (checked)", shipClassModel, true)
-	local flatLines, _ =
-		renderRun("(c) Disproven flat cost, persistent levels (comparison only)", flatPersistent, false)
-
-	for _, chunk in { noPurchaseLines, shipClassLines, flatLines } do
-		for _, line in chunk do
+	local chunks = {
+		{ renderRun("(a) No level purchases (rebuilds still bought)", noLevels, false) },
+		{ renderRun("(b) The game: levels per class, rebuilds, routes (checked)", reference, true) },
+		{ renderRun("(c) Disproven flat cost, one level table (comparison only)", flatPersistent, false) },
+		{ renderRun("(d) Run (b) without voyage events (the events' share of the spread)", noEvents, false) },
+	}
+	local referencePassed = chunks[2][2]
+	for _, chunk in chunks do
+		for _, line in chunk[1] do
 			table.insert(lines, line)
 		end
 	end
+	for _, line in sim8Lines do
+		table.insert(lines, line)
+	end
 
-	return { markdown = table.concat(lines, "\n"), passed = shipClassPassed }
+	return {
+		markdown = table.concat(lines, "\n"),
+		passed = referencePassed and sim8Passed and incomeOk,
+	}
 end
 
-local result = ReferencePlayer.run()
-print(result.markdown)
-print(if result.passed then "ReferencePlayer: PASS" else "ReferencePlayer: FAIL")
-
-return {
-	run = function()
-		return result
-	end,
-}
+return ReferencePlayer

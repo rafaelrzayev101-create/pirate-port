@@ -18,13 +18,10 @@ config.market = {
 -- simple egg costs 20 seconds of reference income. Used by Economy.luau.
 -- shipUnitsPerMinute is SPEC_SYSTEMS §1's r: one ship's cargo at cargo
 -- level 0, in units per minute. The fleet is the sum of its ships (two
--- from sea 2 on). Calibrated with costCurve.c0 on seas 2-3 of the
--- reference player (tools/sim/CalibrateReference.luau): r = 84 lands them
--- at -7.0% / -0.4% by the mean (-3.7% / +5.6% by the median). The closest
--- fit by the mean, r = 80 (-3.2% / +2.7%), put held-out sea 7 at +21.6%,
--- so the owner chose 84; by the median (the criterion since 2026-11-07)
--- at c0 = 10 the closest fit is r = 86, level with 84 (SPEC_SYSTEMS §1,
--- §11).
+-- from sea 2 on). Fixed by the owner with c0 = 10 (stage 2): sea 2 (the
+-- boat, k = 1) checks it strictly, +1.2% by the median in the stage 1
+-- report; the classes of seas 3-9 are fitted by their k instead
+-- (shipClasses.cargoFactor; SPEC_SYSTEMS §1, §11).
 -- olderClassFactor (stage 3 plan, part 1, decision 2; owner, 2026-11-08):
 -- a ship sent to a sea beyond its class's own carries this much per
 -- minute for every sea past its own -- 1/5, the inverse of the resource
@@ -102,7 +99,7 @@ config.costCurve = {
 
 -- Disproven flat variant, GAME_DESIGN §13: cost(L) = 100 * 1.15^L with no
 -- sea scaling and levels carried across seas; it crosses seven seas in
--- ~36 minutes instead of 189. Kept only as the baseline of the reference
+-- ~39 minutes instead of 189 (stage 1 report, run (c)). Kept only as the baseline of the reference
 -- player's run (c); nothing in the game reads it.
 config.disprovenFlatCost = {
 	baseCost = 100,
@@ -273,7 +270,9 @@ config.ftue = {
 -- sea; the boat is the first ship and the second dock's boat, never sold.
 -- cargoFactor is k, the per-sea lever of SPEC_SYSTEMS §11 п. 3: 1 for the
 -- boat for good (the first ten minutes), the rest calibrated by
--- tools/sim/CalibrateReference.luau. `future` classes (seas 9-10) come
+-- tools/sim/CalibrateReference.luau (stage 3 plan, part 1, decision 6:
+-- seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
 -- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
@@ -288,50 +287,50 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 1,
+		cargoFactor = 1.26,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1,
+		cargoFactor = 1.40,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1,
+		cargoFactor = 1.66,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1,
+		cargoFactor = 2.19,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1,
+		cargoFactor = 2.05,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 1,
+		cargoFactor = 1.47,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 1,
+		cargoFactor = 1.41,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 1,
+		cargoFactor = 1.41,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
