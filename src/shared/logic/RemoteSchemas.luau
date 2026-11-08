@@ -15,6 +15,7 @@ return {
 	Item_Sell = { G.id, G.variant, G.positiveInteger }, -- itemId, variant, count
 	Item_AutoSell = { G.enum({ "common", "uncommon" }), G.boolean }, -- rarity, enabled
 	Ship_Equip = { G.id, G.id, G.id, G.variant }, -- shipId, slot, itemId, variant
+	Ship_Unequip = { G.id, G.id }, -- shipId, slot
 	Gate_Unlock = { G.positiveInteger }, -- seaId
 	Shipyard_Buy = { G.id }, -- buildingId | classId | goodsId
 	Ship_Upgrade = { G.id, G.enum({ "cargo", "speed" }) }, -- shipId, track

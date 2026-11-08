@@ -91,6 +91,9 @@ local function equip(player: Player, shipId: string, slotId: string, itemId: str
 		return false, "not_loaded"
 	end
 	if not ok then
+		if not invalid then
+			PlayerData.pushEvent(player, { kind = "refused", reason = result })
+		end
 		return false, result, invalid
 	end
 	PlotService.syncPlot(player)
@@ -105,6 +108,37 @@ local function equip(player: Player, shipId: string, slotId: string, itemId: str
 	for _, listener in equippedListeners do
 		task.spawn(listener, player, result)
 	end
+	return true
+end
+
+-- Ship_Unequip (stage 3 plan, part 4, decision 3): back to the hold, at
+-- the dock only.
+local function unequip(player: Player, shipId: string, slotId: string)
+	local ok, result, invalid = PlayerData.update(player, function(data)
+		local done, detail, bad = Items.unequip(data, shipId, slotId, config)
+		if done then
+			detail.fleetPower = Items.fleetPower(data, items, config)
+		end
+		return done, detail, bad
+	end)
+	if ok == nil then
+		return false, "not_loaded"
+	end
+	if not ok then
+		if not invalid then
+			PlayerData.pushEvent(player, { kind = "refused", reason = result })
+		end
+		return false, result, invalid
+	end
+	PlotService.syncPlot(player)
+	PlayerData.pushEvent(player, {
+		kind = "unequipped",
+		shipId = shipId,
+		slotId = slotId,
+		itemId = result.itemId,
+		variant = result.variant,
+		fleetPower = result.fleetPower,
+	})
 	return true
 end
 
@@ -130,6 +164,7 @@ end
 function EggService.init()
 	Remotes.handle("Egg_Open", open)
 	Remotes.handle("Ship_Equip", equip)
+	Remotes.handle("Ship_Unequip", unequip)
 	RewardService.register("ftue", FREE_EGG, claimFreeEgg)
 	task.spawn(watchFreeEgg)
 end

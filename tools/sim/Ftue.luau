@@ -301,7 +301,14 @@ function Ftue.simulate(opts: Options)
 					Items.add(trial, itemId, "normal")
 					local shipId, slotId = Items.bestSlot(trial, itemId, "normal", cfg, items)
 					if shipId ~= nil then
-						Items.equip(trial, shipId, slotId :: string, itemId, "normal", cfg, items)
+						-- A replacement waits for the ship's return (stage 3
+						-- plan, part 4, decision 3); the gain is the same then,
+						-- so the trial copy has the ship at its dock. (The game's
+						-- «Надеть» may pick another docked ship meanwhile -- of
+						-- another class an approximation; in the first ten
+						-- minutes both boats are of one class.)
+						trial.ships[shipId].voyage = nil
+						assert(Items.equip(trial, shipId, slotId :: string, itemId, "normal", cfg, items))
 					end
 					sum += income(trial) - base
 				end
@@ -380,7 +387,9 @@ function Ftue.simulate(opts: Options)
 		end
 		local shipId, slotId = Items.bestSlot(data, result.itemId, result.variant, cfg, items)
 		if shipId ~= nil then
-			Items.equip(data, shipId, slotId :: string, result.itemId, result.variant, cfg, items)
+			-- The game refuses a replacement at sea (stage 3 plan, part 4,
+			-- decision 3): a refusal here would shift the report silently.
+			assert(Items.equip(data, shipId, slotId :: string, result.itemId, result.variant, cfg, items))
 		end
 		return true
 	end
@@ -473,7 +482,7 @@ function Ftue.simulate(opts: Options)
 		if marks.freeEggAt ~= nil and marks.equippedAt == nil and t >= marks.freeEggAt + timing.hintActionSeconds then
 			local shipId, slotId = Items.bestSlot(data, marks.freeItem, "normal", cfg, items)
 			if shipId ~= nil then
-				Items.equip(data, shipId, slotId :: string, marks.freeItem, "normal", cfg, items)
+				assert(Items.equip(data, shipId, slotId :: string, marks.freeItem, "normal", cfg, items))
 			end
 			marks.equippedAt = t
 		end

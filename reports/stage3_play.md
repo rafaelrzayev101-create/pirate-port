@@ -341,3 +341,28 @@ window has no UIScale, so they stay at least 44 px at 667x375 too.
 `python3 tools/studio_log.py` after the runs (the opening run and the final
 Stop/Play): warnings 0, errors 0 (plus 1 external, the Rojo plugin's
 sound); RequireCheck 55 server / 62 client modules.
+
+## Part 4, commit 3: unequip, and replace only at the dock
+
+`python3 tools/play/run_unequip_check.py` (a fresh Play on the Studio
+profile past 10:00; the check claims returned ships, sells their cargo and
+keeps them at their docks until ship 1 is at its dock with an item and
+ship 2 is sent to sea; the runner presses the buttons through
+`user_mouse_input`):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| ship_2 at sea: no «Снять» on its rows | 1 rows, 0 with «Снять» | PASS |
+| ship_1 at the dock: «Снять» on cannon_1 | «Снять», fits at 14 px: true, button 108x48 | PASS |
+| «Снять» puts cannon_s2_rare back into the hold | slot cannon_s2_rare -> empty; hold 0 -> 1 | PASS |
+| «Надеть» puts it back on ship_1 | slot empty -> cannon_s2_rare; hold 1 -> 0 | PASS |
+
+«Снять» is 108x48 by offset and the window has no UIScale, so it stays at
+least 44x44 at 667x375 too.
+Rerun after the review (the board-limit fallback of «Надеть», «Продать»
+hidden while bestSlot finds a slot on any ship, one `ship_at_sea` text):
+all four checks PASS, no refusals.
+The refusals seen in that run were `warehouse_full` from the claims while
+the warehouse was full (the first run waited on them: a ship whose cargo
+waits on board is still on its voyage; the check now sells the cargo).
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

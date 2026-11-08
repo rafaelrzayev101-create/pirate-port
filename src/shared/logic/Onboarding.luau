@@ -213,7 +213,7 @@ local function equipGoal(data, cfg, itemDefs): Goal?
 		if def ~= nil and def.power > 0 then
 			for _, variant in Items.VARIANTS do
 				if Items.count(data, itemId, variant) > 0 then
-					local shipId, slotId = Items.bestSlot(data, itemId, variant, cfg, itemDefs)
+					local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs)
 					if shipId ~= nil then
 						return { id = "equip", action = { kind = "equip", args = { shipId, slotId, itemId, variant } } }
 					end

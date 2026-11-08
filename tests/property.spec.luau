@@ -173,6 +173,7 @@ local REMOTES = {
 	"Item_Sell",
 	"Item_AutoSell",
 	"Ship_Equip",
+	"Ship_Unequip",
 	"Gate_Unlock",
 	"Shipyard_Buy",
 	"Ship_Upgrade",
@@ -216,6 +217,8 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args = table.pack(maybe(pick({ "common", "uncommon", "common", "rare" })), maybe(math.random() < 0.7))
 	elseif name == "Ship_Equip" then
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)), maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
+	elseif name == "Ship_Unequip" then
+		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)))
 	elseif name == "Gate_Unlock" then
 		args = table.pack(maybe(math.random(1, 4)))
 	elseif name == "Shipyard_Buy" then
@@ -318,6 +321,8 @@ local ownSalesAfterRejoin = 0
 local rebuilds = 0
 -- Items sold by hand and by auto-sell (the sequences must reach both).
 local itemsSold, autoSold = 0, 0
+-- Items taken off a ship at its dock; swaps tried off a ship at sea.
+local unequips, swapsTried = 0, 0
 -- First-entry events granted (counted at each check; the sequences must
 -- reach them).
 local firstEntryGrants = 0
@@ -643,6 +648,19 @@ local function runSequence(seed: number)
 	for step = 1, STEPS do
 		local copiesStart = allCopies(data)
 		stepIn, stepOut = 0, 0
+		-- What every ship at sea wears now (stage 3 plan, part 4, decision
+		-- 3): while the same voyage lasts, an occupied slot stays occupied by
+		-- the same item, its variant may only grow (a merge in place).
+		local wornAtSea = {}
+		for shipId, ship in data.ships do
+			if ship.voyage ~= nil then
+				local worn = {}
+				for slotId, equipped in ship.equipped do
+					worn[slotId] = { id = equipped.id, tier = Ships.VARIANT_TIER[equipped.variant] }
+				end
+				wornAtSea[shipId] = { departedAt = ship.voyage.departedAt, worn = worn }
+			end
+		end
 		-- Time passes; the server's timers tick (PlayerData, EggService,
 		-- ProgressService, BossService, OnboardingService).
 		local dt = math.random(0, 30)
@@ -679,6 +697,7 @@ local function runSequence(seed: number)
 		end
 
 		local name, args = randomCall()
+		local offeredEquip = false
 		if name == "Ship_Equip" and math.random() < 0.5 then
 			-- The "Надеть" button: an owned copy into its best slot, as the
 			-- client sends it (keeps sequences reaching the crab).
@@ -692,9 +711,33 @@ local function runSequence(seed: number)
 			end
 			if #owned > 0 then
 				local choice = pick(owned)
-				local shipId, slotId = Items.bestSlot(data, choice[1], choice[2], config, items)
+				local shipId, slotId = Items.bestSlotAtDock(data, choice[1], choice[2], config, items)
 				if shipId ~= nil then
 					args = table.pack(shipId, slotId, choice[1], choice[2])
+					offeredEquip = true
+				end
+			end
+			-- Now and then a swap off a ship at sea (stage 3 plan, part 4,
+			-- decision 3): an owned item into an occupied slot of its kind;
+			-- the server must refuse it, or the at-sea check below fails.
+			if math.random() < 0.3 then
+				local swaps = {}
+				for shipId, ship in data.ships do
+					if ship.voyage ~= nil then
+						for slotId in ship.equipped do
+							local kind = Slots.kindOf(ship.class, slotId, config)
+							for _, copy in owned do
+								if items[copy[1]] ~= nil and items[copy[1]].kind == kind then
+									table.insert(swaps, { shipId, slotId, copy[1], copy[2] })
+								end
+							end
+						end
+					end
+				end
+				if #swaps > 0 then
+					args = table.pack(table.unpack(pick(swaps)))
+					offeredEquip = false
+					swapsTried += 1
 				end
 			end
 		end
@@ -840,8 +883,20 @@ local function runSequence(seed: number)
 				)
 			elseif name == "Ship_Equip" then
 				local copiesBefore = allCopies(data)
-				Items.equip(data, a1, a2, a3, a4, config, items)
+				local equipped = Items.equip(data, a1, a2, a3, a4, config, items)
+				-- What the client offers, the server takes (stage 3 plan,
+				-- part 4, decision 3: the offer filters ships at sea).
+				if offeredEquip then
+					Testkit.expectTrue(equipped, `seed {seed} step {step}: an offered «Надеть» refused`)
+				end
 				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after equip`)
+			elseif name == "Ship_Unequip" then
+				local copiesBefore = allCopies(data)
+				if Items.unequip(data, a1, a2, config) then
+					unequips += 1
+					Testkit.expectTrue(data.stats.playSeconds >= QUIET_UNTIL, `seed {seed}: unequipped before 10:00`)
+				end
+				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after unequip`)
 			elseif name == "Gate_Unlock" then
 				-- As ProgressService: a waiting first-entry event comes with
 				-- the gate once the first ten minutes are over.
@@ -900,6 +955,18 @@ local function runSequence(seed: number)
 			end
 		end
 		check(`step {step} ({name})`)
+		for shipId, before in wornAtSea do
+			local ship = data.ships[shipId]
+			if ship ~= nil and ship.voyage ~= nil and ship.voyage.departedAt == before.departedAt then
+				for slotId, was in before.worn do
+					local wornNow = ship.equipped[slotId]
+					Testkit.expectTrue(
+						wornNow ~= nil and wornNow.id == was.id and Ships.VARIANT_TIER[wornNow.variant] >= was.tier,
+						`seed {seed} step {step} ({name}): {shipId} {slotId} changed at sea`
+					)
+				end
+			end
+		end
 		Testkit.expectEqual(
 			allCopies(data),
 			copiesStart + stepIn - stepOut,
@@ -927,6 +994,8 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 	Testkit.expectTrue(itemsSold > 0, "no sequence sold an item")
 	Testkit.expectTrue(autoSold > 0, "no sequence auto-sold a find")
+	Testkit.expectTrue(unequips > 0, "no sequence took an item off")
+	Testkit.expectTrue(swapsTried > 0, "no sequence tried a swap off a ship at sea")
 	Testkit.expectTrue(firstEntryGrants > 0, "no sequence got a first-entry event")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")

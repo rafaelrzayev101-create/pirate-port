@@ -41,7 +41,7 @@ local function needsConfirm(itemId: string, variant: string): boolean
 	return variant ~= "normal" or (def ~= nil and CONFIRM_RANK[def.rarity] == true)
 end
 
--- Sales (and auto-sell) open at 10:00 of play.
+-- Sales, auto-sell and "Снять" open at 10:00 of play.
 local function canSellYet(data): boolean
 	return data.stats ~= nil and data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds
 end
@@ -202,7 +202,23 @@ function InventoryPanel.refresh()
 		for _, slotId in Slots.ids(ship.class, config) do
 			local equipped = ship.equipped[slotId]
 			if equipped ~= nil then
-				itemRow(`Ship_{shipId}_{slotId}`, nextOrder(), equipped.id, equipped.variant, nil, nil, ship)
+				-- "Снять" at the dock, from 10:00 (stage 3 plan, part 4,
+				-- decision 3); a ship at sea keeps what it sailed with.
+				local buttons = nil
+				if ship.voyage == nil and canSellYet(data) then
+					local unequip = Hud.button({ Name = "Unequip", Text = Strings.inventory.unequip })
+					local sent = false
+					unequip.Activated:Connect(function()
+						if sent then
+							return
+						end
+						sent = true
+						Juice.play("click")
+						State.send("Ship_Unequip", shipId, slotId)
+					end)
+					buttons = { unequip }
+				end
+				itemRow(`Ship_{shipId}_{slotId}`, nextOrder(), equipped.id, equipped.variant, nil, buttons, ship)
 			end
 		end
 	end
@@ -226,17 +242,23 @@ function InventoryPanel.refresh()
 			if count > 0 and items[itemId] ~= nil then
 				any = true
 				local buttons = {}
-				local shipId, slotId = Items.bestSlot(data, itemId, variant, config, items)
+				local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, config, items)
 				if shipId ~= nil then
-					local equip = Hud.button({ Text = Strings.inventory.equip, BackgroundColor3 = Theme.green })
+					local equip =
+						Hud.button({ Name = "Equip", Text = Strings.inventory.equip, BackgroundColor3 = Theme.green })
 					equip.Activated:Connect(function()
 						Juice.play("click")
 						State.send("Ship_Equip", shipId, slotId, itemId, variant)
 					end)
 					table.insert(buttons, equip)
-				elseif canSell(data, itemId) and Items.mergePlan(data, itemId, variant, config) == nil then
-					-- Only what "Надеть" has no slot for and no merge is ready
-					-- for: an upgrade is not for sale, and copies merge first.
+				elseif
+					canSell(data, itemId)
+					and Items.bestSlot(data, itemId, variant, config, items) == nil
+					and Items.mergePlan(data, itemId, variant, config) == nil
+				then
+					-- Only what "Надеть" has no slot for on any ship (an upgrade
+					-- for a ship at sea waits for its return) and no merge is
+					-- ready for: an upgrade is not for sale, copies merge first.
 					local key = `{itemId}:{variant}`
 					local price = NumberFormat.short(math.floor(Items.sellValue(itemId, variant, config, items)))
 					local isArmed = armed ~= nil and armed.key == key and os.clock() < armed.untilAt
@@ -314,6 +336,11 @@ function InventoryPanel.init()
 			Juice.play("chime", 1.1)
 			Juice.flash(Theme.green, 0.2)
 			Juice.toast(string.format(Strings.eggs.equipped, event.fleetPower or 0))
+		elseif event.kind == "unequipped" then
+			Juice.play("click")
+			Juice.toast(
+				string.format(Strings.inventory.unequipped, ItemView.title(event.itemId, event.variant or "normal"))
+			)
 		elseif event.kind == "item_sold" then
 			Juice.play("chime")
 			Juice.coins(event.coins or 0)

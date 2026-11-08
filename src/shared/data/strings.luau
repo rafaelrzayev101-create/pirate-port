@@ -118,9 +118,13 @@ strings.refused = {
 	not_enough_copies = "Для слияния не хватает копий",
 	-- Item_Sell: the copies left the hold (a quick second press).
 	not_in_hold = "Этих копий в трюме уже нет",
+	-- Unequip and replace (stage 3 plan, part 4, decision 3) and the rebuild
+	-- happen only at the dock: one text for all three.
+	slot_empty = "Слот уже пуст",
+	unequip_locked = "Снимать предметы можно с 10:00",
 	sell_locked = "Продажа предметов откроется с 10:00",
 	not_enough_stock = "Столько на складе нет",
-	ship_at_sea = "Корабль в рейсе — перестройка только у причала",
+	ship_at_sea = "Корабль в рейсе — это можно только у причала",
 	already_class = "Все корабли уже этого класса",
 	class_outdated = "Верфь обновилась — выбери снова",
 }
@@ -238,6 +242,8 @@ strings.inventory = {
 	sell = "Продать +%s",
 	sellConfirm = "Точно? +%s",
 	sold = "Продано: %s, +%s",
+	unequip = "Снять",
+	unequipped = "Снято в трюм: %s",
 	-- The auto-sell checkboxes (stage 3 plan, part 4, decision 2): repeats
 	-- beyond one merge that "Надеть" has no slot for go at once.
 	autoSell = {

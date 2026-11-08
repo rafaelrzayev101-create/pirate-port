@@ -198,15 +198,51 @@ function Items.equip(data, shipId: string, slotId: string, itemId: string, varia
 	if slotKind == nil or slotKind ~= def.kind then
 		return false, "wrong_slot", true
 	end
-	if not Items.remove(data, itemId, variant) then
+	-- Replacing only at the dock (stage 3 plan, part 4, decision 3): a
+	-- voyage's cargo and length are fixed at departure, so swapping items
+	-- off a ship at sea would let one board serve every departure. An empty
+	-- slot can be filled at sea ("Надень" of the first minutes).
+	if Items.count(data, itemId, variant) < 1 then
 		return false, "not_owned", true
 	end
+	if ship.equipped[slotId] ~= nil and ship.voyage ~= nil then
+		return false, "ship_at_sea"
+	end
+	Items.remove(data, itemId, variant)
 	local previous = ship.equipped[slotId]
 	if previous ~= nil then
 		entryFor(data, previous.id)[previous.variant] += 1
 	end
 	ship.equipped[slotId] = { id = itemId, variant = variant }
 	return true, { shipId = shipId, slotId = slotId, replaced = previous }
+end
+
+-- Ship_Unequip (stage 3 plan, part 4, decision 3): the item in a slot of
+-- a ship at its dock back to the hold. Replacing by hand is unequip, then
+-- "Надеть". A ship at sea, an empty slot (a repeated press) and the first
+-- ten minutes (play time may differ by a second) are refusals without a
+-- strike; a foreign ship or a slot the class doesn't have is garbage.
+function Items.unequip(data, shipId: string, slotId: string, cfg): (boolean, any, boolean?)
+	local ship = data.ships[shipId]
+	if ship == nil then
+		return false, "no_ship", true
+	end
+	if Slots.kindOf(ship.class, slotId, cfg) == nil then
+		return false, "wrong_slot", true
+	end
+	if data.stats.playSeconds < cfg.ftue.quietEvents.untilSeconds then
+		return false, "unequip_locked"
+	end
+	if ship.voyage ~= nil then
+		return false, "ship_at_sea"
+	end
+	local equipped = ship.equipped[slotId]
+	if equipped == nil then
+		return false, "slot_empty"
+	end
+	ship.equipped[slotId] = nil
+	entryFor(data, equipped.id)[equipped.variant] += 1
+	return true, { shipId = shipId, slotId = slotId, itemId = equipped.id, variant = equipped.variant }
 end
 
 -- The first equipped copy of itemId/variant in dock order, if any.
@@ -305,6 +341,49 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 		return nil, nil
 	end
 	return Items.slotFor(data, itemId, variant, cfg, itemDefs)
+end
+
+-- What the client's "Надеть" offers (stage 3 plan, part 4, decision 3):
+-- bestSlot, but a replacement only on a ship at its dock -- the server
+-- refuses one at sea. An empty slot always comes first in bestSlot, so a
+-- replacement means there is none; then the best one among ships at the
+-- dock.
+--
+-- bestSlot keeps shipyard boards in the hold while the next purchase could
+-- complete a merge; once no board can be bought (boardsBought at the
+-- fleet's hulls), that never comes, so the plain rank decides -- or boards
+-- taken off by "Снять" would be stuck with empty hulls (no "Надеть", no
+-- purchase, no sale, no merge).
+function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
+	local boardsCapped = false
+	for _, goods in cfg.shipyard.goods do
+		if goods.itemId == itemId then
+			boardsCapped = data.shipyard.boardsBought >= Slots.fleetCount(data, "plank", cfg)
+		end
+	end
+	local function pick(view): (string?, string?)
+		local shipId, slotId = Items.bestSlot(view, itemId, variant, cfg, itemDefs)
+		if shipId == nil and boardsCapped and Items.mergePlan(view, itemId, variant, cfg) == nil then
+			shipId, slotId = Items.slotFor(view, itemId, variant, cfg, itemDefs)
+		end
+		return shipId, slotId
+	end
+	local shipId, slotId = pick(data)
+	if shipId == nil or slotId == nil then
+		return nil, nil
+	end
+	local ship = data.ships[shipId]
+	if ship.equipped[slotId] == nil or ship.voyage == nil then
+		return shipId, slotId
+	end
+	local view = table.clone(data)
+	view.ships = {}
+	for id, other in data.ships do
+		if other.voyage == nil then
+			view.ships[id] = other
+		end
+	end
+	return pick(view)
 end
 
 -- The slot "Надеть" would put a copy into, by rank alone: the first empty
