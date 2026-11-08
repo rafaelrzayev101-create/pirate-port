@@ -36,12 +36,19 @@ local function refresh(data: { [string]: any })
 	local warehouse = data.warehouse or {}
 	local lines = 0
 	local anyStock = false
+	-- An empty line stays for the furthest open sea and for every sea a
+	-- ship sails to (Ships.routeSea): after gate 3 the boats still bring
+	-- bananas.
+	local shown = { [data.seaUnlocked] = true }
+	for _, ship in data.ships or {} do
+		shown[Ships.routeSea(data, ship, config)] = true
+	end
 	for seaId, sea in config.seas do
 		local entry = warehouse[sea.resourceId]
 		local held = if entry then total(entry) else 0
 		local capacity = Ships.capacity(sea.resourceId, config)
 		anyStock = anyStock or held > 0
-		if held > 0 or seaId == data.seaUnlocked then
+		if held > 0 or shown[seaId] then
 			lines += 1
 			local name = Strings.resources[sea.resourceId] or sea.resourceId
 			local text = string.format(Strings.voyage.warehouseLine, name, held, capacity)
@@ -114,7 +121,7 @@ function WarehousePanel.init()
 	sellButton.BackgroundColor3 = Theme.blue
 	sellButton.Visible = false
 	State.onChanged(function(data, keys, full)
-		if full or keys.warehouse or keys.seaUnlocked then
+		if full or keys.warehouse or keys.seaUnlocked or keys.ships then
 			refresh(data)
 		end
 	end)

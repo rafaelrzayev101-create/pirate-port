@@ -25,17 +25,17 @@ config.market = {
 -- so the owner chose 84; by the median (the criterion since 2026-11-07)
 -- at c0 = 10 the closest fit is r = 86, level with 84 (SPEC_SYSTEMS §1,
 -- §11).
--- olderClassFactor (stage 3 plan, part 1, decision 2): a ship class in a
--- sea beyond its own carries this much per minute for every sea past its
--- own. Its value is owner question 1 of the stage 3 plan (recommended:
--- 0.2, the inverse of the resource value ratio, so an old ship earns as
--- many coins as in its own sea). Until the answer it is 1: every class
--- carries r per minute in any sea, as the boat did in stage 2.
+-- olderClassFactor (stage 3 plan, part 1, decision 2; owner, 2026-11-08):
+-- a ship sent to a sea beyond its class's own carries this much per
+-- minute for every sea past its own -- 1/5, the inverse of the resource
+-- value ratio, so it earns as many coins as in its own sea. A ship sails
+-- to its class's sea (Ships.routeSea), so no stage 3 voyage goes past it;
+-- the rule waits for stage 4's sea choice.
 config.economy = {
 	referenceIncomePerMinuteAtSea1 = 333.3,
 	simpleEggEffortSeconds = 20,
 	shipUnitsPerMinute = 84,
-	olderClassFactor = 1,
+	olderClassFactor = 0.2,
 }
 
 -- Section 3: rarity chances per egg tier (must each sum to 1.0).
@@ -264,9 +264,10 @@ config.ftue = {
 
 -- Ship classes (docs/plans/stage3.md, part 1; GAME_DESIGN §4). A class
 -- belongs to a sea: `seaId` is the furthest sea where it gives r * k
--- units per minute. The boat's is sea 2 -- it carries the first ten
--- minutes in seas 1-2, as in stage 2. In every sea beyond its own a class
--- carries economy.olderClassFactor as much per minute (Ships.baseCargo).
+-- units per minute, and the sea it sails to (Ships.routeSea). The boat's
+-- is sea 2 -- it carries the first ten minutes in seas 1-2, as in stage 2.
+-- Sent beyond its own sea a class would carry economy.olderClassFactor as
+-- much per minute for each sea (Ships.baseCargo; stage 4's sea choice).
 -- Only the class of the player's furthest open sea is sold, `price` coins
 -- per rebuilt ship = shipyard.classPriceShareOfGate x the gate into its
 -- sea; the boat is the first ship and the second dock's boat, never sold.

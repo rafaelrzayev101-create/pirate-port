@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-07 19:37:33 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-08 13:29:32 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -34,7 +34,11 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | Gate 3, median (p10 .. p90) | 8:59.0 (8:59.0 .. 8:59.0) | 9:00 +/- 30s | PASS |
 | Players inside the windows | gate 2 100%, gate 3 100% | -- | info |
 | 3 newcomers on one server, medians | gate 2 3:01.0 (+0.0 s) inside 3:00.0 +/- 20 s; gate 3 9:05.0 (+6.0 s) inside 9:00.0 +/- 30 s | both windows | PASS |
+| Income does not drop (least after / before over every player): one player | gate 2 x1.19, boost end x1.00, gate 3 x1.00; fish left at the boost end 0 | >= x1.00 | PASS |
+| Income does not drop: 3 newcomers on one server | gate 2 x1.19, boost end x1.00, gate 3 x1.00; fish left at the boost end 0 | >= x1.00 | PASS |
 | Config holds the tuned values | boost 4.17, board 105, chest 2.50 V | boost 4.17, board 105, chest 2.50 V | PASS |
+
+Owner's income invariant (stage 3 plan, part 1, decision 2): coins per minute on the fleet's routes right before and right after each event, on the same market. Gate 2 carries the boost condition (boosted fish before, bananas without the boost after); the boost-end row is equal by definition (no route leads to sea 1 by then) and shows the fish left to sell without the boost; gate 3 guards the route rule.
 
 ## Before and after the owner's decision
 

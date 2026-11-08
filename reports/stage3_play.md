@@ -59,3 +59,36 @@ button, "111" on the basic egg clicked. Coins 3.13K -> 3.02K (one price), the
 find card came up («Обычный · Бронзовая пушка · +1 к силе флота · NEW»), and
 the Studio log has no warning or error from our code. No item in the data
 has the luck effect yet, so the roll's luck is the boost alone (1 here).
+
+## Part 1, commit 1b: a ship sails to its class's sea
+
+Through MCP (2026-11-08): `python3 tools/play/run_ftue.py --restart --minutes 14`,
+the first-minutes driver from the Studio profile reset to new. Gate 2 at play
+2:56, the second dock at 4:00, gate 3 at play 8:54; the driver logs the sea of
+every voyage it sees after gate 3 opened.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| both boats keep sailing to sea 2 after gate 3 | 9 voyages logged from 8:54 to 10:18 of play, every one "boat sails to sea 2"; 7 of them left after the gate (the first two were sent at 8:54 just before it and were at sea when it opened; the driver now logs only voyages that left after the gate) | PASS |
+| the warehouse gets bananas, not pearls | the driver sold "banana all" after each return; no pearl line | PASS |
+| first minutes unchanged | gates 2:56 / 8:54 in Play, against 2:57 / 8:55 in the stage 2 pass (`reports/stage2_play.md`; the sim gives 3:01 / 8:59), funnel steps 1-10 in order | PASS |
+
+The Studio log of that Play: `[RequireCheck …]` lines, no warning or error from
+our code (`tools/studio_log.py`: warnings 0, errors 0, plus 1 external).
+
+Then on that profile (furthest sea 3, both ships boats), after Stop and a new
+Play so the client runs the latest code: `python3 tools/play/run_route_check.py`
+(opens "Верфь" by its menu button; tools/play/route_check.lua).
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| boat 1 routes to sea 2 | route sea 2 | PASS |
+| cargo hint counts the sea-2 voyage | card «130 → 133 за рейс · до вехи ×2: 19 ур.»; sea 2 now 130, sea 3 would be 69 | PASS |
+| speed hint counts the sea-2 voyage | card «рейс 21.4 → 20.5 с»; sea 2 now 21.4 s, sea 3 would be 57.1 s | PASS |
+| warehouse keeps the bananas line (boats' route) and the pearls line (furthest sea) | бананы: 0 / 200; жемчуг: 0 / 504 | PASS |
+| with the bananas sold the line stays, at 0 | бананы: 0 / 200; жемчуг: 0 / 504 | PASS |
+
+The first try of this check ran in the Play the first-minutes pass had left
+open, with the client from before the warehouse change: the bananas line went
+away at 0 there. After Stop and Play it stays. Studio log: no warning or error
+from our code.

@@ -2,6 +2,9 @@ local Testkit = require("./testkit")
 local Ships = require("../src/shared/logic/Ships")
 local VoyageEvents = require("../src/shared/logic/VoyageEvents")
 local ProfileSchema = require("../src/shared/logic/ProfileSchema")
+local Warehouse = require("../src/shared/logic/Warehouse")
+local Gates = require("../src/shared/logic/Gates")
+local Shipyard = require("../src/shared/logic/Shipyard")
 local config = require("../src/shared/data/config")
 
 local t = Testkit.new("Ships")
@@ -283,6 +286,16 @@ local function sendAs(classId: string, seaId: number, cfg: any?)
 	return result
 end
 
+-- Cargo of a class sent to `seaId` even past its own sea: no voyage does
+-- that in stage 3 (a ship sails to its class's sea), but stage 4's sea
+-- choice will, and the rule is set now (owner, stage 3 plan).
+local function cargoAs(classId: string, seaId: number, cfg: any?): number
+	local data = fresh()
+	data.seaUnlocked = seaId
+	data.ships.ship_1.class = classId
+	return Ships.cargoUnits(data, data.ships.ship_1, seaId, cfg or config, ITEMS)
+end
+
 t:test("classForSea: the boat for seas 1-2, then one class per sea", function()
 	local expected = {
 		"boat",
@@ -316,13 +329,15 @@ t:test("a class gives r x k per minute in its own sea", function()
 end)
 
 t:test("beyond its own sea a class carries olderClassFactor as much per minute for each sea", function()
-	Testkit.expectEqual(sendAs("boat", 3).cargo, math.floor(R * 2 * OLDER + 1e-9), "boat in sea 3")
-	Testkit.expectEqual(sendAs("brig", 5).cargo, math.floor(R * k("brig") * 12 * OLDER + 1e-9), "brig in sea 5")
-	Testkit.expectEqual(sendAs("sloop", 5).cargo, math.floor(R * k("sloop") * 12 * OLDER ^ 2 + 1e-9), "two seas")
+	Testkit.expectEqual(cargoAs("boat", 3), math.floor(R * 2 * OLDER + 1e-9), "boat in sea 3")
+	Testkit.expectEqual(cargoAs("brig", 5), math.floor(R * k("brig") * 12 * OLDER + 1e-9), "brig in sea 5")
+	Testkit.expectEqual(cargoAs("sloop", 5), math.floor(R * k("sloop") * 12 * OLDER ^ 2 + 1e-9), "two seas")
 	-- Past the 60-minute voyage ceiling the rule is the same.
-	local line = sendAs("ship_of_the_line", 8)
-	Testkit.expectEqual(line.cargo, math.floor(R * k("ship_of_the_line") * 60 * OLDER + 1e-9), "line in sea 8")
-	Testkit.expectEqual(line.duration, 3600)
+	Testkit.expectEqual(
+		cargoAs("ship_of_the_line", 8),
+		math.floor(R * k("ship_of_the_line") * 60 * OLDER + 1e-9),
+		"line in sea 8"
+	)
 end)
 
 t:test("k multiplies a class's cargo", function()
@@ -331,17 +346,100 @@ t:test("k multiplies a class's cargo", function()
 	cfg.shipClasses.sloop = table.clone(config.shipClasses.sloop)
 	cfg.shipClasses.sloop.cargoFactor = 1.5
 	Testkit.expectEqual(sendAs("sloop", 3, cfg).cargo, math.floor(R * 1.5 * 2 + 1e-9))
-	Testkit.expectEqual(sendAs("sloop", 4, cfg).cargo, math.floor(R * 1.5 * 5 * OLDER + 1e-9))
+	Testkit.expectEqual(cargoAs("sloop", 4, cfg), math.floor(R * 1.5 * 5 * OLDER + 1e-9))
 end)
 
-t:test("a rule factor below 1 shrinks only the seas past a class's own", function()
-	local cfg = table.clone(config)
-	cfg.economy = table.clone(config.economy)
-	cfg.economy.olderClassFactor = 0.2
-	Testkit.expectEqual(sendAs("boat", 2, cfg).cargo, 63, "the boat's own seas keep the first ten minutes")
-	Testkit.expectEqual(sendAs("boat", 3, cfg).cargo, 33, "floor(84 x 2 x 0.2)")
-	Testkit.expectEqual(sendAs("boat", 4, cfg).cargo, 16, "two seas past its own: floor(84 x 5 x 0.2^2)")
-	Testkit.expectEqual(sendAs("sloop", 3, cfg).cargo, math.floor(R * k("sloop") * 2 + 1e-9))
+t:test("olderClassFactor is 0.2 (owner): it shrinks only the seas past a class's own", function()
+	Testkit.expectEqual(OLDER, 0.2)
+	Testkit.expectEqual(cargoAs("boat", 2), 63, "the boat's own seas keep the first ten minutes")
+	Testkit.expectEqual(cargoAs("boat", 3), 33, "floor(84 x 2 x 0.2)")
+	Testkit.expectEqual(cargoAs("boat", 4), 16, "two seas past its own: floor(84 x 5 x 0.2^2)")
+	Testkit.expectEqual(cargoAs("sloop", 3), math.floor(R * k("sloop") * 2 + 1e-9))
+end)
+
+-- Route (owner, stage 3 plan, part 1, decision 2): a ship sails to its
+-- class's sea, or the furthest open sea if that is nearer.
+t:test("the boat sails to sea 1 before gate 2 and to sea 2 after gates 2, 3 and 4", function()
+	local expected = { [1] = { 1, 28 }, [2] = { 2, 63 }, [3] = { 2, 63 }, [4] = { 2, 63 } }
+	for seaUnlocked, want in expected do
+		local sent = sendAs("boat", seaUnlocked)
+		Testkit.expectEqual(sent.seaId, want[1], `route with sea {seaUnlocked} open`)
+		Testkit.expectEqual(sent.cargo, want[2], `cargo with sea {seaUnlocked} open`)
+	end
+end)
+
+t:test("a sloop sails to sea 3, and stays there after gate 4", function()
+	for _, seaUnlocked in { 3, 4 } do
+		local sent = sendAs("sloop", seaUnlocked)
+		Testkit.expectEqual(sent.seaId, 3)
+		Testkit.expectEqual(sent.cargo, math.floor(R * k("sloop") * 2 + 1e-9))
+	end
+end)
+
+t:test("through the game's calls: gate 3, a rebuild into a sloop, then the sloop sails to 3 and boat 2 to 2", function()
+	local data = fresh()
+	data.seaUnlocked = 2
+	data.docks = 2
+	data.ships.ship_2 = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
+	data.coins = config.seas[3].gateCostToEnter + config.shipClasses.sloop.price
+	Testkit.expectTrue((Gates.unlock(data, 3, config)), "gate 3")
+	Testkit.expectTrue((Shipyard.rebuild(data, "sloop", config)), "rebuild")
+	Testkit.expectEqual(data.ships.ship_1.class, "sloop")
+	local _, sloop = Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
+	local _, boat = Ships.send(data, "ship_2", T0, calmRng, config, ITEMS)
+	Testkit.expectEqual(sloop.seaId, 3)
+	Testkit.expectEqual(sloop.cargo, math.floor(R * k("sloop") * 2 + 1e-9))
+	Testkit.expectEqual(boat.seaId, 2)
+	Testkit.expectEqual(boat.cargo, 63)
+end)
+
+t:test("a ship at sea when a gate opens comes back from the sea it left for", function()
+	local data = fresh()
+	data.seaUnlocked = 1
+	Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
+	data.seaUnlocked = 2
+	Testkit.expectEqual(data.ships.ship_1.voyage.seaId, 1)
+	Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
+	Testkit.expectEqual(data.warehouse.fish.units, 28)
+end)
+
+t:test("incomePerMinute: a boat in sea 2 at price 5 makes 63 / 45 x 60 x 5 = 420", function()
+	local data = fresh()
+	data.seaUnlocked = 2
+	local income = Ships.incomePerMinute(data, data.ships.ship_1, config, ITEMS, function(seaId)
+		return if seaId == 2 then 5 else 0
+	end)
+	Testkit.expectClose(income, 420, 1e-9)
+end)
+
+t:test("gate 2 ends the fish boost's income without a drop: 84 x 4.17 -> 420 (owner's invariant)", function()
+	local data = fresh()
+	-- Empty markets: fish 1, bananas 5, times the sale multiplier.
+	local function price(seaId: number): number
+		return config.seas[seaId].baseValue * Warehouse.saleMultiplier(data, seaId, T0, config)
+	end
+	local fish = Ships.fleetIncomePerMinute(data, config, ITEMS, price)
+	Testkit.expectClose(fish, 84 * config.ftue.boost, 1e-9)
+	Testkit.expectClose(fish, 350.28, 1e-9)
+	data.seaUnlocked = 2
+	local bananas = Ships.fleetIncomePerMinute(data, config, ITEMS, price)
+	Testkit.expectClose(bananas, 420, 1e-9)
+	Testkit.expectTrue(bananas >= fish, "income after gate 2 is not below the boosted fish")
+	data.flags.ftueBoostEnded = true
+	Testkit.expectClose(Ships.fleetIncomePerMinute(data, config, ITEMS, price), 420, 1e-9)
+end)
+
+t:test("the fleet's income does not change when gate 3 opens (owner's invariant)", function()
+	local data = fresh()
+	data.seaUnlocked = 2
+	data.ships.ship_2 = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
+	local function price(seaId: number): number
+		return config.seas[seaId].baseValue
+	end
+	local before = Ships.fleetIncomePerMinute(data, config, ITEMS, price)
+	data.seaUnlocked = 3
+	Testkit.expectClose(Ships.fleetIncomePerMinute(data, config, ITEMS, price), before, 1e-9)
+	Testkit.expectClose(before, 2 * 420, 1e-9)
 end)
 
 t:test("warehouse capacity: 200 in seas 1-2, three voyages of the sea's class from sea 3", function()

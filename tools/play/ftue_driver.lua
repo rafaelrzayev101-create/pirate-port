@@ -97,6 +97,7 @@ end
 
 local gate3Open = false
 pp.lastUnloadAt = 0
+pp.seenVoyage = {}
 -- Ships sent after 10:00 of play; the pass ends when one of them is claimed.
 local sentLate = {}
 local lateClaimed = false
@@ -115,6 +116,21 @@ local function step(d)
 	-- Voyages: claim one second after arrival, send right after.
 	for shipId, ship in d.ships do
 		local state = Ships.state(ship, now)
+		-- Stage 3 route (a ship sails to its class's sea): the sea of every
+		-- voyage that left after gate 3 opened goes to the log.
+		if sea >= 3 and pp.gate3At == nil then
+			pp.gate3At = now
+		end
+		local voyage = ship.voyage
+		if
+			voyage ~= nil
+			and pp.gate3At ~= nil
+			and voyage.departedAt >= math.floor(pp.gate3At) -- os.time() seconds
+			and pp.seenVoyage[shipId] ~= voyage.departedAt
+		then
+			pp.seenVoyage[shipId] = voyage.departedAt
+			log(string.format("after gate 3: %s (%s) sails to sea %d", shipId, ship.class, voyage.seaId))
+		end
 		-- A full warehouse refuses a claim: sell first (as a player would).
 		local resource = ship.voyage and config.seas[ship.voyage.seaId].resourceId
 		local stock = resource and d.warehouse[resource]

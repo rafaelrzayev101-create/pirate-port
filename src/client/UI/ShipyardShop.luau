@@ -110,7 +110,7 @@ local function cargoWith(data, ship, board: { id: string, variant: string }?): n
 	if board ~= nil then
 		probe.equipped.plank_1 = board
 	end
-	return Ships.cargoUnits(data, probe, data.seaUnlocked, config, items)
+	return Ships.cargoUnits(data, probe, Ships.routeSea(data, ship, config), config, items)
 end
 
 local function boardCard(data, order: number)
@@ -153,7 +153,8 @@ local function levelCards(data, order: number)
 	local nowCargo = cargoWith(data, ship, nil)
 	local nextData = table.clone(data)
 	nextData.upgrades = { [ship.class] = { cargo = levels.cargo + 1, speed = levels.speed } }
-	local nextCargo = Ships.cargoUnits(nextData, ship, data.seaUnlocked, config, items)
+	local route = Ships.routeSea(data, ship, config)
+	local nextCargo = Ships.cargoUnits(nextData, ship, route, config, items)
 	local interval = config.costCurve.milestoneInterval
 	local milestone = (levels.cargo + 1) % interval == 0
 	card(order + 1, {
@@ -173,9 +174,9 @@ local function levelCards(data, order: number)
 	})
 
 	local speedPrice = Shipyard.upgradePrice(data, ship.class, "speed", config)
-	local nowDuration = Ships.duration(data, ship, data.seaUnlocked, config, items)
+	local nowDuration = Ships.duration(data, ship, route, config, items)
 	nextData.upgrades = { [ship.class] = { cargo = levels.cargo, speed = levels.speed + 1 } }
-	local nextDuration = Ships.duration(nextData, ship, data.seaUnlocked, config, items)
+	local nextDuration = Ships.duration(nextData, ship, route, config, items)
 	card(order + 2, {
 		name = "Speed",
 		title = string.format(Strings.shipyard.speed, levels.speed),

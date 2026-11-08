@@ -251,6 +251,9 @@ local rebuilds = 0
 -- Departures with a speed item on board, and merges of a speed item (the
 -- sequences must reach both).
 local speedySends, speedyMerges = 0, 0
+-- Departures to a sea nearer than the furthest open one (a ship of an
+-- older class keeps its own sea): the route rule is exercised.
+local nearerRouteSends = 0
 -- Eggs bought with luck above 1 from a cook (the sequences must reach it).
 local luckyEggs = 0
 
@@ -380,8 +383,9 @@ local function runSequence(seed: number)
 		local luck = EggShop.luck(data, now, config, items)
 		Testkit.expectTrue(luck >= 1 and luck <= EggShop.MAX_LUCK, `{where}: luck {luck}`)
 		for shipId, ship in data.ships do
-			local with = Ships.duration(data, ship, data.seaUnlocked, config, items)
-			local without = Ships.duration(data, ship, data.seaUnlocked, config, {})
+			local route = Ships.routeSea(data, ship, config)
+			local with = Ships.duration(data, ship, route, config, items)
+			local without = Ships.duration(data, ship, route, config, {})
 			Testkit.expectTrue(with > 0 and with <= without + 1e-9, `{where}: {shipId} duration {with} vs {without}`)
 			if ship.voyage ~= nil then
 				Testkit.expectTrue(ship.voyage.duration > 0, `{where}: {shipId} voyage duration`)
@@ -559,6 +563,16 @@ local function runSequence(seed: number)
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
 			if name == "Voyage_Send" then
 				if Departures.sendWithRules(data, a1, now, rng, config, items) then
+					-- A ship sails to its class's sea, never past the furthest
+					-- open one (owner, stage 3 plan, part 1, decision 2).
+					local sentShip = data.ships[a1]
+					local voyageSea = sentShip.voyage.seaId
+					local classSea = config.shipClasses[sentShip.class].seaId
+					Testkit.expectEqual(voyageSea, math.min(classSea, data.seaUnlocked), `seed {seed}: route`)
+					Testkit.expectTrue(voyageSea <= data.seaUnlocked, `seed {seed}: sea {voyageSea} not open`)
+					if voyageSea < data.seaUnlocked then
+						nearerRouteSends += 1
+					end
 					if Ships.itemSpeed(data.ships[a1], items, config) > 0 then
 						speedySends += 1
 					end
@@ -677,6 +691,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
+	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 end)

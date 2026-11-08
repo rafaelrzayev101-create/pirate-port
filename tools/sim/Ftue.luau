@@ -165,14 +165,16 @@ function Ftue.simulate(opts: Options)
 		return FtueEvents.forcedDeparture(player.data, cfg)
 	end
 
-	local function grant(player, reward, t: number)
+	-- `seaId`: the voyage's sea for its chests, as the game passes it
+	-- (VoyageService); the furthest open sea otherwise (the crab).
+	local function grant(player, reward, t: number, seaId: number?)
 		return Rewards.grant(player.data, reward, {
 			rng = player.eggRng,
 			cfg = cfg,
 			eggs = eggs,
 			items = items,
 			now = T0 + t,
-			seaId = player.data.seaUnlocked,
+			seaId = seaId or player.data.seaUnlocked,
 		})
 	end
 
@@ -187,12 +189,12 @@ function Ftue.simulate(opts: Options)
 			if opts.design == "current" then
 				local chestId, scripted = FtueEvents.scriptedChest(data, V, cfg)
 				if chestId ~= nil then
-					grant(player, scripted, t)
+					grant(player, scripted, t, result.seaId)
 					player.marks.scriptedChestAt = t
 				end
 			end
 			if cfg.voyage.chestContents[result.event] ~= nil then
-				grant(player, Rewards.fromChest(result.event, V, player.rng, cfg), t)
+				grant(player, Rewards.fromChest(result.event, V, player.rng, cfg), t, result.seaId)
 			end
 		end
 		-- The first sale is the server's (config), later ones the player's.
@@ -203,7 +205,28 @@ function Ftue.simulate(opts: Options)
 		)
 	end
 
+	-- Coins per unit now in sea `seaId`: market price times the sale
+	-- multiplier (ftueBoost on fish until its end).
+	local function priceOf(player, t: number)
+		local data = player.data
+		return function(seaId: number): number
+			local sea = cfg.seas[seaId]
+			local S = if Warehouse.marketScope(sea.resourceId, cfg) == "player"
+				then Warehouse.ownSupply(data, sea.resourceId, T0 + t, cfg)
+				else supply(sea.resourceId, t)
+			return Market.price(S, sea.baseValue, cfg.market.K)
+				* Warehouse.saleMultiplier(data, seaId, T0 + math.floor(t), cfg)
+		end
+	end
+
+	-- The fleet's coins per minute on its routes (owner's invariant, stage
+	-- 3 plan, part 1, decision 2).
+	local function fleetIncome(player, t: number): number
+		return Ships.fleetIncomePerMinute(player.data, cfg, items, priceOf(player, t))
+	end
+
 	local function sellAll(player, t: number)
+		local boostOn = not player.data.flags.ftueBoostEnded
 		for _, sea in cfg.seas do
 			if Warehouse.stock(player.data, sea.resourceId) > 0 then
 				local serverS = supply(sea.resourceId, t)
@@ -212,6 +235,17 @@ function Ftue.simulate(opts: Options)
 					market[sea.resourceId] = { S = result.newServerS, at = t }
 				end
 			end
+		end
+		-- The boost just ended: income with and without it on the same
+		-- market, and the fish left to sell without it.
+		if boostOn and player.data.flags.ftueBoostEnded then
+			local data = player.data
+			local after = fleetIncome(player, t)
+			data.flags.ftueBoostEnded = false
+			local before = fleetIncome(player, t)
+			data.flags.ftueBoostEnded = true
+			player.marks.incomeBoostEnd = { before = before, after = after }
+			player.marks.fishAtBoostEnd = Warehouse.stock(data, cfg.seas[1].resourceId)
 		end
 	end
 
@@ -232,30 +266,15 @@ function Ftue.simulate(opts: Options)
 	-- SPEC_SYSTEMS §1 rule on the game's own modules: of the affordable
 	-- sea-2 purchases (cargo level, speed level, a board for boat 2), the
 	-- one that brings the gate soonest, if any brings it sooner at all.
-	-- Income is the fleet's cargo at the current market price per second.
+	-- Income is the fleet's coins per minute on its routes (Ships.routeSea).
 	-- Each purchase is tried on a copy of the profile with the game's own
 	-- Shipyard call, so the board lands where the game puts it.
 	local function greedyPick(player, t: number): string?
 		local data = player.data
-		local sea = data.seaUnlocked
-		local gate = cfg.seas[sea + 1].gateCostToEnter
-		local resourceId = cfg.seas[sea].resourceId
-		local S = if Warehouse.marketScope(resourceId, cfg) == "player"
-			then Warehouse.ownSupply(data, resourceId, T0 + t, cfg)
-			else supply(resourceId, t)
-		local price = Market.price(S, cfg.seas[sea].baseValue, cfg.market.K)
+		local gate = cfg.seas[data.seaUnlocked + 1].gateCostToEnter
+		local prices = priceOf(player, t)
 		local function income(profile): number
-			local total = 0
-			for _, ship in profile.ships do
-				total += Ships.cargoUnits(profile, ship, sea, cfg, items) * price / Ships.duration(
-					profile,
-					ship,
-					sea,
-					cfg,
-					items
-				)
-			end
-			return total
+			return Ships.fleetIncomePerMinute(profile, cfg, items, prices)
 		end
 		local base = income(data)
 		local remaining = gate - data.coins
@@ -396,8 +415,10 @@ function Ftue.simulate(opts: Options)
 		local gate = cfg.seas[nextSea]
 		local affordable = gate ~= nil and gate.gateCostToEnter ~= nil and data.coins >= gate.gateCostToEnter
 		if held(player, "gateWait", affordable, t, timing.gateActionSeconds) then
+			local before = fleetIncome(player, t)
 			if Gates.unlock(data, nextSea, cfg) then
 				marks[`gate{nextSea}At`] = t
+				marks[`incomeGate{nextSea}`] = { before = before, after = fleetIncome(player, t) }
 				marks.gateWait = nil
 			end
 		elseif not affordable and data.seaUnlocked == 2 then
@@ -448,6 +469,9 @@ end
 -- one per player who got that far; `fights`: when the crab was beaten.
 function Ftue.distribution(opts: Options, seeds: number)
 	local out = { gate2 = {}, gate3 = {}, powers = {}, fights = {}, chests = {} }
+	-- Owner's invariant: the least "after / before" income ratio of each
+	-- event over every player, and the most fish left when the boost ends.
+	local income = { incomeGate2 = math.huge, incomeBoostEnd = math.huge, incomeGate3 = math.huge, fish = 0 }
 	for seed = 1, seeds do
 		local run = table.clone(opts)
 		run.seed = seed
@@ -463,11 +487,21 @@ function Ftue.distribution(opts: Options, seeds: number)
 			if result.marks.scriptedChestAt ~= nil then
 				table.insert(out.chests, result.marks.scriptedChestAt)
 			end
+			for key in income do
+				local event = result.marks[key]
+				if event ~= nil then
+					income[key] = math.min(income[key], event.after / event.before)
+				elseif key ~= "fish" then
+					income[key] = -1 -- the event never happened: fail
+				end
+			end
+			income.fish = math.max(income.fish, result.marks.fishAtBoostEnd or 0)
 		end
 	end
 	for _, list in out do
 		table.sort(list)
 	end
+	out.income = income
 	return out
 end
 
@@ -611,6 +645,23 @@ function Ftue.run()
 	local crowd2Inside, crowd2Text = crowdGate(2, crowd.gate2, gate2Median, GATE2_TARGET, GATE2_TOLERANCE)
 	local crowd3Inside, crowd3Text = crowdGate(3, crowd.gate3, gate3Median, GATE3_TARGET, GATE3_TOLERANCE)
 	local crowdInside = crowd2Inside and crowd3Inside
+	-- Owner's invariant (stage 3 plan, part 1, decision 2): coins per minute
+	-- never drop at a gate or when ftueBoost ends, alone and in a crowd.
+	local function incomeText(dist): (boolean, string)
+		local i = dist.income
+		local ok = i.incomeGate2 >= 1 - 1e-9 and i.incomeBoostEnd >= 1 - 1e-9 and i.incomeGate3 >= 1 - 1e-9
+		return ok,
+			string.format(
+				"gate 2 x%.2f, boost end x%.2f, gate 3 x%.2f; fish left at the boost end %d",
+				i.incomeGate2,
+				i.incomeBoostEnd,
+				i.incomeGate3,
+				i.fish
+			)
+	end
+	local incomeAloneOk, incomeAloneText = incomeText(current)
+	local incomeCrowdOk, incomeCrowdText = incomeText(crowd)
+	local incomeOk = incomeAloneOk and incomeCrowdOk
 
 	local function verdict(ok: boolean): string
 		return if ok then "PASS" else "FAIL"
@@ -710,6 +761,17 @@ function Ftue.run()
 			verdict(crowdInside)
 		),
 		string.format(
+			"| Income does not drop (least after / before over every player): one player | %s | >= x1.00 | %s |",
+			incomeAloneText,
+			verdict(incomeAloneOk)
+		),
+		string.format(
+			"| Income does not drop: %d newcomers on one server | %s | >= x1.00 | %s |",
+			CHECKED_CROWD,
+			incomeCrowdText,
+			verdict(incomeCrowdOk)
+		),
+		string.format(
 			"| Config holds the tuned values | boost %s, board %d, chest %.2f V | boost %s, board %d, chest %.2f V | %s |",
 			tostring(boost),
 			boardPrice,
@@ -719,6 +781,8 @@ function Ftue.run()
 			tunedMultiple,
 			verdict(tuned)
 		),
+		"",
+		"Owner's income invariant (stage 3 plan, part 1, decision 2): coins per minute on the fleet's routes right before and right after each event, on the same market. Gate 2 carries the boost condition (boosted fish before, bananas without the boost after); the boost-end row is equal by definition (no route leads to sea 1 by then) and shows the fish left to sell without the boost; gate 3 guards the route rule.",
 		"",
 		"## Before and after the owner's decision",
 		"",
@@ -973,7 +1037,7 @@ function Ftue.run()
 	table.insert(lines, string.format("Chosen: %.2f V, gate 3 at %s.", tunedMultiple, clock(tunedGate3)))
 	table.insert(lines, "")
 
-	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk and crowdInside
+	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk and crowdInside and incomeOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")
 	return { markdown = table.concat(lines, "\n"), passed = passed }

@@ -160,8 +160,47 @@ function Ships.duration(data, ship, seaId: number, cfg, itemDefs: { [string]: It
 	return byLevel / (1 + Ships.itemSpeed(ship, itemDefs, cfg))
 end
 
--- Departs `shipId` to the furthest open sea. `forcedEvent` (Studio test
--- tool only) replaces the rolled outcome without touching chest pity.
+-- The sea a ship sails to: its class's own sea, or the furthest open sea
+-- if that is nearer (owner, stage 3 plan, part 1, decision 2). A boat
+-- keeps sailing to sea 2 after gate 3; only a new class goes further.
+function Ships.routeSea(data, ship, cfg): number
+	local def = cfg.shipClasses[ship.class]
+	assert(def ~= nil, `unknown ship class {ship.class}`)
+	return math.min(def.seaId, data.seaUnlocked)
+end
+
+-- Coins a minute from a ship's next voyages on its route. `priceOf(seaId)`
+-- is the caller's coins per unit there now: the market price times any
+-- sale multiplier (ftueBoost, coins boost).
+function Ships.incomePerMinute(
+	data,
+	ship,
+	cfg,
+	itemDefs: { [string]: ItemDef },
+	priceOf: (seaId: number) -> number
+): number
+	local seaId = Ships.routeSea(data, ship, cfg)
+	local units = Ships.cargoUnits(data, ship, seaId, cfg, itemDefs)
+	return units / Ships.duration(data, ship, seaId, cfg, itemDefs) * 60 * priceOf(seaId)
+end
+
+-- The fleet's income: the sum over its ships (owner, stage 3 plan).
+function Ships.fleetIncomePerMinute(
+	data,
+	cfg,
+	itemDefs: { [string]: ItemDef },
+	priceOf: (seaId: number) -> number
+): number
+	local total = 0
+	for _, ship in data.ships do
+		total += Ships.incomePerMinute(data, ship, cfg, itemDefs, priceOf)
+	end
+	return total
+end
+
+-- Departs `shipId` to its route sea (Ships.routeSea). `forcedEvent`
+-- (Studio test tool only) replaces the rolled outcome without touching
+-- chest pity.
 function Ships.send(
 	data,
 	shipId: string,
@@ -178,7 +217,7 @@ function Ships.send(
 	if Ships.state(ship, now) ~= "Idle" then
 		return false, "not_idle"
 	end
-	local seaId = data.seaUnlocked
+	local seaId = Ships.routeSea(data, ship, cfg)
 	local event
 	if forcedEvent ~= nil then
 		event = forcedEvent
