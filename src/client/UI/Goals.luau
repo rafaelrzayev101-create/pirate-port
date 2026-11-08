@@ -80,6 +80,9 @@ local function goalText(goal, data): string
 		return string.format(texts.at_sea, goal.secondsLeft or 0)
 	elseif goal.id == "dock_building" then
 		return string.format(texts.dock_building, clock(goal.secondsLeft or 0))
+	elseif goal.id == "rebuild" or goal.id == "save_for_rebuild" then
+		local key = if goal.waiting then "save_for_rebuild_waiting" else goal.id
+		return string.format(texts[key], Strings.shipClassesLower[goal.classId] or "")
 	end
 	return texts[goal.id] or goal.id
 end

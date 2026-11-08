@@ -128,4 +128,75 @@ t:test("goals after the gate: dock countdown, crab, merge, then gate / pity", fu
 	Testkit.expectEqual(goalOf(data).id, "pity", "pity 400/459 beats gate 5K/10K")
 end)
 
+-- The rebuild goals (stage 3 plan, part 1, decision 4).
+local function seaThree(coins: number)
+	local data = ProfileSchema.template()
+	data.flags.onboardingStep = 10
+	data.seaUnlocked = 3
+	data.docks = 2
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	data.coins = coins
+	return data
+end
+
+t:test("sea 3 with 2 000 coins and the boats docked: rebuild, arrow at the shipyard", function()
+	local goal = goalOf(seaThree(2000))
+	Testkit.expectEqual(goal.id, "rebuild")
+	Testkit.expectEqual(goal.classId, "sloop")
+	Testkit.expectEqual(goal.action.kind, "open_shop")
+	Testkit.expectEqual(goal.arrow, "Shipyard")
+end)
+
+t:test("sea 3 with 500 coins: save for the sloop at 0.25, ahead of gate 4 and the guarantee", function()
+	local data = seaThree(500)
+	data.pity.egg_s1_basic = 450
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "save_for_rebuild")
+	Testkit.expectEqual(goal.classId, "sloop")
+	Testkit.expectClose(goal.progress, 0.25, 1e-12)
+	Testkit.expectEqual(goal.current, 500)
+	Testkit.expectEqual(goal.target, 2000)
+	Testkit.expectEqual(goal.waiting, false)
+end)
+
+t:test("the coins are there but both boats are at sea: save_for_rebuild, full, waiting", function()
+	local data = seaThree(3000)
+	for _, ship in data.ships do
+		ship.voyage = { seaId = 2, departedAt = NOW - 5, duration = 45, cargo = 63, event = "nothing" }
+	end
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "save_for_rebuild")
+	Testkit.expectEqual(goal.progress, 1)
+	Testkit.expectEqual(goal.waiting, true)
+end)
+
+t:test("a ready merge comes before the rebuild", function()
+	local data = seaThree(2000)
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	data.inventory.plank_pine = { normal = 2, gold = 0, rainbow = 0 }
+	Testkit.expectEqual(goalOf(data).id, "merge")
+end)
+
+t:test("a boat back with its cargo on board is away too: save_for_rebuild, waiting", function()
+	local data = seaThree(3000)
+	for _, ship in data.ships do
+		-- Arrived (Ready), not yet unloaded.
+		ship.voyage = { seaId = 2, departedAt = NOW - 100, duration = 45, cargo = 63, event = "nothing" }
+	end
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "save_for_rebuild")
+	Testkit.expectEqual(goal.waiting, true)
+end)
+
+t:test("no rebuild goal when the new class would earn less than the levelled boat", function()
+	local data = seaThree(5000)
+	local cfg = table.clone(config)
+	cfg.shipClasses = table.clone(config.shipClasses)
+	cfg.shipClasses.sloop = table.clone(config.shipClasses.sloop)
+	cfg.shipClasses.sloop.cargoFactor = 0.05 -- 84 x 0.05 x 25 = 105 coins a minute
+	data.upgrades.boat = { cargo = 50, speed = 0 } -- 84 x 4 x 5 = 1 680
+	local goal = Onboarding.goal(data, cfg, items, { now = NOW })
+	Testkit.expectEqual(goal.id, "gate")
+end)
+
 return t

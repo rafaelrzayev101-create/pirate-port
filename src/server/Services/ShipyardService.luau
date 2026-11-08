@@ -1,6 +1,7 @@
--- Shipyard_Buy (goods; buildings and classes come later) and Ship_Upgrade
--- (SPEC_SYSTEMS §9) over the pure Shipyard module. The server prices
--- everything; the client only names what it wants.
+-- Shipyard_Buy (goods, buildings and the rebuild into a ship class) and
+-- Ship_Upgrade (SPEC_SYSTEMS §9) over the pure Shipyard module. The server
+-- prices everything and picks the ship; the client only names what it
+-- wants.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -46,6 +47,30 @@ local function buyGoods(player: Player, goodsId: string): (boolean, string?, boo
 	return true
 end
 
+-- Rebuilds the first docked ship below the furthest sea's class into it
+-- (stage 3 plan, part 1, decision 4): one update, then the dock's model is
+-- built again for the new class.
+local function rebuild(player: Player, classId: string): (boolean, string?, boolean?)
+	local ok, result, invalid = PlayerData.update(player, function(data)
+		return Shipyard.rebuild(data, classId, config)
+	end)
+	if ok == nil then
+		return false, "not_loaded"
+	end
+	if not ok then
+		if not invalid then
+			refused(player, result)
+		end
+		return false, result, invalid
+	end
+	PlotService.syncPlot(player)
+	PlayerData.pushEvent(
+		player,
+		{ kind = "purchase", what = "class", classId = result.classId, shipId = result.shipId, from = result.from }
+	)
+	return true
+end
+
 local function upgrade(player: Player, shipId: string, track: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
 		return Shipyard.upgrade(data, shipId, track, config)
@@ -87,6 +112,9 @@ function ShipyardService.init()
 	Remotes.handle("Shipyard_Buy", function(player, id)
 		if config.shipyard.goods[id] ~= nil then
 			return buyGoods(player, id)
+		end
+		if config.shipClasses[id] ~= nil then
+			return rebuild(player, id)
 		end
 		local building = buildingHandlers[id]
 		if building ~= nil then

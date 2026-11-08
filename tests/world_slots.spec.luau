@@ -4,7 +4,7 @@ local worldSlots = require("../src/shared/data/worldSlots")
 
 local t = Testkit.new("WorldSlots")
 
-t:test("every plot slot is in the build order once, and no part name is required twice", function()
+t:test("every plot slot is in the build order once; no part name is required twice on a plot", function()
 	local inOrder = {}
 	for _, name in worldSlots.plotOrder do
 		Testkit.expectTrue(worldSlots.plot[name] ~= nil, `{name} in plotOrder has no slot`)
@@ -14,14 +14,35 @@ t:test("every plot slot is in the build order once, and no part name is required
 	for name in worldSlots.plot do
 		Testkit.expectTrue(inOrder[name], `{name} is missing from plotOrder`)
 	end
+	-- Plot anchors are found by name across the plot, so each is one part;
+	-- a ship model is one per class (Boat_1, Ship_<classId>) and they share
+	-- part names (Hull), but none may take a plot anchor's name.
 	local seen = {}
+	for slot, def in worldSlots.plot do
+		for _, part in def.required do
+			Testkit.expectEqual(seen[part], nil, `{part} required by {seen[part]} and {slot}`)
+			seen[part] = slot
+		end
+	end
 	for _, group in { worldSlots.plot, worldSlots.boats } do
-		for slot, def in group do
+		for slot in group do
 			Testkit.expectTrue(string.sub(slot, 1, #worldSlots.townPrefix) ~= worldSlots.townPrefix)
-			for _, part in def.required do
-				Testkit.expectEqual(seen[part], nil, `{part} required by {seen[part]} and {slot}`)
-				seen[part] = slot
-			end
+		end
+	end
+	for slot, def in worldSlots.boats do
+		for _, part in def.required do
+			Testkit.expectEqual(seen[part], nil, `{part} of {slot} is also a plot anchor of {seen[part]}`)
+		end
+	end
+end)
+
+t:test("every class of seas 3-8 has its ship slot Ship_<classId>; the boat has Boat_1", function()
+	local config = require("../src/shared/data/config")
+	for classId, def in config.shipClasses do
+		if classId == "boat" then
+			Testkit.expectTrue(worldSlots.boats.Boat_1 ~= nil)
+		elseif not def.future then
+			Testkit.expectTrue(worldSlots.boats[`Ship_{classId}`] ~= nil, `no slot Ship_{classId}`)
 		end
 	end
 end)

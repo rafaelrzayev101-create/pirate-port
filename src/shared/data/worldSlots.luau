@@ -18,6 +18,18 @@ local worldSlots = {
 	boats = {
 		-- Sail and Flag: named for later use, no code reads them yet.
 		Boat_1 = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
+		-- The classes of seas 3+ (stage 3 plan, part 1, decision 4); the
+		-- same parts as the boat. Without a model a ship from simple parts.
+		Ship_sloop = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
+		Ship_brig = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
+		Ship_frigate = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
+		Ship_galleon = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
+		Ship_ship_of_the_line = {
+			required = { "Hull" },
+			optional = { "HullTrim", "Sail", "Flag" },
+			primaryPart = "Hull",
+		},
+		Ship_flagship = { required = { "Hull" }, optional = { "HullTrim", "Sail", "Flag" }, primaryPart = "Hull" },
 	},
 	-- The town: every model whose name starts with this, placed once at
 	-- its own saved position.

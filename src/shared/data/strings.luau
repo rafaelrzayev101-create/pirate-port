@@ -41,6 +41,18 @@ strings.shipClasses = {
 	flagship = "Флагман",
 }
 
+-- The same names in lower case, inside a sentence ("Перестрой корабль в
+-- шлюп", "Копи на шлюп", "его возит шлюп"): for these masculine names the
+-- nominative and the accusative are the same word.
+strings.shipClassesLower = {
+	sloop = "шлюп",
+	brig = "бриг",
+	frigate = "фрегат",
+	galleon = "галеон",
+	ship_of_the_line = "линкор",
+	flagship = "флагман",
+}
+
 -- One resource per sea for now (config.seas[n].resourceId).
 strings.resources = {
 	fish = "рыба",
@@ -94,6 +106,9 @@ strings.refused = {
 	already_defeated = "Этот босс уже побеждён",
 	not_enough_copies = "Для слияния не хватает копий",
 	not_enough_stock = "Столько на складе нет",
+	ship_at_sea = "Корабль в рейсе — перестройка только у причала",
+	already_class = "Все корабли уже этого класса",
+	class_outdated = "Верфь обновилась — выбери снова",
 }
 
 strings.shipyard = {
@@ -103,6 +118,12 @@ strings.shipyard = {
 	boardEffect = "+%d%% груза · +%d за рейс",
 	boardLimit = "Все корпуса с досками",
 	levelsTitle = "Лодки: уровни (на все лодки)",
+	levelsTitleClass = "%s: уровни (на все корабли класса)",
+	rebuildTitle = "Перестроить корабль %d в %s",
+	rebuildEffect = "доход %s → %s монет/мин",
+	rebuildAtSea = "в рейсе",
+	rebuildUnload = "разгрузи",
+	rebuilt = "Корабль перестроен в %s",
 	cargo = "Груз · ур. %d",
 	speed = "Скорость · ур. %d",
 	cargoEffect = "%d → %d за рейс",
@@ -201,6 +222,9 @@ strings.gates = {
 	open = "Открыть",
 	opened = "Открыто море: %s!",
 	resourceLine = "Новый товар: %s, ценнее в 5 раз",
+	-- From gate 3 the old ships keep their sea: the new one's goods come
+	-- with its class (stage 3 plan, part 1, decision 2).
+	resourceLineClass = "Новый товар: %s, ценнее в 5 раз — его возит %s",
 	upgradesUnlocked = "На верфи открылись уровни груза и скорости",
 }
 
@@ -233,6 +257,9 @@ strings.goals = {
 	unloading = "Груз едет на склад",
 	buy_board = "Купи доски на верфи",
 	save_for_board = "Копи на доски",
+	rebuild = "Перестрой корабль в %s",
+	save_for_rebuild = "Копи на %s",
+	save_for_rebuild_waiting = "Копи на %s · ждёт возврата",
 	free_egg = "Открой бесплатное яйцо",
 	equip = "Надень находку",
 	gate = "Ворота: %s",

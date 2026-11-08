@@ -334,6 +334,39 @@ t:test("after a rebuild cargo goes by the new class's levels: the old milestones
 	Testkit.expectEqual(sloopCargo, math.floor(Ships.baseCargo("sloop", 3, config) + 1e-9), "level 0, no x2")
 end)
 
+t:test("rebuildIncome: a boat in sea 2 makes 420 a minute, as a sloop in sea 3 168k / 2 x 25", function()
+	local data = atSea(3, 2000)
+	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local before, after = Shipyard.rebuildIncome(data, offer, config, items)
+	Testkit.expectClose(before, 63 / 45 * 60 * 5, 1e-9)
+	local k = config.shipClasses.sloop.cargoFactor
+	Testkit.expectClose(after, math.floor(84 * k * 2 + 1e-9) / 120 * 60 * 25, 1e-9)
+	Testkit.expectEqual(data.coins, 2000, "a look, not a purchase")
+	Testkit.expectEqual(data.ships.ship_1.class, "boat")
+end)
+
+t:test("rebuildIncome counts the empty-market price and the new class's levels and the ship's items", function()
+	local data = atSea(3, 2000)
+	data.upgrades.sloop = { cargo = 25, speed = 0 }
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local _, after = Shipyard.rebuildIncome(data, offer, config, items)
+	local k = config.shipClasses.sloop.cargoFactor
+	local cargo = math.floor(84 * k * 2 * 1.25 * 2 + 1e-9)
+	Testkit.expectClose(after, cargo / 120 * 60 * config.seas[3].baseValue, 1e-9)
+end)
+
+t:test("rebuildIncome: the boat's speed levels stay with the boat, the sloop sails at its own", function()
+	local data = atSea(3, 2000)
+	data.upgrades.boat = { cargo = 0, speed = 10 }
+	data.upgrades.sloop = { cargo = 0, speed = 5 }
+	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local before, after = Shipyard.rebuildIncome(data, offer, config, items)
+	Testkit.expectClose(before, 63 / 22.5 * 60 * 5, 1e-9, "45 s / (1 + 0.1 x 10)")
+	local k = config.shipClasses.sloop.cargoFactor
+	Testkit.expectClose(after, math.floor(168 * k + 1e-9) / 80 * 60 * 25, 1e-9, "120 s / (1 + 0.1 x 5)")
+end)
+
 t:test("every class has its slot ids; each class has every slot of the class before it", function()
 	-- The table of decision 1 (stage 3 plan, part 1): plank, mast, sail, cannon, crew.
 	local expected = {

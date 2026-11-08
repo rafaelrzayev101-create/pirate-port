@@ -1,7 +1,9 @@
--- The shipyard shop: boards (goods) and, from sea 2, the class cargo and
--- speed levels. Every card shows what the purchase gives right now
--- ("+25% груза · +7 за рейс", "рейс 45 → 41 с"); prices come from the
--- same shared modules the server charges with (Shipyard, CostCurve).
+-- The shipyard shop: boards (goods), from sea 3 the rebuild into the sea's
+-- class, and from sea 2 the cargo and speed levels of every class in the
+-- fleet (the furthest sea's class first). Every card shows what the
+-- purchase gives right now ("+25% груза · +7 за рейс", "рейс 45 → 41 с",
+-- "доход 420 → 2.7K монет/мин"); prices come from the same shared modules
+-- the server charges with (Shipyard, CostCurve).
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +27,13 @@ local make = Build.make
 local ShipyardShop = {}
 
 local panel: Panel.PanelHandle
+-- A rebuild was asked for and the server has not answered yet: the button
+-- takes no second press (two boats below the class would both be rebuilt).
+-- The server's answer clears it -- the purchase, or a refusal of a rebuild
+-- -- and, if no answer comes (a throttled request), so does a 3 s timeout.
+local rebuildPending = false
+local pendingToken = 0
+local REBUILD_REFUSALS = { ship_at_sea = true, already_class = true, class_outdated = true, not_enough_coins = true }
 
 local function text(props: { [string]: any }): TextLabel
 	local base = {
@@ -99,8 +108,45 @@ local function header(order: number, title: string)
 	})
 end
 
-local function firstShipId(data): string?
-	return Shipyard.shipOrder(data.ships)[1]
+-- The rebuild into the furthest sea's class (stage 3 plan, part 1,
+-- decision 4): the ship's coins a minute now and after, at the empty-market
+-- price; inactive with "в рейсе" / "разгрузи" while the ship is away.
+local function rebuildCard(data, order: number)
+	local offer = Shipyard.rebuildOffer(data, config, State.gameNow())
+	if offer == nil then
+		return
+	end
+	local before, after = Shipyard.rebuildIncome(data, offer, config, items)
+	local index = table.find(Shipyard.shipOrder(data.ships), offer.shipId) or 1
+	local effect = string.format(Strings.shipyard.rebuildEffect, NumberFormat.short(before), NumberFormat.short(after))
+	if offer.blocker == "ship_at_sea" then
+		local back = Ships.state(data.ships[offer.shipId], State.gameNow()) == "Ready"
+		effect ..= " · " .. (if back then Strings.shipyard.rebuildUnload else Strings.shipyard.rebuildAtSea)
+	end
+	card(order, {
+		name = "Rebuild",
+		title = string.format(Strings.shipyard.rebuildTitle, index, Strings.shipClassesLower[offer.classId] or ""),
+		effect = effect,
+		color = Theme.shipyard.cargo,
+		buttonText = NumberFormat.short(offer.price),
+		enabled = offer.blocker == nil and not rebuildPending,
+		-- While the answer is on its way a press says nothing.
+		reason = if rebuildPending
+			then nil
+			else Strings.refused[offer.blocker or ""] or Strings.refused.not_enough_coins,
+		onBuy = function()
+			rebuildPending = true
+			pendingToken += 1
+			local token = pendingToken
+			State.send("Shipyard_Buy", offer.classId)
+			task.delay(3, function()
+				if rebuildPending and pendingToken == token then
+					rebuildPending = false
+					ShipyardShop.refresh()
+				end
+			end)
+		end,
+	})
 end
 
 -- Cargo the next voyage of `ship` would carry, with an optional board
@@ -140,14 +186,17 @@ local function boardCard(data, order: number)
 	})
 end
 
-local function levelCards(data, order: number)
-	local shipId = firstShipId(data)
-	if shipId == nil then
-		return
-	end
+-- Cargo and speed levels of the class of `shipId` (levels belong to the
+-- class and act on all its ships).
+local function levelCards(data, shipId: string, order: number)
 	local ship = data.ships[shipId]
 	local levels = data.upgrades[ship.class] or { cargo = 0, speed = 0 }
-	header(order, Strings.shipyard.levelsTitle)
+	header(
+		order,
+		if ship.class == "boat"
+			then Strings.shipyard.levelsTitle
+			else string.format(Strings.shipyard.levelsTitleClass, Strings.shipClasses[ship.class] or ship.class)
+	)
 
 	local cargoPrice = Shipyard.upgradePrice(data, ship.class, "cargo", config)
 	local nowCargo = cargoWith(data, ship, nil)
@@ -158,7 +207,7 @@ local function levelCards(data, order: number)
 	local interval = config.costCurve.milestoneInterval
 	local milestone = (levels.cargo + 1) % interval == 0
 	card(order + 1, {
-		name = "Cargo",
+		name = "Cargo_" .. ship.class,
 		title = string.format(Strings.shipyard.cargo, levels.cargo),
 		effect = string.format(Strings.shipyard.cargoEffect, nowCargo, nextCargo) .. " · " .. (if milestone
 			then Strings.shipyard.milestone
@@ -178,7 +227,7 @@ local function levelCards(data, order: number)
 	nextData.upgrades = { [ship.class] = { cargo = levels.cargo, speed = levels.speed + 1 } }
 	local nextDuration = Ships.duration(nextData, ship, route, config, items)
 	card(order + 2, {
-		name = "Speed",
+		name = "Speed_" .. ship.class,
 		title = string.format(Strings.shipyard.speed, levels.speed),
 		effect = string.format(
 			Strings.shipyard.speedEffect,
@@ -209,8 +258,24 @@ function ShipyardShop.refresh()
 		return
 	end
 	boardCard(data, 1)
+	rebuildCard(data, 2)
 	if Shipyard.upgradesUnlocked(data, config) then
-		levelCards(data, 10)
+		-- One block per class in the fleet, the furthest sea's class first,
+		-- through the first ship of that class in dock order.
+		local byClass, classes = {}, {}
+		for _, shipId in Shipyard.shipOrder(data.ships) do
+			local class = data.ships[shipId].class
+			if byClass[class] == nil then
+				byClass[class] = shipId
+				table.insert(classes, class)
+			end
+		end
+		table.sort(classes, function(a, b)
+			return config.shipClasses[a].seaId > config.shipClasses[b].seaId
+		end)
+		for index, class in classes do
+			levelCards(data, byClass[class], 10 * index)
+		end
 	end
 end
 
@@ -242,11 +307,25 @@ function ShipyardShop.init()
 		ShipyardShop.refresh()
 	end)
 	State.onEvent(function(event)
+		if event.kind == "refused" and rebuildPending and REBUILD_REFUSALS[event.reason] then
+			-- The server refused the rebuild: the button works again.
+			rebuildPending = false
+			ShipyardShop.refresh()
+			return
+		end
 		if event.kind ~= "purchase" then
 			return
 		end
 		Juice.play("chime")
 		Juice.flash(Theme.gold, 0.25)
+		if event.what == "class" then
+			-- The state listeners ran before this event, while the flag was
+			-- still up: draw the window again for the next ship's row.
+			rebuildPending = false
+			ShipyardShop.refresh()
+			Juice.toast(string.format(Strings.shipyard.rebuilt, Strings.shipClassesLower[event.classId] or ""))
+			return
+		end
 		Juice.toast(if event.what == "goods" then Strings.shipyard.boughtBoard else Strings.shipyard.upgraded)
 	end)
 end

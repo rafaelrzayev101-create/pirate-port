@@ -1,0 +1,90 @@
+-- Play check through Studio's MCP (execute_luau on the Client), stage 3
+-- part 1 commit 3: do the longest rebuild goals still read on the goal bar?
+-- The bar's text is TextScaled, so a long line shrinks instead of being
+-- cut. This clones the bar's own text and value labels, sizes them as the
+-- bar lays them out (GoalBar: frame 0.5 of the screen width, 0.46 on a
+-- touch screen; the text is the frame less 24 px, less 128 more with an
+-- action button) for the Studio window sizes of the plan and the phone,
+-- sets the longest texts and reads the rendered height. The clones are
+-- removed again; nothing in the game changes.
+--   python3 tools/play/run_goal_lines.py
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
+local gui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+
+local MIN_TEXT = 14
+local bar = gui:FindFirstChild("GoalBar", true)
+if bar == nil then
+	return "FAIL: no goal bar"
+end
+local label = bar:FindFirstChild("Text") :: TextLabel
+local value = bar:FindFirstChild("Value", true) :: TextLabel
+if label == nil or value == nil then
+	return "FAIL: goal bar without its Text or Value label"
+end
+
+-- The longest class name in its in-sentence form.
+local longest = ""
+for _, name in Strings.shipClassesLower do
+	if utf8.len(name) > utf8.len(longest) then
+		longest = name
+	end
+end
+local cases = {
+	{ text = string.format(Strings.goals.save_for_rebuild_waiting, longest), action = false },
+	{ text = string.format(Strings.goals.save_for_rebuild, longest), action = false },
+	{ text = string.format(Strings.goals.rebuild, longest), action = true },
+}
+local widths = {
+	{ name = "1437x561", frame = 0.5 * 1437 },
+	{ name = "1272x383", frame = 0.5 * 1272 },
+	{ name = "phone 667x375", frame = 0.46 * 667 },
+}
+
+local lines = { "| Window | Text | Label width, px | Line height, px | OK |", "| --- | --- | --- | --- | --- |" }
+local failures = 0
+local clones = {}
+for _, window in widths do
+	for _, case in cases do
+		local width = math.floor(window.frame - 24 - (if case.action then 128 else 0))
+		local clone = label:Clone()
+		clone.Size = UDim2.fromOffset(width, 24)
+		clone.Text = case.text
+		clone.Parent = label.Parent
+		table.insert(clones, { clone = clone, window = window.name, width = width })
+	end
+	-- The value line under the text: "1.2M / 20M" for the longest price.
+	local valueClone = value:Clone()
+	valueClone.Size = UDim2.fromOffset(math.floor(window.frame - 24), 18)
+	valueClone.Text = "1.2M / 20M"
+	valueClone.Parent = value.Parent
+	table.insert(clones, { clone = valueClone, window = window.name, width = math.floor(window.frame - 24) })
+end
+task.wait(0.3)
+for _, entry in clones do
+	do
+		local height = entry.clone.TextBounds.Y
+		local ok = height >= MIN_TEXT
+		local phone = string.find(entry.window, "phone", 1, true) ~= nil
+		if not ok and not phone then
+			failures += 1
+		end
+		table.insert(
+			lines,
+			string.format(
+				"| %s | %s | %d | %.0f | %s |",
+				entry.window,
+				entry.clone.Text,
+				entry.width,
+				height,
+				if phone then "info" elseif ok then "PASS" else "FAIL"
+			)
+		)
+	end
+end
+for _, entry in clones do
+	entry.clone:Destroy()
+end
+table.insert(lines, "")
+table.insert(lines, string.format("Failures: %d (the phone rows are for the owner's phone check)", failures))
+return table.concat(lines, "\n")

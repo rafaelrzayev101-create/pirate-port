@@ -130,6 +130,22 @@ function Shipyard.rebuildOffer(data, cfg, now: number?): RebuildOffer?
 	return { classId = classId, price = def.price, shipId = away, blocker = "ship_at_sea" }
 end
 
+-- Coins a minute of the offered ship now and after the rebuild, at the
+-- empty-market price of each sea's resource (stage 3 plan, part 1,
+-- decision 4): the client does not know the server's shared markets, and
+-- the old sea's market is the saturated one, so "was" is the generous side.
+-- The rebuilt ship sails to its new class's sea with that class's levels.
+function Shipyard.rebuildIncome(data, offer: RebuildOffer, cfg, itemDefs): (number, number)
+	local ship = data.ships[offer.shipId]
+	local function emptyMarket(seaId: number): number
+		return cfg.seas[seaId].baseValue
+	end
+	local before = Ships.incomePerMinute(data, ship, cfg, itemDefs, emptyMarket)
+	local rebuilt = { class = offer.classId, equipped = ship.equipped, crew = ship.crew }
+	local after = Ships.incomePerMinute(data, rebuilt, cfg, itemDefs, emptyMarket)
+	return before, after
+end
+
 -- Shipyard_Buy(classId). A class no honest client offers (unknown, the
 -- boat, `future`, beyond the furthest sea, any class in seas 1-2) is a
 -- strike; a class of an earlier sea is a stale window after a gate.

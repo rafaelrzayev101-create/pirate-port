@@ -74,14 +74,14 @@ local function cardText(name: string): string?
 	return nil
 end
 local cargoNow = Ships.cargoUnits(data, ship, 2, config, items)
-local cargoText = cardText("Cargo")
+local cargoText = cardText("Cargo_" .. ship.class)
 check(
 	"cargo hint counts the sea-2 voyage",
 	cargoText ~= nil and string.find(cargoText, `^{cargoNow} →`) ~= nil,
 	`card «{cargoText}»; sea 2 now {cargoNow}, sea 3 would be {Ships.cargoUnits(data, ship, 3, config, items)}`
 )
 local durationNow = string.format("%.1f", Ships.duration(data, ship, 2, config, items))
-local speedText = cardText("Speed")
+local speedText = cardText("Speed_" .. ship.class)
 check(
 	"speed hint counts the sea-2 voyage",
 	speedText ~= nil and string.find(speedText, durationNow, 1, true) ~= nil,

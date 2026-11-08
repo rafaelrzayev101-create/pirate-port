@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
@@ -42,8 +43,16 @@ local function onEvent(event: { [string]: any })
 		Juice.flash(Theme.gold, 0.5)
 		Juice.toast(string.format(Strings.gates.opened, Strings.seaNames[event.seaId] or ""))
 		if sea ~= nil then
+			-- From gate 3 only the sea's class sails there (Ships.routeSea).
+			local classId = Ships.classForSea(event.seaId, config)
+			local carrier = if classId ~= "boat" then Strings.shipClassesLower[classId] else nil
 			task.delay(2.6, function()
-				Juice.toast(string.format(Strings.gates.resourceLine, Strings.resources[sea.resourceId] or ""))
+				local resource = Strings.resources[sea.resourceId] or ""
+				Juice.toast(
+					if carrier ~= nil
+						then string.format(Strings.gates.resourceLineClass, resource, carrier)
+						else string.format(Strings.gates.resourceLine, resource)
+				)
 			end)
 		end
 		if event.seaId == config.ftue.upgradesUnlockSea then

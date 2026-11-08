@@ -7,8 +7,9 @@
 -- something early (an egg merge before the crab, say).
 --
 -- goal() picks the one thing the goal bar shows (exactly one goal and one
--- hint at a time): the scripted step while the first minutes last, then
--- the nearest of gate, merge and egg guarantee.
+-- hint at a time): the scripted step while the first minutes last, then a
+-- ready merge, the rebuild into the sea's class (or saving for it), then
+-- the nearest of gate and egg guarantee.
 
 local Gates = require("./Gates")
 local Items = require("./Items")
@@ -121,7 +122,41 @@ export type Goal = {
 	secondsLeft: number?,
 	action: { kind: string, args: { any } }?,
 	arrow: string?, -- plot anchor the hint arrow points at
+	classId: string?, -- rebuild goals: the class on sale
+	waiting: boolean?, -- save_for_rebuild with the coins: the ship is away
 }
+
+-- The rebuild into the furthest sea's class (stage 3 plan, part 1,
+-- decision 4), only when it raises the ship's coins a minute: a new class
+-- starts its levels at 0, so a well-levelled old ship can earn more.
+-- "rebuild" when it can be bought now; "save_for_rebuild" when the coins
+-- are short or the ship is away (at sea, or back with cargo on board).
+local function rebuildGoal(data, cfg, itemDefs, now: number): Goal?
+	local offer = Shipyard.rebuildOffer(data, cfg, now)
+	if offer == nil then
+		return nil
+	end
+	local before, after = Shipyard.rebuildIncome(data, offer, cfg, itemDefs)
+	if after <= before then
+		return nil
+	end
+	if offer.blocker == nil then
+		return {
+			id = "rebuild",
+			classId = offer.classId,
+			action = { kind = "open_shop", args = {} },
+			arrow = "Shipyard",
+		}
+	end
+	return {
+		id = "save_for_rebuild",
+		classId = offer.classId,
+		progress = math.min(1, data.coins / offer.price),
+		current = data.coins,
+		target = offer.price,
+		waiting = offer.blocker == "ship_at_sea" and data.coins >= offer.price,
+	}
+end
 
 local function shipStates(data, now: number)
 	local idle, atSea, ready = {}, {}, {}
@@ -260,10 +295,15 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 			return goal
 		end
 	end
-	-- After the script: the nearest of merge (ready), egg guarantee and gate.
+	-- After the script: a ready merge, the rebuild, then the nearest of
+	-- egg guarantee and gate.
 	local merge = mergeGoal(data, cfg, itemDefs)
 	if merge ~= nil then
 		return merge
+	end
+	local rebuild = rebuildGoal(data, cfg, itemDefs, now)
+	if rebuild ~= nil then
+		return rebuild
 	end
 	local gate = gateGoal(data, cfg)
 	local best = gate

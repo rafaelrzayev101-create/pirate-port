@@ -68,8 +68,15 @@ function PlotService.syncPlot(player: Player)
 		wanted[shipId] = true
 		local dock = plot.anchors[`Dock{index}`]
 		local model = plot.boats:FindFirstChild(shipId) :: Model?
+		local ship = data.ships[shipId]
+		-- A rebuilt ship (stage 3 plan, part 1, decision 4) gets the model
+		-- of its new class; a rebuild only happens at the dock.
+		if model ~= nil and model:GetAttribute("Class") ~= ship.class then
+			model:Destroy()
+			model = nil
+		end
 		if model == nil and dock ~= nil then
-			local built = BoatBuilder.build(shipId, dock.CFrame)
+			local built = BoatBuilder.build(shipId, dock.CFrame, ship.class)
 			built:SetAttribute("ShipId", shipId)
 			built:SetAttribute("OwnerUserId", player.UserId)
 			built:SetAttribute("DockCFrame", dock.CFrame)
@@ -77,7 +84,6 @@ function PlotService.syncPlot(player: Player)
 			model = built
 		end
 		if model ~= nil then
-			local ship = data.ships[shipId]
 			local hull = ship.equipped.plank_1
 			BoatBuilder.setHull(model, if hull then hull.variant else nil)
 			-- Clients animate boats from these (VoyageView).

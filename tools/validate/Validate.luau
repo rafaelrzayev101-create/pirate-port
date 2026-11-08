@@ -219,6 +219,14 @@ function Validate.run(): { string }
 		elseif type(name) ~= "string" or name == "" then
 			problem(`{where}: no display name in strings.shipClasses`)
 		end
+		-- The in-sentence name of every class on sale ("Копи на шлюп").
+		local lower = strings.shipClassesLower and strings.shipClassesLower[classId]
+		local onSale = not def.future and classId ~= ProfileSchema.FIRST_SHIP_CLASS
+		if onSale and (type(lower) ~= "string" or lower == "") then
+			problem(`{where}: no in-sentence name in strings.shipClassesLower`)
+		elseif not onSale and lower ~= nil then
+			problem(`{where}: the boat and future classes are never on sale, no strings.shipClassesLower`)
+		end
 		if classId == ProfileSchema.FIRST_SHIP_CLASS then
 			if def.seaId ~= 2 or def.cargoFactor ~= 1 or def.price ~= nil or def.future then
 				problem(`{where}: the first class is sea 2's, k = 1, no price, not future`)
@@ -232,9 +240,11 @@ function Validate.run(): { string }
 			end
 		end
 	end
-	for classId in strings.shipClasses do
-		if config.shipClasses[classId] == nil then
-			problem(`strings.shipClasses.{classId}: no such ship class`)
+	for _, list in { "shipClasses", "shipClassesLower" } do
+		for classId in strings[list] or {} do
+			if config.shipClasses[classId] == nil then
+				problem(`strings.{list}.{classId}: no such ship class`)
+			end
 		end
 	end
 	if classBySea[2] ~= ProfileSchema.FIRST_SHIP_CLASS then

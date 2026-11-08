@@ -92,3 +92,44 @@ The first try of this check ran in the Play the first-minutes pass had left
 open, with the client from before the warehouse change: the bananas line went
 away at 0 there. After Stop and Play it stays. Studio log: no warning or error
 from our code.
+
+## Part 1, commit 3: the rebuild into the sea's class
+
+Through MCP (2026-11-08): `python3 tools/play/run_rebuild_check.py`
+(tools/play/rebuild_check.lua) on the Studio profile past gate 3 with two
+boats (after the commit 1b pass), Play restarted for the latest code and
+"Верфь" opened by its menu button. The check plays through the same
+RemoteEvents the buttons send.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| boat 1 at sea, boat 2 docked, coins there: the goal is «Перестрой корабль в шлюп» | Перестрой корабль в шлюп | PASS |
+| the Верфь row offers boat 2 (the first ship at its dock) for 2K with coins a minute was -> will be | «Перестроить корабль 2 в шлюп · доход 1.3K → 2.62K монет/мин», button «2K» | PASS |
+| boat 2 became the sloop, boat 1 (at sea) is still a boat | ship_1 boat, ship_2 sloop | PASS |
+| the rebuilt ship keeps its items in their slots | same ids and variants | PASS |
+| the window has the sloop's level cards (first) and still the boat's | sloop «Груз · ур. 0 · 210 → 215 за рейс»; boat «Груз · ур. 6 · 130 → 133 за рейс» | PASS |
+| a sloop cargo level bought through boat 2 | level 0 -> 1, price 1 000 | PASS |
+| the sloop sails to sea 3 with floor(168 x k x its multipliers) | sea 3, cargo 215 (expected 215, k 1) | PASS |
+| boat 1 at sea: the row says «в рейсе» and is off | «Перестроить корабль 1 в шлюп · доход 1.82K → 3.77K монет/мин · в рейсе» | PASS |
+| a second Shipyard_Buy now: the server answers ship_at_sea, nothing changes | refused ship_at_sea, ship_1 boat | PASS |
+| after a rejoin (Stop, Play) the class and the dock model come back | server: ship_2 Class sloop, hull 11 long, 1 mast, 2 cannons; ship_1 Class boat, hull 9, 1 mast, 0 cannons | PASS |
+
+Two rows of that run failed on the check itself, not the game: it started
+with 6 518 coins, so there was no saving phase to see (the goal bar showed
+«Копи на шлюп · ждёт возврата [6.51K / 2K]» while both boats were away), and
+a banana sale between its snapshot and its count made the price look like
+1 886. The script now pauses sales while a purchase is checked and, on a
+profile with one sloop, spends below 2 000 first (pending, see below).
+
+Waiting for Play (Studio is stuck on «Start play hasn't finished yet» after
+a long Play; the Studio log shows its local Play server refusing connections,
+so it needs a restart):
+- the second scenario of `rebuild_check.lua` (coins spent below 2 000: the
+  goal «Копи на шлюп» with its progress, then «Перестрой корабль», exactly
+  −2 000 with sales paused, both ships sloops and the row gone);
+- two presses of the rebuild button in a row (`user_mouse_input` on
+  `Rebuild.Buy`): the second one sends nothing until the answer;
+- `tools/play/goal_lines.lua`: the longest rebuild goals on the goal bar at
+  1437x561, 1272x383 and the phone;
+- `tools/play/class_clearance.lua`: every class's placeholder at both docks
+  against the plots.
