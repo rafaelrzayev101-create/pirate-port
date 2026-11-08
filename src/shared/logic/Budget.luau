@@ -35,10 +35,11 @@ function Budget.value(key: string, rarity: string, seaId: number, cfg): number?
 	return budget.valueBase[rarity] * weight * budget.valueGrowth ^ (seaId - 2)
 end
 
--- Fleet power on the rule: a whole number.
+-- Fleet power on the rule, from sea 1 (x powerGrowth a sea): a whole
+-- number.
 function Budget.power(key: string, rarity: string, seaId: number, cfg): number
 	local budget = cfg.budget
-	return math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 2) + 0.5)
+	return math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 1) + 0.5)
 end
 
 -- An item's share of a ship's income, as a fraction of its cargo a minute:

@@ -64,12 +64,14 @@ end)
 t:test("the rule: a sea-3 rare sail and a sea-4 gunner", function()
 	local b = config.budget
 	Testkit.expectClose(items.sail_s3_rare.value, b.valueBase.rare * b.valueWeight.sail, 1e-15)
+	-- Fleet power x5 a sea from sea 1 (owner's answer 4): 5 x 1 x 5^2.
 	Testkit.expectEqual(
 		items.sail_s3_rare.power,
-		math.floor(b.powerBase.rare * b.powerWeight.sail * b.powerGrowth + 0.5)
+		math.floor(b.powerBase.rare * b.powerWeight.sail * b.powerGrowth ^ 2 + 0.5)
 	)
+	Testkit.expectEqual(items.sail_s3_rare.power, 125)
 	Testkit.expectEqual(items.crew_gunner_s4_common.effect, nil)
-	Testkit.expectEqual(items.crew_gunner_s4_common.power, math.floor(2 * 2 * 2 ^ 2 + 0.5))
+	Testkit.expectEqual(items.crew_gunner_s4_common.power, 2 * 2 * 5 ^ 3)
 end)
 
 return t

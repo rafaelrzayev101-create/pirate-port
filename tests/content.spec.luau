@@ -356,6 +356,67 @@ t:test("the validator catches broken budgets: off the rule, falling, rainbow, th
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
 
+t:test("the validator catches a broken ladder of fleet power (owner's answer 4)", function()
+	local config = require("../src/shared/data/config")
+	local budget = config.budget
+	local cases = {
+		{
+			"a mythic above x10 the common one",
+			"above x10 the common one",
+			function()
+				budget.powerBase.mythic = 25
+			end,
+			function()
+				budget.powerBase.mythic = 20
+			end,
+		},
+		{
+			"a sea-1 item off the power rule",
+			"power 1 is off the budget rule",
+			function()
+				require("../src/shared/data/items").mast_spruce.power = 1
+			end,
+			function()
+				require("../src/shared/data/items").mast_spruce.power = 2
+			end,
+		},
+		{
+			"power growing x4 a sea",
+			"powerGrowth must be 5",
+			function()
+				budget.powerGrowth = 4
+			end,
+			function()
+				budget.powerGrowth = 5
+			end,
+		},
+		{
+			"an epic below the rare",
+			"below the rarity before it",
+			function()
+				budget.powerBase.epic = 4
+			end,
+			function()
+				budget.powerBase.epic = 8
+			end,
+		},
+	}
+	for _, case in cases do
+		local label, needle, breakIt, undo = case[1], case[2], case[3], case[4]
+		local ok, err = pcall(function()
+			breakIt()
+			local found = false
+			for _, message in Validate.run() do
+				found = found or string.find(message, needle, 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{label}: no "{needle}"`)
+		end)
+		undo()
+		Testkit.expectTrue(ok, tostring(err))
+	end
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 t:test("the validator catches broken first-entry events", function()
 	local config = require("../src/shared/data/config")
 	local strings = require("../src/shared/data/strings")

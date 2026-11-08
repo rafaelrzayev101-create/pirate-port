@@ -427,3 +427,21 @@ depend on the window). The caravan's 2 minutes at gate 4 never meet the
 aurora of gate 7, so three boost lines are the most at once: 16 px.
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external). No
 3D look for the events.
+
+## Commit C1: fleet power x5 a sea, a ladder within x10
+
+2026-11-08, Studio through MCP. `python3 tools/play/run_card_lines.py`
+(every item's card at every tier against its numbers, and the find card
+and the inventory at 14 px):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| card lines as the item's numbers (1077 cards) | all | PASS |
+| info: sample cards | plank_pine gold «+75% груза»; cannon_bronze_carved «+10 к силе флота»; plank_s2_common «+0,97% груза»; sail_s7_mythic rainbow «+1019% к скорости паруса / +6.25M к силе флота» | -- |
+| find card: every item's text at every tier fits at 14 px (1077 texts) | all | PASS |
+| Инвентарь: every text fits at 14 px (56 labels) | all | PASS |
+
+The first run showed «+6250000 к силе флота»: fleet power now reaches
+millions, so every power text is short (`NumberFormat.short`) and the
+rerun above shows «+6.25M». `python3 tools/studio_log.py`: warnings 0,
+errors 0 (plus 1 external).

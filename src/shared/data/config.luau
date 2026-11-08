@@ -82,11 +82,18 @@ config.items = {
 	sellVariantMultiplier = { normal = 1, gold = 3, rainbow = 15 },
 }
 
--- The budget of egg items of seas 2+ (GAME_DESIGN §14; stage 3 plan,
--- part 2, decision 6). TEMPORARY numbers on the rule, by the recommended
--- answer to owner question 4 (а), until commit 4 fits them:
+-- The budget of egg items (GAME_DESIGN §14; stage 3 plan, part 2,
+-- decision 6; owner's answer 4):
 --   value = valueBase[rarity] x valueWeight[kind or role] x valueGrowth^(sea-2)
---   power = round(powerBase[rarity] x powerWeight[kind or role] x powerGrowth^(sea-2))
+--     for seas 2+ (sea 1's egg items give fleet power only);
+--   power = round(powerBase[rarity] x powerWeight[kind or role] x powerGrowth^(sea-1))
+--     for every sea from sea 1.
+-- Fleet power (the owner's answer 4) grows like the resource's value, x5
+-- a sea, and inside a sea no rarity is above x10 the common one ("one
+-- lucky find doesn't replace a sea"): common 2 ... legendary 13 (x6.5),
+-- mythic and secret 20 (x10). The rare of sea 1 is 5 (a cannon 10), so
+-- the crab's requirement 3 rests on the free egg's find as before. Value
+-- numbers are TEMPORARY until commit D fits them:
 -- valueGrowth = 1: the percent table is the same in every sea, set by sea
 -- 7 (the owner's check: an egg gives no more cargo a coin than the first
 -- cargo level, and level prices grow x10 a sea against x5 for eggs); the
@@ -110,9 +117,9 @@ config.budget = {
 	},
 	valueWeight = { plank = 3, mast = 1, sail = 1, cannon = 0, sailor = 1, navigator = 1, cook = 1, gunner = 0 },
 	valueGrowth = 1,
-	powerBase = { common = 2, uncommon = 4, rare = 10, epic = 24, legendary = 60, mythic = 160, secret = 400 },
+	powerBase = { common = 2, uncommon = 3, rare = 5, epic = 8, legendary = 13, mythic = 20, secret = 20 },
 	powerWeight = { plank = 0, mast = 1, sail = 1, cannon = 2, sailor = 1, navigator = 1, cook = 1, gunner = 2 },
-	powerGrowth = 2,
+	powerGrowth = 5,
 }
 
 -- GAME_DESIGN §13: price of a ship's next cargo/speed level =
@@ -449,7 +456,8 @@ config.shipClasses = {
 -- decision): 2 pine boards and 0.5 minute of sea 2's reference income in
 -- coins (~833). A rolled wooden chest at V = 10 M would give 1,700-5,000
 -- coins and pull gate 3 from 9:00 to about 7:00. requiredPower 3 is below
--- the 5 fleet power the free egg's rare find gives by then.
+-- the 5 fleet power the free egg's rare find gives by then (10 for a
+-- cannon; config.budget, sea 1 on the rule).
 config.bosses = {
 	old_crab = {
 		availableAtSeconds = 300,

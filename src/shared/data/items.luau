@@ -25,16 +25,25 @@ items.plank_pine = {
 	power = 0,
 }
 
+local config = require("./config")
+local budget = config.budget
+
+-- Fleet power on the budget rule (the same formula as logic/Budget.power,
+-- which tools/validate checks the items against): x5 a sea from sea 1.
+local function rulePower(key: string, rarity: string, seaId: number): number
+	return math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 1) + 0.5)
+end
+
 -- The egg pool of sea 1 (owner decision, stage 2): masts, sails, cannons
 -- and crew of every rarity, plus one secret. Each gives fleet power only,
 -- for good (stage 3 plan, part 2, decision 3): the free egg at 1:30 is a
 -- sea-1 egg, and an income effect on its find would make the first ten
--- minutes random. Effects by kind start with sea 2's eggs. Power by
--- rarity: common 1, uncommon 2, rare 5, epic 12, legendary 30, mythic 80,
--- secret 200 (the crab's requirement 3 rests on the rare find's 5). No
--- captains, pets or engines: those are the mechanics of seas 4, 3 and 7.
-local POWER = { common = 1, uncommon = 2, rare = 5, epic = 12, legendary = 30, mythic = 80, secret = 200 }
-
+-- minutes random. Effects by kind start with sea 2's eggs. Power lies on
+-- the budget rule since the owner's answer 4 (the stage 2 pool 1...200
+-- is replaced): common 2, uncommon 3, rare 5, epic 8, legendary 13, mythic
+-- and secret 20, a cannon twice that (the crab's requirement 3 rests on
+-- the rare find's 5). No captains, pets or engines: those are the
+-- mechanics of seas 4, 3 and 7.
 local function fleetItem(id: string, kind: string, name: string, rarity: string)
 	items[id] = {
 		id = id,
@@ -42,7 +51,7 @@ local function fleetItem(id: string, kind: string, name: string, rarity: string)
 		name = name,
 		rarity = rarity,
 		seaId = 1,
-		power = POWER[rarity],
+		power = rulePower(if kind == "crew" then "sailor" else kind, rarity, 1),
 		-- Sea 1's crew are sailors by their names; no effect (see above).
 		role = if kind == "crew" then "sailor" else nil,
 	}
@@ -84,10 +93,7 @@ fleetItem("crew_ghost_cabin_boy", "crew", "Призрак-юнга", "secret")
 -- and two crew roles -- in six rarities, plus one secret crew. Effect
 -- values and fleet power lie on the budget rule (config.budget; the same
 -- formula as logic/Budget, which tools/validate checks them against).
-local config = require("./config")
-
 local RARITIES = { "common", "uncommon", "rare", "epic", "legendary", "mythic" }
-local budget = config.budget
 local EFFECT =
 	{ plank = "cargo", mast = "sailBoost", sail = "sailSpeed", sailor = "cargo", navigator = "speed", cook = "luck" }
 
@@ -198,7 +204,7 @@ local function ruleItem(id: string, kind: string, role: string?, rarity: string,
 		role = role,
 		effect = if hasEffect then EFFECT[key] else nil,
 		value = if hasEffect then budget.valueBase[rarity] * weight * budget.valueGrowth ^ (seaId - 2) else nil,
-		power = math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 2) + 0.5),
+		power = rulePower(key, rarity, seaId),
 		future = if SEAS[seaId].future then true else nil,
 	}
 end

@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
@@ -143,7 +144,7 @@ local function showPowerBar()
 	local power = fleetPower()
 	barFill.Size = UDim2.fromScale(math.clamp(power / required, 0, 1), 1)
 	barFill.BackgroundColor3 = if power >= required then Theme.green else Theme.red
-	barText.Text = string.format(Strings.bosses.power, power, required)
+	barText.Text = string.format(Strings.bosses.power, NumberFormat.short(power), NumberFormat.short(required))
 end
 
 local function surface()
@@ -293,7 +294,7 @@ function BossView.init()
 		local required = config.bosses[BOSS_ID].requiredPower
 		local power = fleetPower()
 		if power < required then
-			Juice.toast(string.format(Strings.bosses.shortfall, required - power))
+			Juice.toast(string.format(Strings.bosses.shortfall, NumberFormat.short(required - power)))
 			return
 		end
 		Juice.play("click")

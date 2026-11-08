@@ -35,6 +35,19 @@ t:test("the crab opens at 5:00 of play, only after the second dock", function()
 	Testkit.expectTrue(not Boss.shouldOpen(noDock, CRAB))
 end)
 
+t:test("the free egg's rare find of sea 1 beats the crab: 5, a cannon 10 (owner's answer 4)", function()
+	for _, id in { "mast_spruce_carved", "sail_burlap_carved", "crew_sailor_carved" } do
+		Testkit.expectEqual(items[id].power, 5, id)
+	end
+	Testkit.expectEqual(items.cannon_bronze_carved.power, 10)
+	-- The weakest rare find (a mast, 5) alone wins the fight.
+	local data = atFiveMinutes()
+	data.ships.ship_1.equipped.mast_1 = { id = "mast_spruce_carved", variant = "normal" }
+	data.bosses.old_crab = "available"
+	local ok, result = Boss.fight(data, "old_crab", config, items)
+	Testkit.expectTrue(ok, tostring(result))
+end)
+
 t:test("the requirement is below any rare find, the minimum fleet power by 5:00", function()
 	for id, def in items do
 		if def.rarity == "rare" and def.power > 0 then

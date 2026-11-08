@@ -175,33 +175,56 @@ function Validate.run(): { string }
 	end
 
 	-- The budget of egg items (GAME_DESIGN §14; stage 3 plan, part 2,
-	-- decision 6): every item of seas 2+ lies on the rule, values and power
-	-- never fall with rarity or with the sea, a rainbow copy stays below a
-	-- plain copy three rarities up, and the owner's check holds for every
-	-- egg on sale.
+	-- decision 6; owner's answer 4): every egg item lies on the rule --
+	-- fleet power in every sea from sea 1 (x5 a sea), the effect's value
+	-- from sea 2 (sea 1's egg items have none) -- values and power never
+	-- fall with rarity or with the sea, a rainbow copy stays below a plain
+	-- copy three rarities up, and the owner's check holds for every egg on
+	-- sale.
 	local budget = config.budget
+	-- The ladder of fleet power (owner's answer 4): x5 a sea, and inside a
+	-- sea no rarity above x10 the common one ("one lucky find doesn't
+	-- replace a sea"), never falling with rarity.
+	if budget.powerGrowth ~= 5 then
+		problem(`budget.powerGrowth must be 5 (fleet power x5 a sea), got {tostring(budget.powerGrowth)}`)
+	end
+	local lowest = budget.powerBase.common
+	local stepBelow = nil
+	for _, rarity in RARITIES do
+		local base = budget.powerBase[rarity]
+		if type(base) ~= "number" or type(lowest) ~= "number" or base > 10 * lowest then
+			problem(`budget.powerBase.{rarity}: above x10 the common one`)
+		elseif stepBelow ~= nil and base < stepBelow then
+			problem(`budget.powerBase.{rarity}: below the rarity before it`)
+		end
+		stepBelow = base
+	end
 	local byKey: { [string]: { [number]: { [string]: any } } } = {}
 	for key, def in items do
 		local where = `items.{key}`
-		if type(def.seaId) == "number" and def.seaId >= 2 and KINDS[def.kind] and isRarity(def.rarity) then
+		if type(def.seaId) == "number" and KINDS[def.kind] and isRarity(def.rarity) and not shopItems[def.id] then
 			local budgetKey = Budget.keyOf(def.kind, def.role)
 			if budget.valueWeight[budgetKey] == nil or budget.powerWeight[budgetKey] == nil then
 				problem(`{where}: no budget weight for {budgetKey}`)
 			else
-				local value = Budget.value(budgetKey, def.rarity, def.seaId, config)
-				local same = if value == nil
-					then def.value == nil
-					else type(def.value) == "number" and math.abs(def.value - value) <= 1e-12 * value
-				if not same then
-					problem(`{where}: value {tostring(def.value)} is off the budget rule ({tostring(value)})`)
+				if def.seaId >= 2 then
+					local value = Budget.value(budgetKey, def.rarity, def.seaId, config)
+					local same = if value == nil
+						then def.value == nil
+						else type(def.value) == "number" and math.abs(def.value - value) <= 1e-12 * value
+					if not same then
+						problem(`{where}: value {tostring(def.value)} is off the budget rule ({tostring(value)})`)
+					end
 				end
 				local power = Budget.power(budgetKey, def.rarity, def.seaId, config)
 				if def.power ~= power then
 					problem(`{where}: power {tostring(def.power)} is off the budget rule ({power})`)
 				end
-				byKey[budgetKey] = byKey[budgetKey] or {}
-				byKey[budgetKey][def.seaId] = byKey[budgetKey][def.seaId] or {}
-				byKey[budgetKey][def.seaId][def.rarity] = def
+				if def.seaId >= 2 then
+					byKey[budgetKey] = byKey[budgetKey] or {}
+					byKey[budgetKey][def.seaId] = byKey[budgetKey][def.seaId] or {}
+					byKey[budgetKey][def.seaId][def.rarity] = def
+				end
 			end
 		end
 	end

@@ -89,7 +89,11 @@ local function makeRng(seed: number)
 	}
 end
 
--- Rarity rolls at their lowest and picks on the first item: every egg's
+-- Every roll at 0: the forced free egg picks the first item of its rarity,
+-- the weakest with the eggs of `weakestFirstEggs` (fleet power differs by
+-- kind, a cannon has twice a mast's). A bought or chest egg would roll
+-- the secret and golden bonuses at 0, but the scenario opens none before
+-- 10:00 (its egg candidates check), so the variant is the free egg's
 -- worst find.
 local function worstEggs(inner)
 	return {
@@ -98,6 +102,23 @@ local function worstEggs(inner)
 			return 0
 		end,
 	}
+end
+
+-- Every rarity list of every egg's pool sorted by fleet power, weakest
+-- first (ties by id), for the worst-eggs variant.
+local weakestFirstEggs = {}
+for eggId, egg in eggs do
+	local copy = table.clone(egg)
+	copy.pool = {}
+	for rarity, list in egg.pool do
+		local sorted = table.clone(list)
+		table.sort(sorted, function(a, b)
+			local pa, pb = items[a].power, items[b].power
+			return pa < pb or (pa == pb and a < b)
+		end)
+		copy.pool[rarity] = sorted
+	end
+	weakestFirstEggs[eggId] = copy
 end
 
 local function percentile(sorted: { number }, p: number): number
@@ -154,6 +175,7 @@ function Ftue.simulate(opts: Options)
 			data = ProfileSchema.template(),
 			rng = rng,
 			eggRng = if opts.worstEggs then worstEggs(rng) else rng,
+			eggs = if opts.worstEggs then weakestFirstEggs else eggs,
 			sales = {},
 			claimAt = {},
 			sendAt = {},
@@ -180,7 +202,7 @@ function Ftue.simulate(opts: Options)
 		return Rewards.grant(player.data, reward, {
 			rng = player.eggRng,
 			cfg = cfg,
-			eggs = eggs,
+			eggs = player.eggs,
 			items = items,
 			now = T0 + t,
 			seaId = seaId or player.data.seaUnlocked,
@@ -381,7 +403,7 @@ function Ftue.simulate(opts: Options)
 	-- An egg bought by the scenario: paid, rolled, its find put on.
 	local function buyEgg(player, eggId: string, now: number): boolean
 		local data = player.data
-		local ok, result = EggShop.buy(data, eggId, 1, player.eggRng, cfg, eggs, now, items)
+		local ok, result = EggShop.buy(data, eggId, 1, player.eggRng, cfg, player.eggs, now, items)
 		if not ok then
 			return false
 		end
@@ -475,7 +497,7 @@ function Ftue.simulate(opts: Options)
 			marks.freeEggAt == nil
 			and held(player, "eggWait", data.rewards.free_egg == "ready", t, timing.hintActionSeconds)
 		then
-			local _, result = FtueEvents.claimFreeEgg(data, player.eggRng, cfg, eggs, items, now)
+			local _, result = FtueEvents.claimFreeEgg(data, player.eggRng, cfg, player.eggs, items, now)
 			marks.freeItem = result.itemId
 			marks.freeEggAt = t
 		end

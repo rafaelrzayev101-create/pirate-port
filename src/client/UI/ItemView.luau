@@ -39,7 +39,7 @@ function ItemView.effect(itemId: string, variant: string): string
 	end
 	local power = Items.power(def, variant, config)
 	if power > 0 then
-		table.insert(lines, string.format(Strings.items.fleetPower, power))
+		table.insert(lines, string.format(Strings.items.fleetPower, NumberFormat.short(power)))
 	end
 	return table.concat(lines, "\n")
 end

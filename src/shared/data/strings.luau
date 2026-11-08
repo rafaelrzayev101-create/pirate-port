@@ -176,7 +176,8 @@ strings.variant = {
 }
 
 strings.items = {
-	fleetPower = "+%d к силе флота",
+	-- Fleet power reaches millions (x5 a sea): shown short (SPEC_SYSTEMS §0).
+	fleetPower = "+%s к силе флота",
 	-- Effects (config of each item: effect + value), the percent as
 	-- NumberFormat.percent writes it ("25", "6,8", "0,32").
 	cargo = "+%s%% груза",
@@ -232,13 +233,13 @@ strings.eggs = {
 	new = "NEW",
 	-- A find auto-sold at the opening.
 	autoSold = "Продано +%s",
-	equipped = "Надето · сила флота %d",
+	equipped = "Надето · сила флота %s",
 }
 
 strings.inventory = {
 	title = "Инвентарь",
 	close = "Закрыть",
-	fleetPower = "Сила флота: %d",
+	fleetPower = "Сила флота: %s",
 	onShips = "На кораблях",
 	inHold = "В трюме",
 	empty = "Пока пусто — открой яйцо",
@@ -316,8 +317,8 @@ strings.dock = {
 strings.bosses = {
 	names = { old_crab = "Старый краб" },
 	fight = "В бой",
-	power = "Сила флота %d / %d",
-	shortfall = "Не хватает %d силы — надень находки",
+	power = "Сила флота %s / %s",
+	shortfall = "Не хватает %s силы — надень находки",
 	appeared = "В бухте всплыл Старый краб!",
 	won = "Старый краб повержен!",
 }

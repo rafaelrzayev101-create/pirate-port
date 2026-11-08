@@ -155,6 +155,26 @@ local DEFS = {
 	},
 }
 
+-- Owner's answer 4: fleet power x5 a sea from sea 1, the ladder within x10.
+t:test("fleet power on the rule, in numbers: seas 1, 3 and 7, merge tiers whole", function()
+	local expected = {
+		mast_spruce = 2,
+		cannon_bronze_carved = 10,
+		crew_sailor_myth = 20,
+		crew_ghost_cabin_boy = 20,
+		cannon_s3_rare = 250,
+		crew_gunner_s7_mythic = 625000,
+	}
+	for itemId, power in expected do
+		Testkit.expectEqual(items[itemId].power, power, itemId)
+		local gold = Ships.variantPower(items[itemId], "gold", config)
+		local rainbow = Ships.variantPower(items[itemId], "rainbow", config)
+		Testkit.expectEqual(gold, power * 3, `{itemId} gold`)
+		Testkit.expectEqual(rainbow, power * 20, `{itemId} rainbow`)
+		Testkit.expectTrue(gold % 1 == 0 and rainbow % 1 == 0, itemId)
+	end
+end)
+
 t:test("a gold board replaces an equipped normal one", function()
 	local data = fresh()
 	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
@@ -180,6 +200,8 @@ t:test("Надень trades neither power for a percent nor a percent for power 
 end)
 
 t:test("a legendary sea-1 sail stays on: a common sea-2 sail with +speed does not push it out", function()
+	Testkit.expectEqual(items.sail_burlap_legend.power, 13)
+	Testkit.expectEqual(items.sail_s2_common.power, 10)
 	local data = fresh()
 	data.ships.ship_1.equipped.sail_1 = { id = "sail_burlap_legend", variant = "normal" }
 	Items.add(data, "sail_s2_common", "normal")
@@ -215,14 +237,14 @@ t:test("a sailor with cargo joins, but does not replace sea 1's secret sailor (m
 		role = "sailor",
 		effect = "cargo",
 		value = 0.05,
-		power = 1,
+		power = 2,
 	}
 	local data = fresh()
 	data.ships.ship_1.equipped.crew_1 = { id = "crew_ghost_cabin_boy", variant = "normal" }
 	data.ships.ship_1.equipped.crew_2 = { id = "crew_ghost_cabin_boy", variant = "normal" }
 	Items.add(data, "crew_sailor_cargo", "normal")
-	Testkit.expectEqual(Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs), nil, "200 power stays")
-	-- Over a common sea-1 sailor (power 1) it wins in both numbers.
+	Testkit.expectEqual(Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs), nil, "20 power stays")
+	-- Over a common sea-1 sailor (power 2) it ties on power and wins the percent.
 	data.ships.ship_1.equipped.crew_2 = { id = "crew_sailor", variant = "normal" }
 	Testkit.expectEqual(select(2, Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs)), "crew_2")
 end)

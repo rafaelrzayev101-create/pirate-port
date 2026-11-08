@@ -157,7 +157,7 @@ function InventoryPanel.refresh()
 		LayoutOrder = nextOrder(),
 		Size = UDim2.new(1, -8, 0, 34),
 		TextColor3 = Theme.gold,
-		Text = string.format(Strings.inventory.fleetPower, Items.fleetPower(data, items, config)),
+		Text = string.format(Strings.inventory.fleetPower, NumberFormat.short(Items.fleetPower(data, items, config))),
 		Parent = panel.content,
 	})
 
@@ -335,7 +335,7 @@ function InventoryPanel.init()
 		if event.kind == "equipped" then
 			Juice.play("chime", 1.1)
 			Juice.flash(Theme.green, 0.2)
-			Juice.toast(string.format(Strings.eggs.equipped, event.fleetPower or 0))
+			Juice.toast(string.format(Strings.eggs.equipped, NumberFormat.short(event.fleetPower or 0)))
 		elseif event.kind == "unequipped" then
 			Juice.play("click")
 			Juice.toast(
