@@ -94,16 +94,22 @@ config.items = {
 -- mythic and secret 20 (x10). The rare of sea 1 is 5 (a cannon 10), so
 -- the crab's requirement 3 rests on the free egg's find as before. Value
 -- numbers are TEMPORARY until commit D fits them:
--- valueGrowth = 1: the percent table is the same in every sea, set by sea
--- 7 (the owner's check: an egg gives no more cargo a coin than the first
--- cargo level, and level prices grow x10 a sea against x5 for eggs); the
--- ladder of the seas grows by fleet power. A rarity step of 2.75 keeps a
--- rainbow copy (x20) below a plain copy three rarities up (20 <= 2.75^3).
--- valueBase puts the basic egg at about 90% of the check's bound in its
--- tightest sea (budget.spec). Weight 0 = no effect (cannons, gunners:
--- fleet power only); boards weigh more (one slot a ship). checkShips: the
--- docks of stage 3, for the first cargo level's gain over the fleet.
-local BUDGET_COMMON, BUDGET_STEP = 0.00324, 2.75
+-- valueGrowth = 1 (owner's answer 4: income effects are percents, they
+-- don't grow x5 a sea): the percent table is the same in every sea, set
+-- by sea 7 -- the owner's check: an egg's expected income gain a coin is
+-- no more than the best first level's, cargo or speed ("levels by
+-- CostCurve"; Budget.levelGainPerCoin), and level prices grow x10 a sea
+-- against x5 for eggs. A rarity step of 2.75 keeps a rainbow copy (x20)
+-- below a plain copy three rarities up (20 <= 2.75^3). valueBase puts the
+-- basic egg at about 90% of the check's bound in its tightest sea (sea 7,
+-- 3.1% of a ship's cargo; budget.spec), and sea 3's basic egg (2.5%)
+-- below the first ten minutes' ceiling (3.3% on the sloop, Ftue). A
+-- mast's share grows with the sails' speed too (Budget.sailUpper), so the
+-- check rises faster than valueBase. Weight 0 =
+-- no effect (cannons, gunners: fleet power only); boards weigh more (one
+-- slot a ship). checkShips: the docks of stage 3, for a level's gain over
+-- the fleet.
+local BUDGET_COMMON, BUDGET_STEP = 0.0081, 2.75
 config.budget = {
 	checkShips = 2,
 	valueBase = {

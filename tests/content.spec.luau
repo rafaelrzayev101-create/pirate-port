@@ -306,7 +306,7 @@ t:test("the validator catches broken items: power, effect, value, role", functio
 end)
 
 -- The budget of egg items (stage 3 plan, part 2, decision 6) and the
--- owner's check (answer 3).
+-- owner's check (answers 3 and 4: the best first level).
 t:test("the validator catches broken budgets: off the rule, falling, rainbow, the owner's check", function()
 	local items = require("../src/shared/data/items")
 	local budget = require("../src/shared/data/config").budget
@@ -356,7 +356,7 @@ t:test("the validator catches broken budgets: off the rule, falling, rainbow, th
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
 
-t:test("the validator catches a broken ladder of fleet power (owner's answer 4)", function()
+t:test("the validator catches a broken ladder of fleet power and growing percents (owner's answer 4)", function()
 	local config = require("../src/shared/data/config")
 	local budget = config.budget
 	local cases = {
@@ -388,6 +388,16 @@ t:test("the validator catches a broken ladder of fleet power (owner's answer 4)"
 			end,
 			function()
 				budget.powerGrowth = 5
+			end,
+		},
+		{
+			"percents growing with the sea",
+			"valueGrowth must be 1",
+			function()
+				budget.valueGrowth = 1.1
+			end,
+			function()
+				budget.valueGrowth = 1
 			end,
 		},
 		{

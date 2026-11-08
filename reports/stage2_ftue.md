@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-09 00:08:01 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-09 00:37:18 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -35,7 +35,7 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | The first sloop (rebuild at a boat's return), median (p10 .. p90) | 9:43.0 (9:43.0 .. 9:43.0) | -- | info |
 | No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | none | none | PASS |
 | First-entry events of seas 2-3: given before 10:00 / gates 2 and 3 marked both (players) | 0 / 300 of 300 | 0 / all | PASS |
-| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 0.87% vs 5.6%; sea 3 0.87% vs 3.3% (on the sloop, 84% of the fleet's coins) | below | PASS |
+| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.48% vs 5.6%; sea 3 2.48% vs 3.3% (on the sloop, 84% of the fleet's coins) | below | PASS |
 | Crab requirement vs the least fleet power at the first try | 3 vs 5 (300 of 300 players got there) | requirement <= least power, every player | PASS |
 | Gate 2, median (p10 .. p90) | 3:01.0 (3:01.0 .. 3:01.0) | 3:00 +/- 20s | PASS |
 | Gate 3, median (p10 .. p90) | 8:59.0 (8:59.0 .. 8:59.0) | 9:00 +/- 30s | PASS |

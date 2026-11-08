@@ -3,8 +3,9 @@
 -- the reference player:
 --   * the rule: an item's effect value and fleet power from its kind (or
 --     crew role), rarity and sea (config.budget);
---   * the owner's check (answer 3): an egg's expected cargo gain a coin is
---     no more than the first cargo level's of the sea's class.
+--   * the owner's check (answers 3 and 4): an egg's expected income gain a
+--     coin is no more than the best first level's of the sea's class,
+--     cargo or speed ("levels by CostCurve").
 
 local CostCurve = require("./CostCurve")
 local Economy = require("./Economy")
@@ -98,16 +99,19 @@ function Budget.eggPrice(egg, cfg): number
 	return math.floor(Economy.eggPrice(egg.seaId, egg.tier, cfg) + 0.5)
 end
 
--- The first cargo level's gain a coin in sea n: the class's level acts on
--- all its ships (budget.checkShips), x2^(1/25) each, priced at level 0
--- with sea n the furthest.
+-- The best first level's gain a coin in sea n (owner's answer 4: "levels
+-- by CostCurve"): a cargo level, x2^(1/25), or a speed level, a voyage
+-- 1 + timeDecay times shorter (+timeDecay income) -- the speed level, +10%
+-- against +2.8%. The class's level acts on all its ships
+-- (budget.checkShips); priced at level 0 with sea n the furthest.
 function Budget.levelGainPerCoin(seaId: number, cfg): number
 	local curve = cfg.costCurve
-	local step = CostCurve.smoothMilestoneMultiplier(1, curve.milestoneInterval, curve.milestoneFactor) - 1
-	return cfg.budget.checkShips * step / CostCurve.upgradePrice(0, seaId, curve)
+	local cargoStep = CostCurve.smoothMilestoneMultiplier(1, curve.milestoneInterval, curve.milestoneFactor) - 1
+	local speedStep = CostCurve.time(1, 0, curve.timeDecay) / CostCurve.time(1, 1, curve.timeDecay) - 1
+	return cfg.budget.checkShips * math.max(cargoStep, speedStep) / CostCurve.upgradePrice(0, seaId, curve)
 end
 
--- The owner's check for one egg: its gain a coin over the level's (<= 1).
+-- The owner's check for one egg: its gain a coin over the best level's (<= 1).
 function Budget.checkRatio(egg, itemDefs: { [string]: ItemDef }, cfg): number
 	local perCoin = Budget.eggGain(egg, itemDefs, cfg) / Budget.eggPrice(egg, cfg)
 	return perCoin / Budget.levelGainPerCoin(egg.seaId, cfg)

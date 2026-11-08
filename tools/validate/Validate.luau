@@ -188,6 +188,10 @@ function Validate.run(): { string }
 	if budget.powerGrowth ~= 5 then
 		problem(`budget.powerGrowth must be 5 (fleet power x5 a sea), got {tostring(budget.powerGrowth)}`)
 	end
+	-- Income effects are percents, they don't grow x5 a sea (the same answer).
+	if budget.valueGrowth ~= 1 then
+		problem(`budget.valueGrowth must be 1 (percents don't grow with the sea), got {tostring(budget.valueGrowth)}`)
+	end
 	local lowest = budget.powerBase.common
 	local stepBelow = nil
 	for _, rarity in RARITIES do
@@ -278,7 +282,7 @@ function Validate.run(): { string }
 			local ratio = Budget.checkRatio(egg, items, config)
 			if ratio > 1 + 1e-9 then
 				problem(
-					`eggs.{key}: cargo a coin {string.format("%.2f", ratio)}x the first cargo level's (owner's check)`
+					`eggs.{key}: income a coin {string.format("%.2f", ratio)}x the best first level's (owner's check)`
 				)
 			end
 		end

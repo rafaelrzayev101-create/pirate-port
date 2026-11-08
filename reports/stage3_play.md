@@ -445,3 +445,17 @@ The first run showed «+6250000 к силе флота»: fleet power now reache
 millions, so every power text is short (`NumberFormat.short`) and the
 rerun above shows «+6.25M». `python3 tools/studio_log.py`: warnings 0,
 errors 0 (plus 1 external).
+
+## Commit C2: the egg budget against the best first level
+
+2026-11-09, Studio through MCP. `python3 tools/play/run_card_lines.py`
+with the new percents (valueBase common 0.0081):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| card lines as the item's numbers (1077 cards) | all | PASS |
+| info: sample cards | plank_pine gold «+75% груза»; cannon_bronze_carved «+10 к силе флота»; plank_s2_common «+2,4% груза»; sail_s7_mythic rainbow «+2548% к скорости паруса / +6.25M к силе флота» | -- |
+| find card: every item's text at every tier fits at 14 px (1077 texts) | all | PASS |
+| Инвентарь: every text fits at 14 px (2 labels) | all | PASS |
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

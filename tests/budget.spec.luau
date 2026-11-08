@@ -8,12 +8,32 @@ local items = require("../src/shared/data/items")
 
 local t = Testkit.new("Budget")
 
-t:test("the bound of sea 2's basic egg: 2 x (2^(1/25) - 1) x 556 / 100 = 0.3126", function()
+-- Owner's answer 4: the best first level, cargo (+2.8%) or speed (+10%).
+t:test("the bound of sea 2's basic egg by the speed level: 2 x 0.1 x 556 / 100 = 1.112", function()
 	local egg = eggs.egg_s2_basic
 	Testkit.expectEqual(Budget.eggPrice(egg, config), 556)
 	local bound = Budget.levelGainPerCoin(2, config) * Budget.eggPrice(egg, config)
+	Testkit.expectClose(bound, 2 * 0.1 * 556 / 100, 1e-12)
+	-- By the cargo level alone it was 0.3126.
+	Testkit.expectTrue(bound > 2 * (2 ^ (1 / 25) - 1) * 556 / 100 * 3.5)
+end)
+
+t:test("with slow speed levels the cargo level is the best one: the bound falls back to 0.3126", function()
+	local cfg = table.clone(config)
+	cfg.costCurve = table.clone(config.costCurve)
+	cfg.costCurve.timeDecay = 0.02 -- +2% a speed level, below cargo's +2.8%
+	local egg = eggs.egg_s2_basic
+	local bound = Budget.levelGainPerCoin(2, cfg) * Budget.eggPrice(egg, cfg)
 	Testkit.expectClose(bound, 2 * (2 ^ (1 / 25) - 1) * 556 / 100, 1e-12)
-	Testkit.expectClose(bound, 0.3126, 5e-4)
+	Testkit.expectTrue(Budget.checkRatio(eggs.egg_s7_basic, items, cfg) > 3, "sea 7's egg over that bound")
+end)
+
+t:test("the bound of sea 7's basic egg: 2 x 0.1 x 1 735 938 / 10^7 = 0.0347", function()
+	local egg = eggs.egg_s7_basic
+	Testkit.expectEqual(Budget.eggPrice(egg, config), 1735938)
+	local bound = Budget.levelGainPerCoin(7, config) * Budget.eggPrice(egg, config)
+	Testkit.expectClose(bound, 2 * 0.1 * 1735938 / 1e7, 1e-12)
+	Testkit.expectClose(bound, 0.0347, 5e-5)
 end)
 
 t:test("a pool of one cargo 0.1 item gives 0.1 x 1.04 (the golden drop's bonus)", function()
@@ -50,6 +70,7 @@ t:test("luck and fleet power bring no cargo", function()
 end)
 
 t:test("the temporary numbers keep every egg on sale within the owner's check, the tightest near 90%", function()
+	-- (the bound: the best first level, owner's answer 4)
 	local worst = 0
 	for _, egg in eggs do
 		if egg.seaId >= 2 and not egg.future then
