@@ -116,6 +116,9 @@ strings.refused = {
 	not_enough_power = "Мало силы флота — надень находки",
 	already_defeated = "Этот босс уже побеждён",
 	not_enough_copies = "Для слияния не хватает копий",
+	-- Item_Sell: the copies left the hold (a quick second press).
+	not_in_hold = "Этих копий в трюме уже нет",
+	sell_locked = "Продажа предметов откроется с 10:00",
 	not_enough_stock = "Столько на складе нет",
 	ship_at_sea = "Корабль в рейсе — перестройка только у причала",
 	already_class = "Все корабли уже этого класса",
@@ -228,6 +231,11 @@ strings.inventory = {
 	inHold = "В трюме",
 	empty = "Пока пусто — открой яйцо",
 	equip = "Надеть",
+	-- Sell one copy (stage 3 plan, part 4, decision 1); a second press
+	-- within 3 s for epic and up, gold and rainbow.
+	sell = "Продать +%s",
+	sellConfirm = "Точно? +%s",
+	sold = "Продано: %s, +%s",
 	count = "×%d",
 	shipName = "Лодка %d",
 }

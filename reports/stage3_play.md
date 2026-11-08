@@ -286,3 +286,24 @@ clones of the chest card's labels):
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external, the
 Rojo plugin's sound). RequireCheck: all 55 server and 62 client modules
 load.
+
+## Part 4, commit 1: sell an item
+
+`python3 tools/play/run_sell_check.py` (a fresh Play on the Studio profile
+past 10:00; the check picks a common and an epic of the open seas that
+"Надеть" has no slot for and puts one copy of each into the hold with the
+Studio-only `Dev_GrantItem`, then presses the rows' "Продать" through
+`user_mouse_input`):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the common's button | «Продать +55», fits at 14 px: true (a clone at TextSize 14, wrapping, TextFits), button 108x48 | PASS |
+| one press sells one plank_s2_common | copies 1 -> 0; coins +55.55 (sellValue 55.55); refusals: none | PASS |
+| the first press on plank_s2_epic arms «Точно?» and sells nothing | «Точно? +1.11K», fits at 14 px: true, copies 1 -> 1 | PASS |
+| the second press within 3 s sells one plank_s2_epic | copies 1 -> 0; coins +1111.00 (sellValue 1111.00); sales 2; refusals: none | PASS |
+
+Rerun after the review (the sale's own refusal text, no «Продать» while a
+merge is ready, the 14 px measure of the card_lines check for both
+labels): all PASS. The button is 108x48 by offset and the window has no
+UIScale, so it stays at least 44x44 at 667x375 too. `python3 tools/studio_log.py`: warnings 0,
+errors 0 (plus 1 external).

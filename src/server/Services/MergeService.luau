@@ -1,5 +1,7 @@
 -- Item_Merge (SPEC_SYSTEMS §9) over Items.merge: always succeeds with
 -- enough copies (no randomness), hold copies first, at most one equipped.
+-- Item_Sell over Items.sell: copies from the hold for coins (stage 3 plan,
+-- part 4, decision 1).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -50,8 +52,32 @@ local function merge(player: Player, itemId: string, variant: string)
 	return true
 end
 
+local function sell(player: Player, itemId: string, variant: string, count: number)
+	local ok, result, invalid = PlayerData.update(player, function(data)
+		return Items.sell(data, itemId, variant, count, config, items)
+	end)
+	if ok == nil then
+		return false, "not_loaded"
+	end
+	if not ok then
+		if not invalid then
+			PlayerData.pushEvent(player, { kind = "refused", reason = result })
+		end
+		return false, result, invalid
+	end
+	PlayerData.pushEvent(player, {
+		kind = "item_sold",
+		itemId = result.itemId,
+		variant = result.variant,
+		count = result.count,
+		coins = result.coins,
+	})
+	return true
+end
+
 function MergeService.init()
 	Remotes.handle("Item_Merge", merge)
+	Remotes.handle("Item_Sell", sell)
 end
 
 return MergeService

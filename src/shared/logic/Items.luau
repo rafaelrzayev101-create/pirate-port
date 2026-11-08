@@ -4,6 +4,9 @@
 -- the slot and returns the replaced one.
 -- Actions return (true, result) or (false, reason, invalid).
 
+local Economy = require("./Economy")
+local Market = require("./Market")
+local Numbers = require("./Numbers")
 local Slots = require("./Slots")
 local Ships = require("./Ships")
 
@@ -47,6 +50,62 @@ function Items.remove(data, itemId: string, variant: string, n: number?): boolea
 	end
 	entry[variant] -= amount
 	return true
+end
+
+-- Whether an item can be sold at all: the secret rarity has no price in
+-- the documents, and shipyard goods (the pine board) can't be bought back
+-- past the hull slots (stage 3 plan, part 4, decision 1).
+function Items.sellable(itemId: string, cfg, itemDefs): boolean
+	local def = itemDefs[itemId]
+	if def == nil or cfg.items.sellFrac[def.rarity] == nil then
+		return false
+	end
+	for _, good in cfg.shipyard.goods do
+		if good.itemId == itemId then
+			return false
+		end
+	end
+	return true
+end
+
+-- What one copy sells for (SPEC_SYSTEMS §5): by the item's own sea, no
+-- coin multipliers.
+function Items.sellValue(itemId: string, variant: string, cfg, itemDefs): number
+	local def = itemDefs[itemId]
+	return Economy.sellValue(def.rarity, variant, def.seaId or 1, cfg)
+end
+
+-- Item_Sell (SPEC_SYSTEMS §5, §9; stage 3 plan, part 4, decision 1):
+-- `count` copies from the hold (equipped ones are not for sale) for
+-- sellValue each, whole coins with the fraction kept in coinRemainder.
+-- No coin multipliers and no totalEarned: buying eggs to sell the finds
+-- must not print money or inflate "earned". The catalog mark stays.
+-- Not before the first ten minutes are over (a refusal without a strike:
+-- play time may differ by a second between client and server).
+function Items.sell(data, itemId: string, variant: string, count: number, cfg, itemDefs): (boolean, any, boolean?)
+	if itemDefs[itemId] == nil then
+		return false, "unknown_item", true
+	end
+	if cfg.items.sellVariantMultiplier[variant] == nil then
+		return false, "bad_variant", true
+	end
+	if not Numbers.isPositiveFiniteInteger(count) then
+		return false, "bad_count", true
+	end
+	if not Items.sellable(itemId, cfg, itemDefs) then
+		return false, "not_sellable", true
+	end
+	if data.stats.playSeconds < cfg.ftue.quietEvents.untilSeconds then
+		return false, "sell_locked"
+	end
+	if not Items.remove(data, itemId, variant, count) then
+		return false, "not_in_hold"
+	end
+	local value = Items.sellValue(itemId, variant, cfg, itemDefs) * count
+	local coins, remainder = Market.applyRevenue(data.coinRemainder, value)
+	data.coinRemainder = remainder
+	data.coins += coins
+	return true, { itemId = itemId, variant = variant, count = count, coins = coins }
 end
 
 -- Item power at its variant's tier (normal x1, gold x3, rainbow x20).

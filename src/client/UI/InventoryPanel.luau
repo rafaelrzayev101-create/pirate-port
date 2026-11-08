@@ -1,11 +1,14 @@
 -- The inventory window: fleet power, what each boat wears, and the hold
--- with a "Надеть" button on items that would improve a slot. Merging
--- arrives with the merge commit.
+-- with a "Надеть" button on items that would improve a slot, "Слить" (the
+-- merge view) and "Продать" on items "Надеть" has no slot for (stage 3
+-- plan, part 4, decision 1: from 10:00 of play, one copy a press, a second
+-- press within 3 s for epic and up, gold and rainbow).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local Slots = require(Shared.logic.Slots)
 local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
@@ -26,6 +29,25 @@ local InventoryPanel = {}
 local panel: Panel.PanelHandle
 local rowBuilders: { (parent: Instance, order: number) -> () } = {}
 
+-- Seconds a "Точно?" press stays armed.
+local CONFIRM_SECONDS = 3
+local CONFIRM_RANK = { epic = true, legendary = true, mythic = true }
+-- The armed sale: "<itemId>:<variant>" and until when (os.clock()).
+local armed: { key: string, untilAt: number }? = nil
+
+-- A sale that needs the second press.
+local function needsConfirm(itemId: string, variant: string): boolean
+	local def = items[itemId]
+	return variant ~= "normal" or (def ~= nil and CONFIRM_RANK[def.rarity] == true)
+end
+
+-- Whether the hold shows "Продать" for this item at all.
+local function canSell(data, itemId: string): boolean
+	return data.stats ~= nil
+		and data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds
+		and Items.sellable(itemId, config, items)
+end
+
 local function text(props: { [string]: any }): TextLabel
 	local base = {
 		BackgroundTransparency = 1,
@@ -45,7 +67,10 @@ function InventoryPanel.addRowButton(builder: (row: Frame, itemId: string, varia
 	table.insert(rowBuilders, builder :: any)
 end
 
+-- `name`: Hold_<itemId>_<variant> or Ship_<shipId>_<slotId>, stable across
+-- refreshes (Play checks press buttons by path).
 local function itemRow(
+	name: string,
 	order: number,
 	itemId: string,
 	variant: string,
@@ -68,6 +93,7 @@ local function itemRow(
 	local _, breaks = string.gsub(effect, "\n", "")
 	local effectHeight = if breaks == 0 then 22 else 21 * (breaks + 1)
 	local row = make("Frame", {
+		Name = name,
 		LayoutOrder = order,
 		Size = UDim2.new(1, -8, 0, 42 + effectHeight),
 		BackgroundColor3 = Theme.panelLight,
@@ -150,7 +176,7 @@ function InventoryPanel.refresh()
 		for _, slotId in Slots.ids(ship.class, config) do
 			local equipped = ship.equipped[slotId]
 			if equipped ~= nil then
-				itemRow(nextOrder(), equipped.id, equipped.variant, nil, nil, ship)
+				itemRow(`Ship_{shipId}_{slotId}`, nextOrder(), equipped.id, equipped.variant, nil, nil, ship)
 			end
 		end
 	end
@@ -182,8 +208,45 @@ function InventoryPanel.refresh()
 						State.send("Ship_Equip", shipId, slotId, itemId, variant)
 					end)
 					table.insert(buttons, equip)
+				elseif canSell(data, itemId) and Items.mergePlan(data, itemId, variant, config) == nil then
+					-- Only what "Надеть" has no slot for and no merge is ready
+					-- for: an upgrade is not for sale, and copies merge first.
+					local key = `{itemId}:{variant}`
+					local price = NumberFormat.short(math.floor(Items.sellValue(itemId, variant, config, items)))
+					local isArmed = armed ~= nil and armed.key == key and os.clock() < armed.untilAt
+					local sell = Hud.button({
+						Name = "Sell",
+						Text = string.format(
+							if isArmed then Strings.inventory.sellConfirm else Strings.inventory.sell,
+							price
+						),
+						BackgroundColor3 = if isArmed then Theme.red else Theme.panel,
+					})
+					local sent = false
+					sell.Activated:Connect(function()
+						Juice.play("click")
+						local current = armed
+						if
+							needsConfirm(itemId, variant)
+							and not (current ~= nil and current.key == key and os.clock() < current.untilAt)
+						then
+							armed = { key = key, untilAt = os.clock() + CONFIRM_SECONDS }
+							InventoryPanel.refresh()
+							task.delay(CONFIRM_SECONDS, InventoryPanel.refresh)
+							return
+						end
+						armed = nil
+						-- Until the next sync rebuilds the row, this button sends nothing more.
+						if sent then
+							return
+						end
+						sent = true
+						sell.AutoButtonColor = false
+						State.send("Item_Sell", itemId, variant, 1)
+					end)
+					table.insert(buttons, sell)
 				end
-				local row = itemRow(nextOrder(), itemId, variant, count, buttons)
+				local row = itemRow(`Hold_{itemId}_{variant}`, nextOrder(), itemId, variant, count, buttons)
 				for _, builder in rowBuilders do
 					(builder :: any)(row, itemId, variant, count)
 				end
@@ -225,6 +288,16 @@ function InventoryPanel.init()
 			Juice.play("chime", 1.1)
 			Juice.flash(Theme.green, 0.2)
 			Juice.toast(string.format(Strings.eggs.equipped, event.fleetPower or 0))
+		elseif event.kind == "item_sold" then
+			Juice.play("chime")
+			Juice.coins(event.coins or 0)
+			Juice.toast(
+				string.format(
+					Strings.inventory.sold,
+					ItemView.title(event.itemId, event.variant or "normal"),
+					NumberFormat.short(event.coins or 0)
+				)
+			)
 		end
 	end)
 end

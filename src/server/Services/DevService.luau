@@ -9,6 +9,8 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VoyageEvents = require(Shared.logic.VoyageEvents)
+local Items = require(Shared.logic.Items)
+local items = require(Shared.data.items)
 local PlayerData = require(script.Parent.PlayerData)
 local VoyageService = require(script.Parent.VoyageService)
 
@@ -45,6 +47,20 @@ function DevService.init()
 			VoyageService.forceNextEvent(player, outcome)
 			print(`[Dev] next voyage of {player.Name}: {outcome}`)
 		end
+	end)
+
+	-- One copy of an item into the hold, for Play checks that need a find
+	-- the scripted pass doesn't have (an epic to sell, stage 3 part 4).
+	remote(folder, "Dev_GrantItem", function(player, itemId, variant)
+		if typeof(itemId) ~= "string" or items[itemId] == nil then
+			return
+		end
+		local v = if variant == "gold" or variant == "rainbow" then variant else "normal"
+		PlayerData.update(player, function(data)
+			Items.add(data, itemId, v)
+			return true
+		end)
+		print(`[Dev] {player.Name} got {itemId} ({v})`)
 	end)
 
 	folder.Parent = ReplicatedStorage

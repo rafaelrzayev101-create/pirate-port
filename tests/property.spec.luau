@@ -47,6 +47,7 @@ local Warehouse = require("../src/shared/logic/Warehouse")
 local Shipyard = require("../src/shared/logic/Shipyard")
 local EggShop = require("../src/shared/logic/EggShop")
 local Items = require("../src/shared/logic/Items")
+local Economy = require("../src/shared/logic/Economy")
 local Gates = require("../src/shared/logic/Gates")
 local Boss = require("../src/shared/logic/Boss")
 local Rewards = require("../src/shared/logic/Rewards")
@@ -123,6 +124,7 @@ local ITEM_IDS = {
 	"mast_spruce",
 	"cannon_bronze_carved",
 	"crew_sailor",
+	"crew_ghost_cabin_boy",
 	"nope_item",
 	"sail_fast_test",
 	"mast_fast_test",
@@ -151,6 +153,7 @@ local REMOTES = {
 	"Warehouse_Sell",
 	"Egg_Open",
 	"Item_Merge",
+	"Item_Sell",
 	"Ship_Equip",
 	"Gate_Unlock",
 	"Shipyard_Buy",
@@ -189,6 +192,8 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args = table.pack(maybe(pick(EGG_IDS)), maybe(pick({ 1, 1, 1, 3, 10 })))
 	elseif name == "Item_Merge" then
 		args = table.pack(maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
+	elseif name == "Item_Sell" then
+		args = table.pack(maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)), maybe(pick({ 1, 1, 1, 2, 5 })))
 	elseif name == "Ship_Equip" then
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)), maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
 	elseif name == "Gate_Unlock" then
@@ -211,6 +216,37 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args[args.n] = 1
 	end
 	return name, args
+end
+
+-- Every copy the player has: in the hold and equipped (any variant).
+local function allCopies(data): number
+	local total = 0
+	for _, entry in data.inventory do
+		total += entry.normal + entry.gold + entry.rainbow
+	end
+	for _, ship in data.ships do
+		for _ in ship.equipped do
+			total += 1
+		end
+	end
+	return total
+end
+
+local function deepEqualTables(a, b): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for key, value in a do
+		if not deepEqualTables(value, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 local function boardEquivalents(data): number
@@ -260,6 +296,8 @@ local leaveSends, quietLeaveSends = 0, 0
 local ownSalesAfterRejoin = 0
 -- Ships rebuilt into a new class (the sequences must reach it).
 local rebuilds = 0
+-- Items sold (the sequences must reach a sale).
+local itemsSold = 0
 -- First-entry events granted (counted at each check; the sequences must
 -- reach them).
 local firstEntryGrants = 0
@@ -310,6 +348,11 @@ local function runSequence(seed: number)
 		return { rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = seaId or data.seaUnlocked }
 	end
 
+	-- Copies that came in and went out during the current step: the copies
+	-- in the hold and on the ships change only by these (stage 3 plan,
+	-- part 4: given, bought, sold, merged).
+	local stepIn, stepOut = 0, 0
+
 	local function grant(reward, seaId: number?)
 		local ok, parts = Rewards.grant(data, reward, ctx(seaId))
 		if ok then
@@ -319,6 +362,11 @@ local function runSequence(seed: number)
 			for _, part in parts do
 				if part.kind == "item" and part.itemId == "plank_pine" then
 					boardsGranted += part.count
+				end
+				if part.kind == "item" then
+					stepIn += part.count
+				elseif part.kind == "egg" then
+					stepIn += 1
 				end
 			end
 		end
@@ -539,6 +587,8 @@ local function runSequence(seed: number)
 	end
 
 	for step = 1, STEPS do
+		local copiesStart = allCopies(data)
+		stepIn, stepOut = 0, 0
 		-- Time passes; the server's timers tick (PlayerData, EggService,
 		-- ProgressService, BossService, OnboardingService).
 		local dt = math.random(0, 30)
@@ -661,6 +711,7 @@ local function runSequence(seed: number)
 				local price = if egg ~= nil then EggShop.price(egg, data, config) else nil
 				local bought, reason = EggShop.buy(data, a1, a2, rng, config, eggs, now, items)
 				if bought then
+					stepIn += a2
 					-- Paid exactly the price of the moment (the furthest sea's),
 					-- for an egg of an open sea that is on sale.
 					Testkit.expectEqual(coinsBefore - data.coins, price, `seed {seed}: egg price`)
@@ -676,11 +727,59 @@ local function runSequence(seed: number)
 					furtherSeaEggs += 1
 				end
 			elseif name == "Item_Merge" then
-				if Items.merge(data, a1, a2, config, items) and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
+				local copiesBefore = allCopies(data)
+				local ok = Items.merge(data, a1, a2, config, items)
+				if ok and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
 					speedyMerges += 1
 				end
+				-- A merge turns n copies into one.
+				local needed = if ok then config.merge.requirements[if a2 == "normal" then 1 else 2] else 1
+				stepOut += needed - 1
+				Testkit.expectEqual(
+					allCopies(data),
+					copiesBefore - (needed - 1),
+					`seed {seed} step {step}: copies after a merge`
+				)
+			elseif name == "Item_Sell" then
+				-- Stage 3 plan, part 4, decision 1: the sale pays sellValue x
+				-- count, no multipliers, no totalEarned or stats.sales; the
+				-- copies go down by exactly the count.
+				local copiesBefore = allCopies(data)
+				local before = data.coins + data.coinRemainder
+				local earned, sales = data.totalEarned, data.stats.sales
+				local catalogBefore = ProfileSchema.deepCopy(data.catalog)
+				local ok, result = Items.sell(data, a1, a2, a3, config, items)
+				if ok then
+					itemsSold += 1
+					stepOut += a3
+					local def = items[a1]
+					local value = Economy.sellValue(def.rarity, a2, def.seaId or 1, config) * a3
+					Testkit.expectClose(
+						data.coins + data.coinRemainder - before,
+						value,
+						1e-6,
+						`seed {seed} step {step}: sale revenue`
+					)
+					Testkit.expectEqual(allCopies(data), copiesBefore - a3, `seed {seed} step {step}: copies sold`)
+					Testkit.expectTrue(
+						data.stats.playSeconds >= QUIET_UNTIL,
+						`seed {seed} step {step}: a sale in the first ten minutes`
+					)
+					Testkit.expectTrue(a1 ~= "plank_pine" and a1 ~= "crew_ghost_cabin_boy", `seed {seed}: sold {a1}`)
+				else
+					Testkit.expectClose(data.coins + data.coinRemainder, before, 0, `seed {seed}: refused {result}`)
+					Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: refused sale`)
+				end
+				Testkit.expectEqual(data.totalEarned, earned, `seed {seed} step {step}: totalEarned after a sale`)
+				Testkit.expectEqual(data.stats.sales, sales, `seed {seed} step {step}: stats.sales after a sale`)
+				Testkit.expectTrue(
+					deepEqualTables(data.catalog, catalogBefore),
+					`seed {seed} step {step}: catalog after a sale`
+				)
 			elseif name == "Ship_Equip" then
+				local copiesBefore = allCopies(data)
 				Items.equip(data, a1, a2, a3, a4, config, items)
+				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after equip`)
 			elseif name == "Gate_Unlock" then
 				-- As ProgressService: a waiting first-entry event comes with
 				-- the gate once the first ten minutes are over.
@@ -696,7 +795,9 @@ local function runSequence(seed: number)
 				end
 			elseif name == "Shipyard_Buy" then
 				if config.shipyard.goods[a1] ~= nil then
-					Shipyard.buyGoods(data, a1, config, items)
+					if Shipyard.buyGoods(data, a1, config, items) then
+						stepIn += 1
+					end
 				elseif config.shipClasses[a1] ~= nil then
 					local coinsBefore = data.coins
 					local docked = {}
@@ -731,11 +832,17 @@ local function runSequence(seed: number)
 				if a1 == "ftue" and a2 == "free_egg" then
 					if FtueEvents.claimFreeEgg(data, rng, config, eggs, items, now) then
 						freeEggOpens += 1
+						stepIn += 1
 					end
 				end
 			end
 		end
 		check(`step {step} ({name})`)
+		Testkit.expectEqual(
+			allCopies(data),
+			copiesStart + stepIn - stepOut,
+			`seed {seed} step {step} ({name}): copies change only by given, bought, sold and merged`
+		)
 	end
 	return data
 end
@@ -756,6 +863,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
+	Testkit.expectTrue(itemsSold > 0, "no sequence sold an item")
 	Testkit.expectTrue(firstEntryGrants > 0, "no sequence got a first-entry event")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")
