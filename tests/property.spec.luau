@@ -1005,4 +1005,30 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 end)
 
+-- Owner's answer 5: random gate requests (garbage included) from two seas
+-- before the launch's last one, with endless coins, never pass it; a
+-- refused closed gate is a strike and changes nothing.
+t:test("random gate requests never open a sea past the launch's last one", function()
+	math.randomseed(77)
+	local reachedLast, closed = 0, 0
+	for _ = 1, 60 do
+		local data = ProfileSchema.template()
+		data.coins = 1e15
+		data.seaUnlocked = config.launchLastSea - 2
+		for _ = 1, 30 do
+			local before = ProfileSchema.deepCopy(data)
+			local ok, reason, invalid = Gates.unlock(data, maybe(math.random(1, #config.seas + 1)), config)
+			Testkit.expectTrue(data.seaUnlocked <= config.launchLastSea, `sea {data.seaUnlocked} past the launch`)
+			if not ok and reason == "gate_closed" then
+				closed += 1
+				Testkit.expectEqual(invalid, true)
+				Testkit.expectTrue(deepEqualTables(data, before), "a closed gate changed the profile")
+			end
+		end
+		reachedLast += if data.seaUnlocked == config.launchLastSea then 1 else 0
+	end
+	Testkit.expectTrue(reachedLast > 0, "no sequence reached the launch's last sea")
+	Testkit.expectTrue(closed > 0, "no closed gate was ever refused")
+end)
+
 return t

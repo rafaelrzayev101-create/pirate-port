@@ -17,6 +17,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WorldSlots = require(Shared.logic.WorldSlots)
 local worldSlots = require(Shared.data.worldSlots)
+local config = require(Shared.data.config)
+local Strings = require(Shared.data.strings)
 local Parts = require(Shared.util.Parts)
 local Assets = require(script.Parent.Assets)
 
@@ -33,6 +35,7 @@ local PLANKS = Color3.fromRGB(168, 124, 80)
 local STONE = Color3.fromRGB(150, 146, 136)
 local ROOF = Color3.fromRGB(160, 60, 45)
 local BELT = Color3.fromRGB(45, 45, 50)
+local IRON = Color3.fromRGB(58, 58, 64)
 local SIGN_SIZE = Vector2.new(10, 2)
 
 -- Where each required part sits, relative to the plot origin. Placeholders
@@ -427,6 +430,67 @@ local function buildTown(port: Instance)
 	end
 end
 
+-- The gate into the sea after the launch's last one (owner's answer 5,
+-- stage 3 plan): shut, with the sea's name and "в обновлении", no price.
+-- It stands on the horizon in the middle of the port, past where ships
+-- wait during a voyage (every plot's SeaExit at z = 260, VoyageView), so
+-- no ship sails through it; tools/play/gate_clearance.lua checks that
+-- against the longest hull. Everyone on the server sees it. The sign is on
+-- the gate's face, not a BillboardGui: the first minutes show one goal.
+local CLOSED_GATE_Z = 320
+local function buildClosedGate(port: Instance)
+	local seaName = Strings.seaNames[config.launchLastSea + 1]
+	if seaName == nil then
+		return
+	end
+	local gate = Instance.new("Model")
+	gate.Name = "ClosedGate"
+	gate:SetAttribute("SeaId", config.launchLastSea + 1)
+	local function stone(name: string, size: Vector3, position: Vector3)
+		part({
+			Name = name,
+			Size = size,
+			CFrame = CFrame.new(position),
+			Color = STONE,
+			Material = Enum.Material.Slate,
+		}, gate)
+	end
+	-- Pillars from below the water to y = 38, an arch on top.
+	for _, x in { -22, 22 } do
+		stone("Pillar", Vector3.new(6, 50, 6), Vector3.new(x, 13, CLOSED_GATE_Z))
+	end
+	stone("Arch", Vector3.new(52, 6, 6), Vector3.new(0, 41, CLOSED_GATE_Z))
+	-- The shut grille between the pillars.
+	for index = 0, 7 do
+		part({
+			Name = "Bar",
+			Size = Vector3.new(1, 34, 1),
+			CFrame = CFrame.new(-17.5 + index * 5, 13, CLOSED_GATE_Z),
+			Color = IRON,
+			Material = Enum.Material.Metal,
+		}, gate)
+	end
+	for _, y in { 4, 22 } do
+		part({
+			Name = "Crossbar",
+			-- Deeper than the bars, so their faces don't share a plane.
+			Size = Vector3.new(38, 1.5, 1.2),
+			CFrame = CFrame.new(0, y, CLOSED_GATE_Z),
+			Color = IRON,
+			Material = Enum.Material.Metal,
+		}, gate)
+	end
+	-- Facing the shore (-Z), in front of the pillars.
+	sign(
+		"Sign",
+		`{seaName}\n{Strings.closedGate.label}`,
+		CFrame.new(0, 33, CLOSED_GATE_Z - 3.5),
+		Vector2.new(36, 7),
+		gate
+	)
+	gate.Parent = port
+end
+
 local function buildPlot(index: number, parent: Instance): Plot
 	local x = (index - (PortBuilder.PLOT_COUNT + 1) / 2) * PLOT_SPACING
 	local origin = CFrame.new(x, 0, 0)
@@ -520,6 +584,7 @@ function PortBuilder.build(): { Plot }
 	spawn.Parent = port
 
 	buildTown(port)
+	buildClosedGate(port)
 	local plots = {}
 	for index = 1, PortBuilder.PLOT_COUNT do
 		table.insert(plots, buildPlot(index, plotsFolder))

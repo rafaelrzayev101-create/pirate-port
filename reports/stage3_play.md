@@ -366,3 +366,39 @@ The refusals seen in that run were `warehouse_full` from the claims while
 the warehouse was full (the first run waited on them: a ship whose cargo
 waits on board is still on its voyage; the check now sells the cargo).
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 3, commit 1: seas 8-10 closed until their updates
+
+2026-11-08, Studio through MCP. `python3 tools/play/run_gate_clearance.py`
+(restarts Play so the port is built with the current code; on the Server,
+every class's ship -- its asset or the placeholder -- at every dock's
+SeaExit facing out and turned round, and its lane from the dock, against
+the closed gate):
+
+```
+Gate: x -26.0..26.0, y -12.0..44.0, z 316.4..323.0; sea 8
+Ships checked: 224 (classes x docks x 2 poses); the furthest hull at SeaExit reaches z 273.5, 42.9 studs short of the gate
+Sign: Вулканический архипелаг / в обновлении
+Overlaps: none
+PASS
+```
+
+`python3 tools/play/run_goal_lines.py` -- the level goal after sea 7 with
+the longest class name, with and without its button:
+
+| Window | Text | Label width, px | Line height, px | OK |
+| --- | --- | --- | --- | --- |
+| 1437x561 | Улучши скорость · флагман | 566 | 24 | PASS |
+| 1437x561 | Улучши скорость · флагман | 694 | 24 | PASS |
+| 1272x383 | Улучши скорость · флагман | 484 | 24 | PASS |
+| 1272x383 | Улучши скорость · флагман | 612 | 24 | PASS |
+| phone 667x375 | Улучши скорость · флагман | 154 | 14 | PASS |
+| phone 667x375 | Улучши скорость · флагман | 282 | 24 | PASS |
+
+The phone rows are a width substitution (the bar's 0.46 of 667 px), not
+the device emulator; after the review they count as checks too (every
+row PASS, failures 0). On the phone with the button the line is 14 px,
+the floor. Both checks were rerun after the review (the crossbars made
+deeper than the bars): same numbers. The gate's look
+in 3D and the ships waiting in front of it at SeaExit go to the owner's
+batch. `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

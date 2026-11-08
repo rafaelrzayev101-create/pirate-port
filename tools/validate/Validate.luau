@@ -420,6 +420,36 @@ function Validate.run(): { string }
 		end
 	end
 
+	-- The launch's last sea (owner's answer 5): a whole sea number from 2
+	-- up to the last configured sea; its next sea has a name for the
+	-- closed gate's sign.
+	local last = config.launchLastSea
+	if type(last) ~= "number" or last % 1 ~= 0 or last < 2 or last > #config.seas then
+		problem(`launchLastSea must be a whole sea number in 2..{#config.seas}, got {tostring(last)}`)
+	else
+		if last < #config.seas and strings.seaNames[last + 1] == nil then
+			problem(`launchLastSea: sea {last + 1} (the closed gate) has no display name`)
+		end
+		-- Every sea up to it is playable: no `future` class, egg or item
+		-- (they have no names until their update), so raising
+		-- launchLastSea never opens a sea of nameless content.
+		for classId, def in config.shipClasses do
+			if def.future and def.seaId <= last then
+				problem(`shipClasses.{classId}: future, but sea {def.seaId} is within launchLastSea {last}`)
+			end
+		end
+		for eggId, egg in eggs do
+			if egg.future and egg.seaId <= last then
+				problem(`eggs.{eggId}: future, but sea {egg.seaId} is within launchLastSea {last}`)
+			end
+		end
+		for itemId, def in items do
+			if def.future and def.seaId <= last then
+				problem(`items.{itemId}: future, but sea {def.seaId} is within launchLastSea {last}`)
+			end
+		end
+	end
+
 	-- First-entry events (SPEC_SYSTEMS §6.4; stage 3 plan, part 3,
 	-- decision 2): sea 1 has none, seas 2-5 have one (6-7 with the owner's
 	-- question 6), each names an event of config.seaEvents with a reward

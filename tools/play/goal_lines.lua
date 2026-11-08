@@ -1,5 +1,6 @@
 -- Play check through Studio's MCP (execute_luau on the Client), stage 3
 -- part 1 commit 3: do the longest rebuild goals still read on the goal bar?
+-- Part 3 commit 1 adds the level goal after sea 7 ("Улучши скорость · …").
 -- The bar's text is TextScaled, so a long line shrinks instead of being
 -- cut. This clones the bar's own text and value labels, sizes them as the
 -- bar lays them out (GoalBar: frame 0.5 of the screen width, 0.46 on a
@@ -41,6 +42,8 @@ local cases = {
 	{ text = string.format(Strings.goals.save_for_rebuild_waiting, longest), action = false },
 	{ text = string.format(Strings.goals.save_for_rebuild, longest), action = false },
 	{ text = string.format(Strings.goals.rebuild, longestInto), action = true },
+	{ text = string.format(Strings.goals.level_speed, longest), action = true },
+	{ text = string.format(Strings.goals.level_speed, longest), action = false },
 }
 local widths = {
 	{ name = "1437x561", frame = 0.5 * 1437 },
@@ -72,8 +75,9 @@ for _, entry in clones do
 	do
 		local height = entry.clone.TextBounds.Y
 		local ok = height >= MIN_TEXT
-		local phone = string.find(entry.window, "phone", 1, true) ~= nil
-		if not ok and not phone then
+		-- The phone width too (DECISIONS 2026-11-08: phone measurements
+		-- through MCP); a width substitution, not the device emulator.
+		if not ok then
 			failures += 1
 		end
 		table.insert(
@@ -84,7 +88,7 @@ for _, entry in clones do
 				entry.clone.Text,
 				entry.width,
 				height,
-				if phone then "info" elseif ok then "PASS" else "FAIL"
+				if ok then "PASS" else "FAIL"
 			)
 		)
 	end
@@ -93,5 +97,5 @@ for _, entry in clones do
 	entry.clone:Destroy()
 end
 table.insert(lines, "")
-table.insert(lines, string.format("Failures: %d (the phone rows are for the owner's phone check)", failures))
+table.insert(lines, string.format("Failures: %d (the phone rows: a width substitution, not the emulator)", failures))
 return table.concat(lines, "\n")

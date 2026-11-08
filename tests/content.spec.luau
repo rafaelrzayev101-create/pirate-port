@@ -196,6 +196,36 @@ t:test("the validator catches broken ship classes", function()
 			end,
 		},
 		{
+			"the launch's last sea past the configured seas",
+			"launchLastSea must be",
+			function()
+				config.launchLastSea = #config.seas + 1
+			end,
+			function()
+				config.launchLastSea = 7
+			end,
+		},
+		{
+			"the launch's last sea over future content",
+			"is within launchLastSea",
+			function()
+				config.launchLastSea = 8
+			end,
+			function()
+				config.launchLastSea = 7
+			end,
+		},
+		{
+			"a fractional launch's last sea",
+			"launchLastSea must be",
+			function()
+				config.launchLastSea = 6.5
+			end,
+			function()
+				config.launchLastSea = 7
+			end,
+		},
+		{
 			"sails apart from masts",
 			"a sail per mast",
 			function()

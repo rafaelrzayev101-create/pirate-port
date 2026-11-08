@@ -258,6 +258,13 @@ config.seas = {
 	},
 }
 
+-- The last sea of the launch (CLAUDE.md: seas 1-7 now, 8-10 come with
+-- updates). The gate beyond it is closed: Gate_Unlock refuses it, the
+-- port shows it shut with its name and "в обновлении", and after this
+-- sea the goal bar turns to merges, levels and the catalog (owner's
+-- answer 5, stage 3 plan). Config and simulations still count all ten seas.
+config.launchLastSea = 7
+
 -- Gifts for play time (SPEC_ENGAGEMENT §3.1; reset at 00:00 UTC; idle
 -- longer than 5 minutes doesn't count): the day's minutes and the reward,
 -- M being a minute of the current sea's reference income. Stage 3 reads it

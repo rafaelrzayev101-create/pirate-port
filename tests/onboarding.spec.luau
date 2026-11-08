@@ -199,4 +199,75 @@ t:test("no rebuild goal when the new class would earn less than the levelled boa
 	Testkit.expectEqual(goal.id, "gate")
 end)
 
+-- Past the launch's last sea (owner's answer 5): sea 7 open, both ships
+-- ships of the line, so no rebuild is on sale.
+local function seaSeven(coins: number)
+	local data = seaThree(coins)
+	data.seaUnlocked = config.launchLastSea
+	data.ships.ship_1.class = "ship_of_the_line"
+	data.ships.ship_2.class = "ship_of_the_line"
+	data.upgrades.ship_of_the_line = { cargo = 3, speed = 1 }
+	data.pity.egg_s7_basic = 400
+	return data
+end
+
+t:test("after sea 7: no gate, no guarantee; the cheapest level of the furthest class", function()
+	local data = seaSeven(10)
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "level")
+	Testkit.expectEqual(goal.classId, "ship_of_the_line")
+	-- Speed is at level 1, cargo at 3: speed is cheaper. 10 x 1.15 x 10^6.
+	Testkit.expectEqual(goal.track, "speed")
+	Testkit.expectClose(goal.target, 10 * 1.15 * 1e6, 1e-6)
+	Testkit.expectEqual(goal.current, 10)
+	Testkit.expectEqual(goal.action, nil)
+	data.coins = goal.target
+	goal = goalOf(data)
+	Testkit.expectEqual(goal.action.kind, "open_shop")
+	Testkit.expectEqual(goal.arrow, "Shipyard")
+	Testkit.expectEqual(goal.progress, 1)
+end)
+
+t:test("after sea 7: a tie goes to cargo; a mixed fleet levels its furthest class", function()
+	local data = seaSeven(0)
+	data.upgrades.ship_of_the_line = { cargo = 2, speed = 2 }
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.track, "cargo")
+	Testkit.expectClose(goal.target, 10 * 1.15 ^ 2 * 1e6, 1e-6)
+	-- A galleon with no rebuild worth it (a cheap class on a copy of the
+	-- config): the level goal is the ship of the line's.
+	-- The galleon is ship 1, so the first ship in order isn't the answer.
+	data = seaSeven(0)
+	data.ships.ship_1.class = "galleon"
+	data.upgrades.galleon = { cargo = 0, speed = 0 }
+	local cfg = table.clone(config)
+	cfg.shipClasses = table.clone(config.shipClasses)
+	cfg.shipClasses.ship_of_the_line = table.clone(config.shipClasses.ship_of_the_line)
+	cfg.shipClasses.ship_of_the_line.cargoFactor = 0.01
+	goal = Onboarding.goal(data, cfg, items, { now = NOW })
+	Testkit.expectEqual(goal.id, "level")
+	Testkit.expectEqual(goal.classId, "ship_of_the_line")
+end)
+
+t:test("after sea 7 a ready merge and the rebuild still come first", function()
+	local data = seaSeven(0)
+	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	data.inventory.plank_pine = { normal = 2, gold = 0, rainbow = 0 }
+	Testkit.expectEqual(goalOf(data).id, "merge")
+	data = seaSeven(2e7)
+	data.ships.ship_2.class = "galleon"
+	Testkit.expectEqual(goalOf(data).id, "rebuild")
+end)
+
+t:test("before sea 7 the chain still ends with the gate or the guarantee", function()
+	local data = seaSeven(10)
+	data.seaUnlocked = config.launchLastSea - 1
+	data.ships.ship_1.class = "galleon"
+	data.ships.ship_2.class = "galleon"
+	-- 10 coins: the guarantee (400 of 459) is nearer than gate 7.
+	Testkit.expectEqual(goalOf(data).id, "pity")
+	data.coins = 9.5e7
+	Testkit.expectEqual(goalOf(data).id, "gate")
+end)
+
 return t

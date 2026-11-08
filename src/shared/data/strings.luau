@@ -129,6 +129,12 @@ strings.refused = {
 	class_outdated = "Верфь обновилась — выбери снова",
 }
 
+-- The closed gate past the launch's last sea (owner's answer 5): the
+-- next sea's name (strings.seaNames) and this line, no price.
+strings.closedGate = {
+	label = "в обновлении",
+}
+
 strings.shipyard = {
 	title = "Верфь",
 	open = "Открыть",
@@ -338,6 +344,9 @@ strings.goals = {
 	boss = "Победи Старого краба",
 	merge = "Слей 3 одинаковых в золотой",
 	pity = "Гарантия легендарного",
+	-- After the launch's last sea (its gate is closed): the cheapest level.
+	level_cargo = "Улучши груз · %s",
+	level_speed = "Улучши скорость · %s",
 	actions = {
 		send = "Отправить",
 		claim = "Забрать",

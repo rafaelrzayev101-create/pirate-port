@@ -9,7 +9,8 @@
 -- goal() picks the one thing the goal bar shows (exactly one goal and one
 -- hint at a time): the scripted step while the first minutes last, then a
 -- ready merge, the rebuild into the sea's class (or saving for it), then
--- the nearest of gate and egg guarantee.
+-- the nearest of gate and egg guarantee -- or, once the last sea of the
+-- launch is open (its gate is closed), the cheapest level.
 
 local Gates = require("./Gates")
 local Items = require("./Items")
@@ -122,7 +123,8 @@ export type Goal = {
 	secondsLeft: number?,
 	action: { kind: string, args: { any } }?,
 	arrow: string?, -- plot anchor the hint arrow points at
-	classId: string?, -- rebuild goals: the class on sale
+	classId: string?, -- rebuild goals: the class on sale; level: the class
+	track: string?, -- level: "cargo" or "speed"
 	waiting: boolean?, -- save_for_rebuild with the coins: the ship is away
 }
 
@@ -170,7 +172,7 @@ end
 local function gateGoal(data, cfg): Goal?
 	local nextSea = data.seaUnlocked + 1
 	local sea = cfg.seas[nextSea]
-	if sea == nil or sea.gateCostToEnter == nil then
+	if sea == nil or sea.gateCostToEnter == nil or nextSea > cfg.launchLastSea then
 		return nil
 	end
 	local price = Voyage.gateCost(nextSea, cfg)
@@ -180,6 +182,41 @@ local function gateGoal(data, cfg): Goal?
 		current = data.coins,
 		target = price,
 		action = if data.coins >= price then { kind = "gate", args = { nextSea } } else nil,
+	}
+end
+
+-- After the last sea of the launch (owner's answer 5, stage 3 plan): the
+-- cheapest cargo or speed level of the fleet's furthest class, cargo on a
+-- tie. Its button opens the shipyard once the coins are there.
+local function levelGoal(data, cfg): Goal?
+	if not Shipyard.upgradesUnlocked(data, cfg) then
+		return nil
+	end
+	local class, classSea = nil, -math.huge
+	for _, shipId in Slots.shipOrder(data.ships) do
+		local candidate = data.ships[shipId].class
+		local seaId = cfg.shipClasses[candidate].seaId
+		if seaId > classSea then
+			class, classSea = candidate, seaId
+		end
+	end
+	if class == nil then
+		return nil
+	end
+	local track, price = "cargo", Shipyard.upgradePrice(data, class, "cargo", cfg)
+	local speedPrice = Shipyard.upgradePrice(data, class, "speed", cfg)
+	if speedPrice < price then
+		track, price = "speed", speedPrice
+	end
+	return {
+		id = "level",
+		classId = class,
+		track = track,
+		progress = math.clamp(data.coins / price, 0, 1),
+		current = data.coins,
+		target = price,
+		action = if data.coins >= price then { kind = "open_shop", args = {} } else nil,
+		arrow = if data.coins >= price then "Shipyard" else nil,
 	}
 end
 
@@ -296,7 +333,9 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 		end
 	end
 	-- After the script: a ready merge, the rebuild, then the nearest of
-	-- egg guarantee and gate.
+	-- egg guarantee and gate. Past the launch's last sea the gate is
+	-- closed and the end of the chain is the cheapest level instead (the
+	-- guarantee stood beside the gate; owner's answer 5).
 	local merge = mergeGoal(data, cfg, itemDefs)
 	if merge ~= nil then
 		return merge
@@ -304,6 +343,9 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 	local rebuild = rebuildGoal(data, cfg, itemDefs, now)
 	if rebuild ~= nil then
 		return rebuild
+	end
+	if data.seaUnlocked >= cfg.launchLastSea then
+		return levelGoal(data, cfg)
 	end
 	local gate = gateGoal(data, cfg)
 	local best = gate

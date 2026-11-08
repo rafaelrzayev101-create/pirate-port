@@ -5,6 +5,23 @@ local config = require("../src/shared/data/config")
 
 local t = Testkit.new("Gates")
 
+local function sameProfile(a, b): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for key, value in a do
+		if not sameProfile(value, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 local function withCoins(coins: number)
 	local data = ProfileSchema.template()
 	data.coins = coins
@@ -69,6 +86,36 @@ t:test("the second dock's ship is always a boat, even if ship 1 was rebuilt befo
 	local ok = Gates.completeDock2(data, config)
 	Testkit.expectTrue(ok)
 	Testkit.expectEqual(data.ships.ship_2.class, ProfileSchema.FIRST_SHIP_CLASS)
+end)
+
+-- Owner's answer 5: seas past the launch's last one are closed.
+t:test("the gate past the launch's last sea is closed: a strike, nothing changes", function()
+	local data = withCoins(1e12)
+	data.seaUnlocked = config.launchLastSea
+	local before = ProfileSchema.deepCopy(data)
+	local ok, reason, invalid = Gates.unlock(data, config.launchLastSea + 1, config)
+	Testkit.expectEqual(ok, false)
+	Testkit.expectEqual(reason, "gate_closed")
+	Testkit.expectEqual(invalid, true)
+	Testkit.expectTrue(sameProfile(data, before), "the profile changed")
+	Testkit.expectEqual(data.rewards[`first_entry_s{config.launchLastSea + 1}`], nil)
+end)
+
+t:test("random gate requests from sea 5 with endless coins never pass the launch's last sea", function()
+	math.randomseed(52)
+	local reachedLast, closed = 0, 0
+	for _ = 1, 50 do
+		local data = withCoins(1e15)
+		data.seaUnlocked = 5
+		for _ = 1, 20 do
+			local _, reason = Gates.unlock(data, math.random(1, #config.seas + 1), config)
+			closed += if reason == "gate_closed" then 1 else 0
+			Testkit.expectTrue(data.seaUnlocked <= config.launchLastSea, `sea {data.seaUnlocked}`)
+		end
+		reachedLast += if data.seaUnlocked == config.launchLastSea then 1 else 0
+	end
+	Testkit.expectTrue(reachedLast > 0, "no run reached the launch's last sea")
+	Testkit.expectTrue(closed > 0, "no closed gate was refused")
 end)
 
 return t

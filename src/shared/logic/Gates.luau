@@ -8,10 +8,15 @@ local Voyage = require("./Voyage")
 local Gates = {}
 
 -- Gate_Unlock (SPEC_SYSTEMS §9): only the next sea in order, for its price.
--- The sea's first-entry event goes waiting with the purchase (SeaEvents).
+-- Seas past cfg.launchLastSea are closed until their update; an honest
+-- client never offers that gate. The sea's first-entry event goes waiting
+-- with the purchase (SeaEvents).
 function Gates.unlock(data, seaId: number, cfg): (boolean, any, boolean?)
 	if type(seaId) ~= "number" or seaId ~= data.seaUnlocked + 1 then
 		return false, "not_next_sea", true
+	end
+	if seaId > cfg.launchLastSea then
+		return false, "gate_closed", true
 	end
 	local sea = cfg.seas[seaId]
 	if sea == nil or sea.gateCostToEnter == nil then
