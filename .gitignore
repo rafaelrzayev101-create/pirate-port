@@ -15,14 +15,15 @@ ServerPackages/
 DevPackages/
 wally_installed.lock
 
-# Reports (generated) -- stage1.md, stage2_ftue.md and stage2_play.md (the
-# Play checks through MCP) are tracked as proof of the stages' acceptance
-# criteria; other auto-generated reports stay ignored.
+# Reports (generated) -- stage1.md, stage2_ftue.md, stage2_play.md and
+# stage3_play.md (the Play checks through MCP) are tracked as proof of the
+# stages' acceptance criteria; other auto-generated reports stay ignored.
 /reports/*
 !/reports/.gitkeep
 !/reports/stage1.md
 !/reports/stage2_ftue.md
 !/reports/stage2_play.md
+!/reports/stage3_play.md
 
 # OS / editor
 .DS_Store
