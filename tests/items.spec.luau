@@ -45,6 +45,8 @@ t:test("equip refuses wrong slots, unknown items, items not owned and foreign sh
 	local cases = {
 		{ "ship_1", "cannon_1", "mast_spruce", "normal" },
 		{ "ship_1", "mast_9", "mast_spruce", "normal" },
+		-- Not a canonical slot id: no phantom second key for mast 1.
+		{ "ship_1", "mast_01", "mast_spruce", "normal" },
 		{ "ship_1", "mast_1", "mast_nope", "normal" },
 		{ "ship_1", "mast_1", "mast_spruce", "gold" },
 		{ "ship_5", "mast_1", "mast_spruce", "normal" },
@@ -55,6 +57,22 @@ t:test("equip refuses wrong slots, unknown items, items not owned and foreign sh
 		Testkit.expectTrue(invalid == true)
 	end
 	Testkit.expectEqual(Items.count(data, "mast_spruce", "normal"), 1)
+	Testkit.expectEqual(next(data.ships.ship_1.equipped), nil, "nothing put on")
+end)
+
+t:test("no phantom seats: six sailors never board a boat with two crew slots", function()
+	local data = fresh()
+	Items.add(data, "crew_sailor", "normal", 6)
+	for _, slotId in { "crew_1", "crew_2", "crew_01", "crew_02", "crew_001", "crew_002" } do
+		Items.equip(data, "ship_1", slotId, "crew_sailor", "normal", config, items)
+	end
+	local worn = 0
+	for slotId in data.ships.ship_1.equipped do
+		worn += 1
+		Testkit.expectTrue(slotId == "crew_1" or slotId == "crew_2", slotId)
+	end
+	Testkit.expectEqual(worn, 2)
+	Testkit.expectEqual(Items.count(data, "crew_sailor", "normal"), 4)
 end)
 
 t:test("fleet power sums fleetPower items by tier; a board adds none", function()

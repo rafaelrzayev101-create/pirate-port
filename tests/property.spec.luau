@@ -151,7 +151,8 @@ local ITEM_IDS = {
 	"crew_nav_test",
 	"crew_cook_test",
 }
-local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9" }
+local SLOT_IDS =
+	{ "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9", "crew_01", "cannon_001" }
 local VARIANTS = { "normal", "normal", "gold", "rainbow", "golden" }
 -- Sea 1's, eggs of seas 2-3 (open or not yet), sea 7's (locked for long)
 -- and a future one (never sold).
@@ -327,7 +328,7 @@ local rebuilds = 0
 -- Items sold by hand and by auto-sell (the sequences must reach both).
 local itemsSold, autoSold = 0, 0
 -- Items taken off a ship at its dock; swaps tried off a ship at sea.
-local unequips, swapsTried = 0, 0
+local unequips, swapsTried, forgedSlots = 0, 0, 0
 -- First-entry events granted (counted at each check; the sequences must
 -- reach them).
 local firstEntryGrants = 0
@@ -465,6 +466,16 @@ local function runSequence(seed: number)
 			`{where}: {boardEquivalents(data)} boards > bought {data.shipyard.boardsBought} + granted {boardsGranted}`
 		)
 		Testkit.expectTrue(data.shipyard.boardsBought <= Slots.fleetCount(data, "plank", config), `{where}: over cap`)
+		-- Every worn item sits in a real slot of its ship's class.
+		for shipId, ship in data.ships do
+			local real = {}
+			for _, slotId in Slots.ids(ship.class, config) do
+				real[slotId] = true
+			end
+			for slotId in ship.equipped do
+				Testkit.expectTrue(real[slotId] == true, `{where}: {shipId} wears {slotId}, not a slot of {ship.class}`)
+			end
+		end
 		if boostEndedSeen then
 			Testkit.expectTrue(data.flags.ftueBoostEnded, `{where}: ftueBoostEnded went back`)
 		end
@@ -722,6 +733,17 @@ local function runSequence(seed: number)
 					offeredEquip = true
 				end
 			end
+			-- Now and then a forged slot id for a copy the player owns
+			-- (fix(slots)): "<kind>_0<n>" read as seat n once; the server
+			-- must refuse it, or the real-slot invariant fails.
+			local forged = nil
+			if #owned > 0 and math.random() < 0.3 then
+				local choice = pick(owned)
+				local kind = items[choice[1]].kind
+				forged = table.pack(pick({ "ship_1", "ship_2" }), `{kind}_0{math.random(1, 2)}`, choice[1], choice[2])
+				args = forged
+				offeredEquip = false
+			end
 			-- Now and then a swap off a ship at sea (stage 3 plan, part 4,
 			-- decision 3): an owned item into an occupied slot of its kind;
 			-- the server must refuse it, or the at-sea check below fails.
@@ -744,6 +766,10 @@ local function runSequence(seed: number)
 					offeredEquip = false
 					swapsTried += 1
 				end
+			end
+			-- Counted only when the forged call is the one that goes.
+			if forged ~= nil and args == forged then
+				forgedSlots += 1
 			end
 		end
 		if RemoteGuard.validate(RemoteSchemas[name], args) then
@@ -897,6 +923,21 @@ local function runSequence(seed: number)
 				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after equip`)
 			elseif name == "Ship_Unequip" then
 				local copiesBefore = allCopies(data)
+				-- A forged id of a worn seat ("<kind>_0<n>"): a strike,
+				-- nothing moves (fix(slots)).
+				for shipId, ship in data.ships do
+					for slotId in ship.equipped do
+						local kind, n = string.match(slotId, "^(%a+)_(%d+)$")
+						if kind ~= nil and math.random() < 0.3 then
+							local ok, reason, invalid = Items.unequip(data, shipId, `{kind}_0{n}`, config)
+							Testkit.expectTrue(
+								not ok and reason == "wrong_slot" and invalid == true,
+								`seed {seed} step {step}: a forged {kind}_0{n} unequipped`
+							)
+							forgedSlots += 1
+						end
+					end
+				end
 				if Items.unequip(data, a1, a2, config) then
 					unequips += 1
 					Testkit.expectTrue(data.stats.playSeconds >= QUIET_UNTIL, `seed {seed}: unequipped before 10:00`)
@@ -1001,6 +1042,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(autoSold > 0, "no sequence auto-sold a find")
 	Testkit.expectTrue(unequips > 0, "no sequence took an item off")
 	Testkit.expectTrue(swapsTried > 0, "no sequence tried a swap off a ship at sea")
+	Testkit.expectTrue(forgedSlots > 0, "no forged slot id was tried")
 	Testkit.expectTrue(firstEntryGrants > 0, "no sequence got a first-entry event")
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")

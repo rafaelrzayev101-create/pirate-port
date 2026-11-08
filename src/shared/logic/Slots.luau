@@ -3,40 +3,71 @@
 
 local Slots = {}
 
--- Slot ids of a class in a stable order (kinds alphabetically, then n).
-function Slots.ids(class: string, cfg): { string }
-	local def = cfg.shipClasses[class]
-	assert(def ~= nil, `unknown ship class {class}`)
+-- Built ids and kinds by a class's slot table, checked against a copy of
+-- its counts on every use, so a changed table (tests, a hot config) is
+-- built again. Item rules ask these in tight loops (Items.slotFor, the
+-- reference player's egg estimate).
+local built: { [any]: { counts: { [string]: number }, ids: { string }, kinds: { [string]: string } } } = setmetatable(
+	{},
+	{ __mode = "k" }
+) :: any
+
+local function layout(slots: { [string]: number })
+	local entry = built[slots]
+	if entry ~= nil then
+		local same = true
+		for kind, count in slots do
+			if entry.counts[kind] ~= count then
+				same = false
+				break
+			end
+		end
+		if same then
+			for kind in entry.counts do
+				if slots[kind] == nil then
+					same = false
+					break
+				end
+			end
+		end
+		if same then
+			return entry
+		end
+	end
 	local kinds = {}
-	for kind in def.slots do
+	for kind in slots do
 		table.insert(kinds, kind)
 	end
 	table.sort(kinds)
-	local ids = {}
+	local ids, byId, counts = {}, {}, {}
 	for _, kind in kinds do
-		for n = 1, def.slots[kind] do
-			table.insert(ids, `{kind}_{n}`)
+		counts[kind] = slots[kind]
+		for n = 1, slots[kind] do
+			local id = `{kind}_{n}`
+			table.insert(ids, id)
+			byId[id] = kind
 		end
 	end
-	return ids
+	entry = { counts = counts, ids = table.freeze(ids), kinds = byId }
+	built[slots] = entry
+	return entry
+end
+
+-- Slot ids of a class in a stable order (kinds alphabetically, then n).
+-- The list is shared and frozen: copy it before changing it.
+function Slots.ids(class: string, cfg): { string }
+	local def = cfg.shipClasses[class]
+	assert(def ~= nil, `unknown ship class {class}`)
+	return layout(def.slots).ids
 end
 
 -- The item kind a slot holds, or nil if the class has no such slot.
 function Slots.kindOf(class: string, slotId: string, cfg): string?
 	local def = cfg.shipClasses[class]
-	if def == nil then
+	if def == nil or type(slotId) ~= "string" then
 		return nil
 	end
-	local kind, n = string.match(slotId, "^(%a+)_(%d+)$")
-	if kind == nil then
-		return nil
-	end
-	local count = def.slots[kind]
-	local index = tonumber(n) :: number
-	if count == nil or index < 1 or index > count then
-		return nil
-	end
-	return kind
+	return layout(def.slots).kinds[slotId]
 end
 
 -- Ship ids in dock order: ship_1, ship_2, ... (by the trailing number).

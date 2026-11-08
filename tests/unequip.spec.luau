@@ -97,6 +97,11 @@ t:test("a foreign ship or a slot the class doesn't have is a strike", function()
 	_, reason, invalid = Items.unequip(data, "ship_1", "engine_1", config)
 	Testkit.expectEqual(reason, "wrong_slot")
 	Testkit.expectEqual(invalid, true)
+	-- A forged id of the worn seat (fix(slots)): not a slot, nothing moves.
+	_, reason, invalid = Items.unequip(data, "ship_1", "cannon_01", config)
+	Testkit.expectEqual(reason, "wrong_slot")
+	Testkit.expectEqual(invalid, true)
+	Testkit.expectEqual(data.ships.ship_1.equipped.cannon_1.id, "cannon_s2_rare")
 end)
 
 t:test("one board never serves two voyages: no swap off a ship at sea", function()

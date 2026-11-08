@@ -386,6 +386,23 @@ function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDe
 	return pick(view)
 end
 
+-- Slot ids of one kind by n ("<kind>_<n>", Slots.ids), built once.
+local slotIdCache: { [string]: { string } } = {}
+local function slotIdsOf(kind: string): { string }
+	local ids = slotIdCache[kind]
+	if ids == nil then
+		ids = setmetatable({}, {
+			__index = function(list, n: number)
+				local id = `{kind}_{n}`
+				rawset(list, n, id)
+				return id
+			end,
+		}) :: any
+		slotIdCache[kind] = ids
+	end
+	return ids :: { string }
+end
+
 -- The slot "Надеть" would put a copy into, by rank alone: the first empty
 -- slot of its kind in dock order, else the weakest equipped item it beats
 -- in both numbers (crew of another role is never replaced). No merge or
@@ -396,29 +413,32 @@ function Items.slotFor(data, itemId: string, variant: string, cfg, itemDefs): (s
 	if def == nil then
 		return nil, nil
 	end
+	if def.kind == nil then
+		return nil, nil
+	end
 	local newValue, newPower = Ships.variantValue(def, variant, cfg), Items.power(def, variant, cfg)
 	local weakestShip, weakestSlot = nil, nil
 	local weakestValue, weakestPower = math.huge, math.huge
+	-- Only the slots of the item's kind, in slot order (n ascending, as in
+	-- Slots.ids): the rank of the others never matters.
+	local ids = slotIdsOf(def.kind)
 	for _, shipId in Slots.shipOrder(data.ships) do
 		local ship = data.ships[shipId]
-		for _, slotId in Slots.ids(ship.class, cfg) do
-			if Slots.kindOf(ship.class, slotId, cfg) == def.kind then
-				local current = ship.equipped[slotId]
-				if current == nil then
-					return shipId, slotId
-				end
-				local currentDef = itemDefs[current.id]
-				-- Crew of another role is never replaced, only joined.
-				if currentDef == nil or currentDef.role == def.role then
-					local value = if currentDef then Ships.variantValue(currentDef, current.variant, cfg) else 0
-					local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
-					-- Of the items the new one beats in both numbers, the weakest.
-					if
-						dominates(newValue, newPower, value, power)
-						and better(weakestValue, weakestPower, value, power)
-					then
-						weakestShip, weakestSlot, weakestValue, weakestPower = shipId, slotId, value, power
-					end
+		local count = cfg.shipClasses[ship.class].slots[def.kind] or 0
+		for n = 1, count do
+			local slotId = ids[n]
+			local current = ship.equipped[slotId]
+			if current == nil then
+				return shipId, slotId
+			end
+			local currentDef = itemDefs[current.id]
+			-- Crew of another role is never replaced, only joined.
+			if currentDef == nil or currentDef.role == def.role then
+				local value = if currentDef then Ships.variantValue(currentDef, current.variant, cfg) else 0
+				local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
+				-- Of the items the new one beats in both numbers, the weakest.
+				if dominates(newValue, newPower, value, power) and better(weakestValue, weakestPower, value, power) then
+					weakestShip, weakestSlot, weakestValue, weakestPower = shipId, slotId, value, power
 				end
 			end
 		end
