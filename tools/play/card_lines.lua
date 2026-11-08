@@ -1,9 +1,10 @@
 -- Play check through Studio's MCP (execute_luau on the Client), stage 3
 -- part 2 commit 1: with an item's fleet power and its effect apart, the
 -- card text (ItemView.effect) of every item at every merge tier has the
--- lines it should -- one for today's items (a board: its effect; a sea-1
--- egg item: its power) -- and the "Инвентарь" window shows no text broken
--- over two lines. Read-only.
+-- lines it should (an effect line, a power line), each line of the find
+-- card is at least 14 px (stage 3 part 2 commit 3: items of seas 2+ have
+-- two), and the "Инвентарь" window shows no text broken over two lines.
+-- Read-only (the find card is measured on a clone).
 --   python3 tools/play/run_card_lines.py
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -52,29 +53,78 @@ check(
 table.insert(
 	lines,
 	string.format(
-		"| info: today's cards | plank_pine gold «%s»; cannon_bronze_carved «%s» | -- |",
+		"| info: sample cards | plank_pine gold «%s»; cannon_bronze_carved «%s»; plank_s2_common «%s»; sail_s7_mythic rainbow «%s» | -- |",
 		ItemView.effect("plank_pine", "gold"),
-		ItemView.effect("cannon_bronze_carved", "normal")
+		ItemView.effect("cannon_bronze_carved", "normal"),
+		string.gsub(ItemView.effect("plank_s2_common", "normal"), "\n", " / "),
+		string.gsub(ItemView.effect("sail_s7_mythic", "rainbow"), "\n", " / ")
 	)
 )
 
-local gui = player:WaitForChild("PlayerGui")
-local inventory = gui:FindFirstChild("Windows") and gui.Windows:FindFirstChild("Inventory")
-if inventory then
-	local broken = {}
-	local labels = 0
-	for _, obj in inventory:GetDescendants() do
-		if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Text ~= "" then
-			labels += 1
-			if string.find(obj.Text, "\n") then
-				table.insert(broken, string.format("%s «%s»", obj.Name, obj.Text))
+-- Stage 3 part 2 commit 3: does every text still read at 14 px? A clone
+-- of the label at a fixed 14 px with wrapping must fit its box (TextFits):
+-- then TextScaled draws it at 14 px or more, whether it breaks on "\n" or
+-- wraps by width. The find card's effect label (EggWindow, 40 px) with every
+-- item's text at every tier; the clone is removed again.
+local function fitsAt14(label: any, text: string): boolean
+	local probe = label:Clone()
+	probe.TextScaled = false
+	probe.TextWrapped = true
+	probe.TextSize = 14
+	probe.Visible = true
+	probe.Text = text
+	probe.Parent = label.Parent
+	task.wait()
+	local fits = probe.TextFits
+	probe:Destroy()
+	return fits
+end
+local playerGui = player:WaitForChild("PlayerGui")
+local overlay = playerGui:FindFirstChild("Overlay")
+local eggWindow = overlay and overlay:FindFirstChild("EggWindow", true)
+local cardEffect = eggWindow and eggWindow:FindFirstChild("Effect", true) :: TextLabel?
+if cardEffect ~= nil then
+	local small = {}
+	local count = 0
+	for _, id in ids do
+		for _, variant in { "normal", "gold", "rainbow" } do
+			local text = ItemView.effect(id, variant)
+			if text ~= "" then
+				count += 1
+				if not fitsAt14(cardEffect, text) then
+					table.insert(small, string.format("%s/%s «%s»", id, variant, (string.gsub(text, "\n", " / "))))
+				end
 			end
 		end
 	end
 	check(
-		`Инвентарь: no text over two lines ({labels} labels)`,
-		#broken == 0,
-		if #broken == 0 then "all" else table.concat(broken, "; ")
+		`find card: every item's text at every tier fits at 14 px ({count} texts)`,
+		#small == 0,
+		if #small == 0 then "all" else table.concat(small, "; ", 1, math.min(#small, 8))
+	)
+else
+	check("find card effect label", false, "missing (Overlay.EggWindow ... Effect)")
+end
+
+local gui = player:WaitForChild("PlayerGui")
+local inventory = gui:FindFirstChild("Windows") and gui.Windows:FindFirstChild("Inventory")
+if inventory then
+	-- A row's effect text may run over lines (effect, power, "без паруса");
+	-- the row grows with it, and every text must fit its label at 14 px.
+	local small = {}
+	local labels = 0
+	for _, obj in inventory:GetDescendants() do
+		if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Text ~= "" and obj.Visible then
+			labels += 1
+			if not fitsAt14(obj, obj.Text) then
+				table.insert(small, string.format("%s «%s»", obj.Name, (string.gsub(obj.Text, "\n", " / "))))
+			end
+		end
+	end
+	check(
+		`Инвентарь: every text fits at 14 px ({labels} labels)`,
+		#small == 0,
+		if #small == 0 then "all" else table.concat(small, "; ")
 	)
 else
 	check("Инвентарь window", false, "missing")

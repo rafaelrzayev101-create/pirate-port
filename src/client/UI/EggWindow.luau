@@ -226,6 +226,7 @@ function EggWindow.init()
 	-- Narrower than the card: the NEW badge sits in the top-right corner.
 	cardRarity = label({ Position = UDim2.fromOffset(86, 16), Size = UDim2.new(1, -172, 0, 40) })
 	cardEffect = label({
+		Name = "Effect",
 		Position = UDim2.fromOffset(16, 136),
 		Size = UDim2.new(1, -32, 0, 40),
 		Font = Theme.fontBody,

@@ -39,4 +39,23 @@ function NumberFormat.clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
+-- A fraction as a percent for an item card: whole from 10, one decimal from
+-- 1, two below (the items of seas 2+ start at +0,32%), with a decimal comma
+-- and no trailing zeros: 0.25 -> "25", 0.068 -> "6,8", 0.00324 -> "0,32".
+function NumberFormat.percent(value: number): string
+	local percent = value * 100
+	local text
+	if percent >= 10 - 1e-9 then
+		text = string.format("%d", math.floor(percent + 0.5))
+	elseif percent >= 1 - 1e-9 then
+		text = string.format("%.1f", percent)
+	else
+		text = string.format("%.2f", percent)
+	end
+	if string.find(text, ".", 1, true) then
+		text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+	end
+	return (string.gsub(text, "%.", ","))
+end
+
 return NumberFormat

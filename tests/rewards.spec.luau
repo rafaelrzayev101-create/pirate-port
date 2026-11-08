@@ -88,9 +88,11 @@ t:test("an egg reward rolls the real egg (pity counts) and adds the find", funct
 	Testkit.expectEqual(data.stats.eggsOpened, 1)
 end)
 
-t:test("eggs of seas without their own eggs fall back to sea 1", function()
-	Testkit.expectEqual(Rewards.eggIdFor(2, "gold", eggs), "egg_s1_gold")
+t:test("a chest's egg is of the voyage's sea; a sea without eggs falls back to sea 1", function()
+	Testkit.expectEqual(Rewards.eggIdFor(2, "gold", eggs), "egg_s2_gold")
 	Testkit.expectEqual(Rewards.eggIdFor(1, "basic", eggs), "egg_s1_basic")
+	local seaOneOnly = { egg_s1_gold = eggs.egg_s1_gold }
+	Testkit.expectEqual(Rewards.eggIdFor(2, "gold", seaOneOnly), "egg_s1_gold")
 end)
 
 t:test("a random item reward is at least its minimum rarity", function()

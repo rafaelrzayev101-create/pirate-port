@@ -174,13 +174,24 @@ t:test("the free egg gives the forced rarity without cost or pity", function()
 	Testkit.expectEqual(data.inventory[result.itemId].normal, 1)
 end)
 
-t:test("pools cover every rarity Eggs.open can return, and never hold boards", function()
+t:test("pools cover every rarity Eggs.open can return; boards only from seas 2+, never the pine", function()
 	for _, egg in eggs do
+		local boards = 0
 		for _, rarity in { "common", "uncommon", "rare", "epic", "legendary", "mythic", "secret" } do
 			Testkit.expectTrue(egg.pool[rarity] ~= nil and #egg.pool[rarity] > 0, `{egg.id} {rarity}`)
 			for _, id in egg.pool[rarity] do
-				Testkit.expectTrue(items[id].kind ~= "plank", `{id} is a board`)
+				Testkit.expectTrue(id ~= "plank_pine", `{egg.id}: the shipyard's pine board`)
+				if items[id].kind == "plank" then
+					boards += 1
+				end
 			end
+		end
+		-- Owner: no boards in sea 1's eggs (stage 2); boards of seas 2+ come
+		-- from their sea's eggs (stage 3, answer 3).
+		if egg.seaId == 1 then
+			Testkit.expectEqual(boards, 0, egg.id)
+		else
+			Testkit.expectEqual(boards, 6, `{egg.id}: one board a rarity`)
 		end
 	end
 end)

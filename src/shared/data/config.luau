@@ -82,6 +82,39 @@ config.items = {
 	sellVariantMultiplier = { normal = 1, gold = 3, rainbow = 15 },
 }
 
+-- The budget of egg items of seas 2+ (GAME_DESIGN §14; stage 3 plan,
+-- part 2, decision 6). TEMPORARY numbers on the rule, by the recommended
+-- answer to owner question 4 (а), until commit 4 fits them:
+--   value = valueBase[rarity] x valueWeight[kind or role] x valueGrowth^(sea-2)
+--   power = round(powerBase[rarity] x powerWeight[kind or role] x powerGrowth^(sea-2))
+-- valueGrowth = 1: the percent table is the same in every sea, set by sea
+-- 7 (the owner's check: an egg gives no more cargo a coin than the first
+-- cargo level, and level prices grow x10 a sea against x5 for eggs); the
+-- ladder of the seas grows by fleet power. A rarity step of 2.75 keeps a
+-- rainbow copy (x20) below a plain copy three rarities up (20 <= 2.75^3).
+-- valueBase puts the basic egg at about 90% of the check's bound in its
+-- tightest sea (budget.spec). Weight 0 = no effect (cannons, gunners:
+-- fleet power only); boards weigh more (one slot a ship). checkShips: the
+-- docks of stage 3, for the first cargo level's gain over the fleet.
+local BUDGET_COMMON, BUDGET_STEP = 0.00324, 2.75
+config.budget = {
+	checkShips = 2,
+	valueBase = {
+		common = BUDGET_COMMON,
+		uncommon = BUDGET_COMMON * BUDGET_STEP,
+		rare = BUDGET_COMMON * BUDGET_STEP ^ 2,
+		epic = BUDGET_COMMON * BUDGET_STEP ^ 3,
+		legendary = BUDGET_COMMON * BUDGET_STEP ^ 4,
+		mythic = BUDGET_COMMON * BUDGET_STEP ^ 5,
+		secret = BUDGET_COMMON * BUDGET_STEP ^ 6,
+	},
+	valueWeight = { plank = 3, mast = 1, sail = 1, cannon = 0, sailor = 1, navigator = 1, cook = 1, gunner = 0 },
+	valueGrowth = 1,
+	powerBase = { common = 2, uncommon = 4, rare = 10, epic = 24, legendary = 60, mythic = 160, secret = 400 },
+	powerWeight = { plank = 0, mast = 1, sail = 1, cannon = 2, sailor = 1, navigator = 1, cook = 1, gunner = 2 },
+	powerGrowth = 2,
+}
+
 -- GAME_DESIGN §13: price of a ship's next cargo/speed level =
 -- c0 * growth^L * seaMultiplier^(m-1), where L is the ship's level on that
 -- track and m is the player's furthest open sea. Read only through

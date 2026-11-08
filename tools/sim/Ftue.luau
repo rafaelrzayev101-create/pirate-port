@@ -32,6 +32,8 @@ local Boss = require("../../src/shared/logic/Boss")
 local Rewards = require("../../src/shared/logic/Rewards")
 local FtueEvents = require("../../src/shared/logic/FtueEvents")
 local Market = require("../../src/shared/logic/Market")
+local EggShop = require("../../src/shared/logic/EggShop")
+local Budget = require("../../src/shared/logic/Budget")
 local config = require("../../src/shared/data/config")
 local items = require("../../src/shared/data/items")
 local eggs = require("../../src/shared/data/eggs")
@@ -41,6 +43,9 @@ local Ftue = {}
 
 local DT = 0.25
 local MAX_SECONDS = 20 * 60
+-- The scenario runs to 10:00 of play, past gate 3 (stage 3 plan, part 2,
+-- decision 4): no egg of sea 2 before gate 3, none of sea 3 before 10:00.
+local FTUE_END_SECONDS = 600
 local SEEDS = 300
 -- Newcomers per server shown before and after edit 10; CHECKED_CROWD is in
 -- the verdict (owner: three newcomers are the norm of launch day).
@@ -63,8 +68,9 @@ export type Options = {
 	boost: number?,
 	boardPrice: number?,
 	vMultiple: number?,
-	-- "greedy": buy in sea 2 by the SPEC_SYSTEMS §1 rule on the game's own
-	-- modules instead of the frozen list (re-deriving the list).
+	-- "greedy": buy in sea 2 and from gate 3 to 10:00 by the SPEC_SYSTEMS
+	-- §1 rule on the game's own modules instead of the frozen lists
+	-- (re-deriving them), with the sea's basic egg as a candidate.
 	purchases: ("frozen" | "greedy")?,
 	-- Sea 1's market scope; "server" replays the design before edit 10
 	-- (one fish market per server). Default: config ("player").
@@ -151,6 +157,8 @@ function Ftue.simulate(opts: Options)
 			claimAt = {},
 			sendAt = {},
 			listIndex = 1,
+			listIndex3 = 1,
+			boughtSea3 = {},
 			marks = {},
 			bought = {},
 		})
@@ -263,12 +271,41 @@ function Ftue.simulate(opts: Options)
 		return t >= since + wait
 	end
 
-	-- SPEC_SYSTEMS §1 rule on the game's own modules: of the affordable
-	-- sea-2 purchases (cargo level, speed level, a board for boat 2), the
-	-- one that brings the gate soonest, if any brings it sooner at all.
-	-- Income is the fleet's coins per minute on its routes (Ships.routeSea).
-	-- Each purchase is tried on a copy of the profile with the game's own
-	-- Shipyard call, so the board lands where the game puts it.
+	-- The expected income gain of an egg (stage 3 plan, part 2, decision 4):
+	-- every pool item put where "Надень" puts it, weighted by the tier's
+	-- rarity shares at luck 1, with the golden drop's bonus, at the market
+	-- prices of the moment (no cache: prices move every tick, and "Надень"
+	-- depends on the hold through the merge rule).
+	local function eggIncomeGain(data, egg, income): number
+		local base = income(data)
+		local total = 0
+		for rarity, chance in cfg.eggs.chances[egg.tier] do
+			local list = egg.pool[rarity] or {}
+			if #list > 0 then
+				local sum = 0
+				for _, itemId in list do
+					local trial = ProfileSchema.deepCopy(data)
+					Items.add(trial, itemId, "normal")
+					local shipId, slotId = Items.bestSlot(trial, itemId, "normal", cfg, items)
+					if shipId ~= nil then
+						Items.equip(trial, shipId, slotId :: string, itemId, "normal", cfg, items)
+					end
+					sum += income(trial) - base
+				end
+				total += chance * sum / #list
+			end
+		end
+		return total * (1 + cfg.eggs.goldenItemChance * (cfg.merge.powerMultiplier[2] - 1))
+	end
+
+	-- The SPEC_SYSTEMS §1 rule on the game's own modules: of the affordable
+	-- purchases, the one that brings the next gate soonest, if any brings it
+	-- sooner at all. Income is the fleet's coins a minute on its routes;
+	-- each purchase is tried on a copy of the profile with the game's own
+	-- calls, so a board lands where the game puts it. Sea 2: a cargo or
+	-- speed level, a board for boat 2, the sea's basic egg. From gate 3 to
+	-- 10:00: a level, the rebuild of a boat into a sloop (at its next
+	-- return), the sea's basic egg.
 	local function greedyPick(player, t: number): string?
 		local data = player.data
 		local gate = cfg.seas[data.seaUnlocked + 1].gateCostToEnter
@@ -280,9 +317,18 @@ function Ftue.simulate(opts: Options)
 		local remaining = gate - data.coins
 		local oldTime = remaining / base
 		local best, bestGain = nil, 0
+		local function consider(kind: string, cost: number, after: number)
+			if data.coins < cost or after <= base then
+				return
+			end
+			local gain = oldTime - (remaining + cost) / after
+			if gain > bestGain then
+				best, bestGain = kind, gain
+			end
+		end
 		local ship2 = data.ships.ship_2
 		local candidates = { "cargo", "speed" }
-		if ship2 ~= nil and ship2.equipped.plank_1 == nil then
+		if data.seaUnlocked == 2 and ship2 ~= nil and ship2.equipped.plank_1 == nil then
 			table.insert(candidates, "board_boat2")
 		end
 		for _, kind in candidates do
@@ -291,15 +337,39 @@ function Ftue.simulate(opts: Options)
 				then Shipyard.buyGoods(trial, "plank_pine", cfg, items)
 				else Shipyard.upgrade(trial, "ship_1", kind, cfg)
 			if bought then
-				local cost = data.coins - trial.coins
-				local after = income(trial)
-				local gain = oldTime - (remaining + cost) / after
-				if after > base and gain > bestGain then
-					best, bestGain = kind, gain
-				end
+				consider(kind, data.coins - trial.coins, income(trial))
+			end
+		end
+		-- The rebuild: the first ship below the sea's class, as a sloop.
+		local offer = Shipyard.rebuildOffer(data, cfg)
+		if offer ~= nil and player.pendingRebuild == nil then
+			local trial = ProfileSchema.deepCopy(data)
+			trial.ships[offer.shipId].class = offer.classId
+			consider("rebuild", offer.price, income(trial))
+		end
+		-- The sea's basic egg, at its price now.
+		local egg = eggs[`egg_s{data.seaUnlocked}_basic`]
+		if egg ~= nil and egg.inShop then
+			local price = EggShop.price(egg, data, cfg)
+			if data.coins >= price then
+				consider(egg.id, price, base + eggIncomeGain(data, egg, income))
 			end
 		end
 		return best
+	end
+
+	-- An egg bought by the scenario: paid, rolled, its find put on.
+	local function buyEgg(player, eggId: string, now: number): boolean
+		local data = player.data
+		local ok, result = EggShop.buy(data, eggId, 1, player.eggRng, cfg, eggs, now, items)
+		if not ok then
+			return false
+		end
+		local shipId, slotId = Items.bestSlot(data, result.itemId, result.variant, cfg, items)
+		if shipId ~= nil then
+			Items.equip(data, shipId, slotId :: string, result.itemId, result.variant, cfg, items)
+		end
+		return true
 	end
 
 	local function act(player, t: number)
@@ -344,6 +414,12 @@ function Ftue.simulate(opts: Options)
 			local sendAt = player.sendAt[shipId]
 			if sendAt ~= nil and t >= sendAt and Ships.state(ship, now) == "Idle" then
 				player.sendAt[shipId] = nil
+				-- A rebuild bought from gate 3 on happens at a ship's return,
+				-- before it sails (claim, sell, rebuild, send).
+				if player.pendingRebuild ~= nil and Shipyard.rebuild(data, player.pendingRebuild, cfg) then
+					player.pendingRebuild = nil
+					player.marks.rebuildAt = player.marks.rebuildAt or t
+				end
 				Ships.send(data, shipId, now, player.rng, cfg, items, departureEvent(player))
 			end
 		end
@@ -430,9 +506,32 @@ function Ftue.simulate(opts: Options)
 					player.listIndex += 1
 					table.insert(player.bought, kind)
 				end
-			elseif kind ~= nil and Shipyard.upgrade(data, "ship_1", kind, cfg) then
+			elseif kind == "cargo" or kind == "speed" then
+				if Shipyard.upgrade(data, "ship_1", kind, cfg) then
+					player.listIndex += 1
+					table.insert(player.bought, kind)
+				end
+			elseif kind ~= nil and buyEgg(player, kind, now) then
 				player.listIndex += 1
 				table.insert(player.bought, kind)
+			end
+		elseif not affordable and data.seaUnlocked == 3 and t < FTUE_END_SECONDS then
+			-- From gate 3 to 10:00: the frozen list FtuePolicy.sea3Purchases.
+			local kind = if opts.purchases == "greedy"
+				then greedyPick(player, t)
+				else FtuePolicy.sea3Purchases[player.listIndex3]
+			local done = false
+			if kind == "cargo" or kind == "speed" then
+				done = Shipyard.upgrade(data, "ship_1", kind, cfg) == true
+			elseif kind == "rebuild" then
+				player.pendingRebuild = Ships.classForSea(data.seaUnlocked, cfg)
+				done = true
+			elseif kind ~= nil then
+				done = buyEgg(player, kind, now)
+			end
+			if done then
+				player.listIndex3 += 1
+				table.insert(player.boughtSea3, kind)
 			end
 		end
 	end
@@ -441,7 +540,7 @@ function Ftue.simulate(opts: Options)
 	while t <= MAX_SECONDS do
 		local running = false
 		for _, player in players do
-			if player.marks.gate3At == nil then
+			if player.marks.gate3At == nil or t < FTUE_END_SECONDS then
 				act(player, t)
 				running = true
 			end
@@ -459,6 +558,7 @@ function Ftue.simulate(opts: Options)
 			gate2At = player.marks.gate2At or math.huge,
 			gate3At = player.marks.gate3At or math.huge,
 			bought = player.bought,
+			boughtSea3 = player.boughtSea3,
 		})
 	end
 	return results
@@ -468,7 +568,7 @@ end
 -- a server counts). `powers`: fleet power at the first try at the crab,
 -- one per player who got that far; `fights`: when the crab was beaten.
 function Ftue.distribution(opts: Options, seeds: number)
-	local out = { gate2 = {}, gate3 = {}, powers = {}, fights = {}, chests = {} }
+	local out = { gate2 = {}, gate3 = {}, powers = {}, fights = {}, chests = {}, rebuilds = {} }
 	-- Owner's invariant: the least "after / before" income ratio of each
 	-- event over every player, and the most fish left when the boost ends.
 	local income = { incomeGate2 = math.huge, incomeBoostEnd = math.huge, incomeGate3 = math.huge, fish = 0 }
@@ -487,6 +587,7 @@ function Ftue.distribution(opts: Options, seeds: number)
 			if result.marks.scriptedChestAt ~= nil then
 				table.insert(out.chests, result.marks.scriptedChestAt)
 			end
+			table.insert(out.rebuilds, result.marks.rebuildAt or math.huge)
 			for key in income do
 				local event = result.marks[key]
 				if event ~= nil then
@@ -623,10 +724,42 @@ function Ftue.run()
 	local minPower = worst.powers[1]
 	local crabOk = minPower ~= nil and #worst.powers == #worst.gate3 and minPower >= crab.requiredPower
 	-- The frozen sea-2 list re-derived by the §1 rule on the game modules.
-	local rederived = Ftue.simulate({ seed = 1, design = "current", purchases = "greedy" } :: any)[1].bought
+	local greedyRun = Ftue.simulate({ seed = 1, design = "current", purchases = "greedy" } :: any)[1]
+	local rederived = greedyRun.bought
 	local frozenText = table.concat(FtuePolicy.sea2Purchases, " -> ")
 	local rederivedText = table.concat(rederived, " -> ")
-	local listOk = frozenText == rederivedText
+	-- From gate 3 to 10:00 too (stage 3 plan, part 2, decision 4).
+	local frozen3Text = table.concat(FtuePolicy.sea3Purchases, " -> ")
+	local rederived3Text = table.concat(greedyRun.boughtSea3, " -> ")
+	local listOk = frozenText == rederivedText and frozen3Text == rederived3Text
+	-- No egg candidate is chosen before gate 3 (sea 2) or before 10:00.
+	local eggsChosen = {}
+	for _, list in { rederived, greedyRun.boughtSea3 } do
+		for _, kind in list do
+			if string.sub(kind, 1, 4) == "egg_" then
+				table.insert(eggsChosen, kind)
+			end
+		end
+	end
+	local eggOk = #eggsChosen == 0
+	-- Whatever the luck (the greedy run is one seed): the egg's upper bound
+	-- (every find in an empty slot, Budget.eggGain) against the SPEC §1
+	-- threshold c / G of the gate after it -- sea 2 with one boat; sea 3 on
+	-- the sloop, which earns most of the fleet's coins once it is built.
+	local function emptyMarket(seaId: number): number
+		return config.seas[seaId].baseValue
+	end
+	local probe = ProfileSchema.template()
+	probe.seaUnlocked = 3
+	local sloop = { class = Ships.classForSea(3, config), equipped = {}, crew = {} }
+	local boat = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
+	local sloopIncome = Ships.incomePerMinute(probe, sloop, config, items, emptyMarket)
+	local sloopShare = sloopIncome / (sloopIncome + Ships.incomePerMinute(probe, boat, config, items, emptyMarket))
+	local egg2, egg3 = eggs.egg_s2_basic, eggs.egg_s3_basic
+	local ceiling2 = Budget.eggPrice(egg2, config) / config.seas[3].gateCostToEnter
+	local ceiling3 = Budget.eggPrice(egg3, config) / config.seas[4].gateCostToEnter / sloopShare
+	local bound2, bound3 = Budget.eggGain(egg2, items, config), Budget.eggGain(egg3, items, config)
+	local boundOk = bound2 < ceiling2 and bound3 < ceiling3
 	-- Crowding: where the crowd's median lands against each window.
 	local function crowdGate(gate: number, list, median: number, target: number, tolerance: number)
 		local crowdMedian = percentile(list, 0.5)
@@ -685,9 +818,12 @@ function Ftue.run()
 		"eggs; gate 2 when affordable. Sea 2: the free dock finishes at 4:00; from",
 		"gate 2 the frozen list below, each item when affordable, gate 3 first;",
 		"crab when it opens (5:00 after the dock); merge 2 crab boards + boat 1's",
-		"board into gold on boat 1.",
+		"board into gold on boat 1. From gate 3 to 10:00 (stage 3): the second",
+		"frozen list, the rebuild done at a boat's return; the early estimate",
+		"(FtueEstimate) stops at gate 3 and shares only the sea-2 list.",
 		"",
 		`Frozen sea-2 list: {table.concat(FtuePolicy.sea2Purchases, " -> ")}`,
+		`Gate 3 to 10:00, frozen list: {table.concat(FtuePolicy.sea3Purchases, " -> ")} (at a boat's return)`,
 		"",
 		string.format(
 			"Timing: first send %ss, claim %ss after return, first sale %ss after claim (the server's, config.ftue), later sales %ss after claim, hint -> action %ss, gate %ss, fight %ss.",
@@ -720,9 +856,33 @@ function Ftue.run()
 			verdict(boostOk)
 		),
 		string.format(
-			"| Frozen list = re-derived on game modules | %s | identical | %s |",
-			if listOk then "identical" else `re-derived: {rederivedText}`,
+			"| Frozen lists = re-derived on game modules (sea 2; gate 3 to 10:00) | %s | identical | %s |",
+			if listOk
+				then `identical; 8:59-10:00: {if frozen3Text == "" then "nothing" else frozen3Text}`
+				else `re-derived: {rederivedText}; 8:59-10:00: {if rederived3Text == ""
+					then "nothing"
+					else rederived3Text}`,
 			verdict(listOk)
+		),
+		string.format(
+			"| The first sloop (rebuild at a boat's return), median (p10 .. p90) | %s (%s .. %s) | -- | info |",
+			clock(percentile(current.rebuilds, 0.5)),
+			clock(percentile(current.rebuilds, 0.1)),
+			clock(percentile(current.rebuilds, 0.9))
+		),
+		string.format(
+			"| No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | %s | none | %s |",
+			if eggOk then "none" else table.concat(eggsChosen, ", "),
+			verdict(eggOk)
+		),
+		string.format(
+			"| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 %.2f%% vs %.1f%%; sea 3 %.2f%% vs %.1f%% (on the sloop, %.0f%% of the fleet's coins) | below | %s |",
+			bound2 * 100,
+			ceiling2 * 100,
+			bound3 * 100,
+			ceiling3 * 100,
+			sloopShare * 100,
+			verdict(boundOk)
 		),
 		string.format(
 			"| Crab requirement vs the least fleet power at the first try | %d vs %s (%d of %d players got there) | requirement <= least power, every player | %s |",
@@ -1037,7 +1197,16 @@ function Ftue.run()
 	table.insert(lines, string.format("Chosen: %.2f V, gate 3 at %s.", tunedMultiple, clock(tunedGate3)))
 	table.insert(lines, "")
 
-	local passed = boostOk and gate2Ok and gate3Ok and tuned and listOk and crabOk and crowdInside and incomeOk
+	local passed = boostOk
+		and gate2Ok
+		and gate3Ok
+		and tuned
+		and listOk
+		and crabOk
+		and crowdInside
+		and incomeOk
+		and eggOk
+		and boundOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")
 	return { markdown = table.concat(lines, "\n"), passed = passed }

@@ -184,7 +184,10 @@ function EggPanel.refresh()
 			-- The furthest sea's row keeps the name the checks look for.
 			name = if index == 1 then "BasicEgg" else `BasicEgg_s{egg.seaId}`,
 			title = Strings.eggs.names[egg.id] or egg.id,
-			line = if current then Strings.eggs.shopLine else Strings.eggs.forCollection,
+			line = if not current
+				then Strings.eggs.forCollection
+				elseif egg.seaId >= 2 then Strings.eggs.shopLineBoards
+				else Strings.eggs.shopLine,
 			pity = string.format(Strings.eggs.pity, pityLeft),
 			eggColor = Theme.egg.basic,
 			enabled = data.coins >= price,

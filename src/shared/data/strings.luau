@@ -153,12 +153,16 @@ strings.variant = {
 
 strings.items = {
 	fleetPower = "+%d к силе флота",
-	-- Effects (config of each item: effect + value), as whole percents.
-	cargo = "+%d%% груза",
-	sailSpeed = "+%d%% к скорости паруса",
-	sailBoost = "+%d%% к скорости парусов корабля",
-	speed = "+%d%% к скорости",
-	luck = "+%d%% к удаче в яйцах",
+	-- Effects (config of each item: effect + value), the percent as
+	-- NumberFormat.percent writes it ("25", "6,8", "0,32").
+	cargo = "+%s%% груза",
+	sailSpeed = "+%s%% к скорости паруса",
+	sailBoost = "+%s%% к скорости парусов корабля",
+	speed = "+%s%% к скорости",
+	luck = "+%s%% к удаче в яйцах",
+	-- Under a mast on a ship whose sails give no speed (stage 3 plan, part
+	-- 2, decision 2): its boost acts only on sails with speed.
+	mastIdle = "без паруса со скоростью не действует",
 }
 
 strings.eggs = {
@@ -168,8 +172,28 @@ strings.eggs = {
 		egg_s1_basic = "Простое яйцо",
 		egg_s1_silver = "Серебряное яйцо",
 		egg_s1_gold = "Золотое яйцо",
+		egg_s2_basic = "Простое яйцо островов",
+		egg_s2_silver = "Серебряное яйцо островов",
+		egg_s2_gold = "Золотое яйцо островов",
+		egg_s3_basic = "Простое яйцо рифа",
+		egg_s3_silver = "Серебряное яйцо рифа",
+		egg_s3_gold = "Золотое яйцо рифа",
+		egg_s4_basic = "Простое яйцо пряностей",
+		egg_s4_silver = "Серебряное яйцо пряностей",
+		egg_s4_gold = "Золотое яйцо пряностей",
+		egg_s5_basic = "Простое яйцо скал",
+		egg_s5_silver = "Серебряное яйцо скал",
+		egg_s5_gold = "Золотое яйцо скал",
+		egg_s6_basic = "Простое яйцо берега",
+		egg_s6_silver = "Серебряное яйцо берега",
+		egg_s6_gold = "Золотое яйцо берега",
+		egg_s7_basic = "Простое яйцо льдов",
+		egg_s7_silver = "Серебряное яйцо льдов",
+		egg_s7_gold = "Золотое яйцо льдов",
 	},
 	shopLine = "Мачты, паруса, пушки и экипаж",
+	-- Eggs of seas 2+ hold boards too (owner's answer 3).
+	shopLineBoards = "Доски, мачты, паруса, пушки и экипаж",
 	-- An egg of a past sea: for the catalog, at the furthest sea's price.
 	forCollection = "Для коллекции",
 	pity = "Легендарный гарантирован через %d",

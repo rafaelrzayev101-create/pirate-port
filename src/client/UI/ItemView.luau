@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -33,7 +34,7 @@ function ItemView.effect(itemId: string, variant: string): string
 	end
 	local lines = {}
 	if def.effect ~= nil then
-		local percent = math.floor(Ships.variantValue(def, variant, config) * 100 + 0.5)
+		local percent = NumberFormat.percent(Ships.variantValue(def, variant, config))
 		table.insert(lines, string.format(Strings.items[def.effect], percent))
 	end
 	local power = Items.power(def, variant, config)

@@ -1,0 +1,115 @@
+-- The budget of egg items (GAME_DESIGN §14; stage 3 plan, part 2,
+-- decision 6), no Roblox API. Shared by the item data, tools/validate and
+-- the reference player:
+--   * the rule: an item's effect value and fleet power from its kind (or
+--     crew role), rarity and sea (config.budget);
+--   * the owner's check (answer 3): an egg's expected cargo gain a coin is
+--     no more than the first cargo level's of the sea's class.
+
+local CostCurve = require("./CostCurve")
+local Economy = require("./Economy")
+local Ships = require("./Ships")
+
+local Budget = {}
+
+export type ItemDef = {
+	kind: string,
+	role: string?,
+	rarity: string,
+	effect: string?,
+	value: number?,
+}
+
+-- The budget key of an item: its crew role, else its kind.
+function Budget.keyOf(kind: string, role: string?): string
+	return if kind == "crew" and role ~= nil then role else kind
+end
+
+-- The effect value on the rule, or nil when the kind has no effect.
+function Budget.value(key: string, rarity: string, seaId: number, cfg): number?
+	local budget = cfg.budget
+	local weight = budget.valueWeight[key]
+	if weight == nil or weight == 0 then
+		return nil
+	end
+	return budget.valueBase[rarity] * weight * budget.valueGrowth ^ (seaId - 2)
+end
+
+-- Fleet power on the rule: a whole number.
+function Budget.power(key: string, rarity: string, seaId: number, cfg): number
+	local budget = cfg.budget
+	return math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 2) + 0.5)
+end
+
+-- An item's share of a ship's income, as a fraction of its cargo a minute:
+-- cargo, sail speed and speed count their value (a voyage 1 + v times
+-- shorter is cargo x (1 + v)); a mast counts its boost over `sailUpper`,
+-- the sails' speed on the ship; luck and fleet power bring no cargo.
+function Budget.contribution(def: ItemDef, sailUpper: number): number
+	local effect = def.effect
+	local value = def.value or 0
+	if effect == "cargo" or effect == "sailSpeed" or effect == "speed" then
+		return value
+	elseif effect == "sailBoost" then
+		return value * sailUpper
+	end
+	return 0
+end
+
+-- The sails a mast of `egg` boosts at most (an upper bound): the pool's
+-- best mythic sail of the normal tier in every sail slot of the class of
+-- the egg's sea.
+function Budget.sailUpper(egg, itemDefs: { [string]: ItemDef }, cfg): number
+	local best = 0
+	for _, itemId in egg.pool.mythic or {} do
+		local def = itemDefs[itemId]
+		if def ~= nil and def.effect == "sailSpeed" then
+			best = math.max(best, def.value or 0)
+		end
+	end
+	local class = cfg.shipClasses[Ships.classForSea(egg.seaId, cfg)]
+	return best * (class.slots.sail or 0)
+end
+
+-- The expected share of one ship's income an egg adds: rarity shares of
+-- its tier at luck 1, uniform over the pool's items of each rarity, each
+-- in an empty slot (the upper bound), with the golden drop's bonus
+-- (2% x (3 - 1)). The secret roll (1 in 50 000) and the pity are left out.
+function Budget.eggGain(egg, itemDefs: { [string]: ItemDef }, cfg): number
+	local sailUpper = Budget.sailUpper(egg, itemDefs, cfg)
+	local total = 0
+	for rarity, chance in cfg.eggs.chances[egg.tier] do
+		local list = egg.pool[rarity] or {}
+		if #list > 0 then
+			local sum = 0
+			for _, itemId in list do
+				sum += Budget.contribution(itemDefs[itemId], sailUpper)
+			end
+			total += chance * sum / #list
+		end
+	end
+	local golden = cfg.eggs.goldenItemChance * (cfg.merge.powerMultiplier[2] - 1)
+	return total * (1 + golden)
+end
+
+-- The egg's price in the shop when its sea is the furthest open one.
+function Budget.eggPrice(egg, cfg): number
+	return math.floor(Economy.eggPrice(egg.seaId, egg.tier, cfg) + 0.5)
+end
+
+-- The first cargo level's gain a coin in sea n: the class's level acts on
+-- all its ships (budget.checkShips), x2^(1/25) each, priced at level 0
+-- with sea n the furthest.
+function Budget.levelGainPerCoin(seaId: number, cfg): number
+	local curve = cfg.costCurve
+	local step = CostCurve.smoothMilestoneMultiplier(1, curve.milestoneInterval, curve.milestoneFactor) - 1
+	return cfg.budget.checkShips * step / CostCurve.upgradePrice(0, seaId, curve)
+end
+
+-- The owner's check for one egg: its gain a coin over the level's (<= 1).
+function Budget.checkRatio(egg, itemDefs: { [string]: ItemDef }, cfg): number
+	local perCoin = Budget.eggGain(egg, itemDefs, cfg) / Budget.eggPrice(egg, cfg)
+	return perCoin / Budget.levelGainPerCoin(egg.seaId, cfg)
+end
+
+return Budget

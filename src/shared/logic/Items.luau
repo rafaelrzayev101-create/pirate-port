@@ -82,6 +82,16 @@ local function better(aValue: number, aPower: number, bValue: number, bPower: nu
 	return aPower > bPower
 end
 
+-- "Надень" replaces an equipped item only with one no worse in either
+-- number and better in one (stage 3 plan, part 2, decision 8, as amended
+-- in commit 3): it never trades fleet power for a percent, or a percent for
+-- power -- that choice is the player's, by hand.
+local function dominates(aValue: number, aPower: number, bValue: number, bPower: number): boolean
+	local valueNoWorse = aValue >= bValue - 1e-9
+	local powerNoWorse = aPower >= bPower
+	return valueNoWorse and powerNoWorse and (aValue > bValue + 1e-9 or aPower > bPower)
+end
+
 function Items.equip(data, shipId: string, slotId: string, itemId: string, variant: string, cfg, itemDefs)
 	local ship = data.ships[shipId]
 	if ship == nil then
@@ -173,8 +183,9 @@ function Items.merge(data, itemId: string, variant: string, cfg, itemDefs)
 end
 
 -- Where "Надень" puts an item: the first empty slot of its kind in dock
--- order, else the slot holding the weakest item of that kind (for crew, of
--- the same role) if the new one is better. nil when no slot would improve.
+-- order, else, of the items of that kind (for crew, of the same role) the
+-- new one dominates -- no worse in both numbers, better in one -- the
+-- weakest. nil when no slot would improve without a trade.
 function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
 	local def = itemDefs[itemId]
 	if def == nil then
@@ -216,17 +227,18 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 				if currentDef == nil or currentDef.role == def.role then
 					local value = if currentDef then Ships.variantValue(currentDef, current.variant, cfg) else 0
 					local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
-					if better(weakestValue, weakestPower, value, power) then
+					-- Of the items the new one beats in both numbers, the weakest.
+					if
+						dominates(newValue, newPower, value, power)
+						and better(weakestValue, weakestPower, value, power)
+					then
 						weakestShip, weakestSlot, weakestValue, weakestPower = shipId, slotId, value, power
 					end
 				end
 			end
 		end
 	end
-	if weakestSlot ~= nil and better(newValue, newPower, weakestValue, weakestPower) then
-		return weakestShip, weakestSlot
-	end
-	return nil, nil
+	return weakestShip, weakestSlot
 end
 
 return Items

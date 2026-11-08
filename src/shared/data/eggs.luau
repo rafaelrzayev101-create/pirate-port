@@ -2,18 +2,26 @@
 -- weights and pity come from config.eggs by tier; the shop price is the
 -- same tier's egg of the player's furthest open sea (EggShop.price:
 -- 111 for the sea-1 basic egg in sea 1, 556 from gate 2).
--- The shop sells the basic egg; silver and gold sea-1 eggs come from
--- voyage chests. All three share the stage 2 sea-1 pool.
+-- Each sea's three tiers share the sea's pool.
 
 local items = require("./items")
+local config = require("./config")
 
 local eggs = {}
 
--- Every pool item of a rarity, in id order, so picks are stable.
+-- Items sold at the shipyard (the pine board) never come from eggs.
+local shopItems = {}
+for _, goods in config.shipyard.goods do
+	shopItems[goods.itemId] = true
+end
+
+-- Every pool item of a rarity, in id order, so picks are stable. Boards of
+-- seas 2+ are in their sea's pool (owner's answer 3); sea 1's eggs have
+-- none (owner, stage 2).
 local function poolFor(seaId: number): { [string]: { string } }
 	local pool = {}
 	for id, def in items do
-		if def.seaId == seaId and def.kind ~= "plank" then
+		if def.seaId == seaId and not shopItems[id] then
 			pool[def.rarity] = pool[def.rarity] or {}
 			table.insert(pool[def.rarity], id)
 		end
@@ -24,11 +32,24 @@ local function poolFor(seaId: number): { [string]: { string } }
 	return pool
 end
 
-local seaOnePool = poolFor(1)
-
-for _, tier in { "basic", "silver", "gold" } do
-	local id = `egg_s1_{tier}`
-	eggs[id] = { id = id, seaId = 1, tier = tier, pool = seaOnePool, inShop = tier == "basic" }
+-- Three tiers a sea. The shop sells the basic egg of every open sea at the
+-- furthest sea's price (EggShop.price); silver and gold come from voyage
+-- chests. Seas 8-10 are `future` (stage 3 plan, part 2, decision 7): not
+-- in the shop, no names, there for the simulations.
+for seaId = 1, #config.seas do
+	local pool = poolFor(seaId)
+	local future = seaId >= 8
+	for _, tier in { "basic", "silver", "gold" } do
+		local id = `egg_s{seaId}_{tier}`
+		eggs[id] = {
+			id = id,
+			seaId = seaId,
+			tier = tier,
+			pool = pool,
+			inShop = tier == "basic" and not future,
+			future = if future then true else nil,
+		}
+	end
 end
 
 return eggs

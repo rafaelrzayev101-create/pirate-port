@@ -265,4 +265,55 @@ t:test("the validator catches broken items: power, effect, value, role", functio
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
 
+-- The budget of egg items (stage 3 plan, part 2, decision 6) and the
+-- owner's check (answer 3).
+t:test("the validator catches broken budgets: off the rule, falling, rainbow, the owner's check", function()
+	local items = require("../src/shared/data/items")
+	local budget = require("../src/shared/data/config").budget
+	local function expectCaught(label: string, needle: string, break_: () -> (), undo: () -> ())
+		local ok, err = pcall(function()
+			break_()
+			local found = false
+			for _, message in Validate.run() do
+				found = found or string.find(message, needle, 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{label}: no "{needle}"`)
+		end)
+		undo()
+		Testkit.expectTrue(ok, `{label}: {tostring(err)}`)
+	end
+	local saved = {}
+	expectCaught("an item off the rule", "is off the budget rule", function()
+		saved.value = items.sail_s3_rare.value
+		items.sail_s3_rare.value *= 1.1
+	end, function()
+		items.sail_s3_rare.value = saved.value
+	end)
+	expectCaught("power off the rule", "power 1 is off the budget rule", function()
+		saved.power = items.cannon_s4_common.power
+		items.cannon_s4_common.power = 1
+	end, function()
+		items.cannon_s4_common.power = saved.power
+	end)
+	expectCaught("a sea weaker than the one before", "of the sea before", function()
+		saved.value = items.sail_s5_epic.value
+		items.sail_s5_epic.value = items.sail_s4_epic.value / 2
+	end, function()
+		items.sail_s5_epic.value = saved.value
+	end)
+	expectCaught("a rarity step below the cube root of 20", "(x20) beats a plain", function()
+		saved.epic = budget.valueBase.epic
+		budget.valueBase.epic = budget.valueBase.common * 19
+	end, function()
+		budget.valueBase.epic = saved.epic
+	end)
+	expectCaught("an egg over the owner's bound", "owner's check", function()
+		saved.ships = budget.checkShips
+		budget.checkShips = 0.5
+	end, function()
+		budget.checkShips = saved.ships
+	end)
+	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+end)
+
 return t

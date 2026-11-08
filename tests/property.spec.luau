@@ -128,7 +128,17 @@ local ITEM_IDS = {
 }
 local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9" }
 local VARIANTS = { "normal", "normal", "gold", "rainbow", "golden" }
-local EGG_IDS = { "egg_s1_basic", "egg_s1_basic", "egg_s1_gold", "egg_s9_basic" }
+-- Sea 1's, eggs of seas 2-3 (open or not yet), sea 7's (locked for long)
+-- and a future one (never sold).
+local EGG_IDS = {
+	"egg_s1_basic",
+	"egg_s1_basic",
+	"egg_s1_gold",
+	"egg_s2_basic",
+	"egg_s3_basic",
+	"egg_s7_basic",
+	"egg_s9_basic",
+}
 local REMOTES = {
 	"Voyage_Send",
 	"Voyage_Send",
@@ -254,8 +264,10 @@ local speedySends, speedyMerges = 0, 0
 -- Departures to a sea nearer than the furthest open one (a ship of an
 -- older class keeps its own sea): the route rule is exercised.
 local nearerRouteSends = 0
--- Eggs bought past gate 2, at the furthest sea's price.
+-- Eggs bought past gate 2, at the furthest sea's price; eggs refused as
+-- beyond the furthest open sea.
 local furtherSeaEggs = 0
+local lockedEggs = 0
 -- Eggs bought with luck above 1 from a cook (the sequences must reach it).
 local luckyEggs = 0
 
@@ -622,10 +634,15 @@ local function runSequence(seed: number)
 				local coinsBefore = data.coins
 				local egg = eggs[a1]
 				local price = if egg ~= nil then EggShop.price(egg, data, config) else nil
-				local bought = EggShop.buy(data, a1, a2, rng, config, eggs, now, items)
+				local bought, reason = EggShop.buy(data, a1, a2, rng, config, eggs, now, items)
 				if bought then
-					-- Paid exactly the price of the moment (the furthest sea's).
+					-- Paid exactly the price of the moment (the furthest sea's),
+					-- for an egg of an open sea that is on sale.
 					Testkit.expectEqual(coinsBefore - data.coins, price, `seed {seed}: egg price`)
+					Testkit.expectTrue(egg.seaId <= data.seaUnlocked, `seed {seed}: {a1} bought before its sea`)
+					Testkit.expectTrue(egg.inShop and not egg.future, `seed {seed}: {a1} is not on sale`)
+				elseif reason == "egg_locked" then
+					lockedEggs += 1
 				end
 				if bought and luckBefore > 1 then
 					luckyEggs += 1
@@ -706,6 +723,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
 	Testkit.expectTrue(nearerRouteSends > 0, "no ship sailed to a sea nearer than the furthest open one")
 	Testkit.expectTrue(furtherSeaEggs > 0, "no egg was bought past gate 2")
+	Testkit.expectTrue(lockedEggs > 0, "no egg was refused as egg_locked")
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 end)

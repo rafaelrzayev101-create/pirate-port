@@ -164,14 +164,29 @@ t:test("a gold board replaces an equipped normal one", function()
 	Testkit.expectEqual(slotId, "plank_1")
 end)
 
-t:test("an item with an effect beats one of its kind without, whatever the power", function()
+t:test("Надень trades neither power for a percent nor a percent for power (commit 3 amendment)", function()
 	local data = fresh()
+	-- sail_plain: power only; sail_fast: speed, less power. Neither beats the
+	-- other in both numbers, so neither replaces the other.
 	data.ships.ship_1.equipped.sail_1 = { id = "sail_plain", variant = "normal" }
 	Items.add(data, "sail_fast", "normal")
-	Testkit.expectEqual(select(2, Items.bestSlot(data, "sail_fast", "normal", config, DEFS)), "sail_1")
+	Testkit.expectEqual(Items.bestSlot(data, "sail_fast", "normal", config, DEFS), nil, "a percent for power")
 	data.ships.ship_1.equipped.sail_1 = { id = "sail_fast", variant = "normal" }
 	Items.add(data, "sail_plain", "normal")
-	Testkit.expectEqual(Items.bestSlot(data, "sail_plain", "normal", config, DEFS), nil, "power alone loses")
+	Testkit.expectEqual(Items.bestSlot(data, "sail_plain", "normal", config, DEFS), nil, "power for a percent")
+	-- An empty sail slot is fine either way.
+	data.ships.ship_1.equipped.sail_1 = nil
+	Testkit.expectEqual(select(2, Items.bestSlot(data, "sail_plain", "normal", config, DEFS)), "sail_1")
+end)
+
+t:test("a legendary sea-1 sail stays on: a common sea-2 sail with +speed does not push it out", function()
+	local data = fresh()
+	data.ships.ship_1.equipped.sail_1 = { id = "sail_burlap_legend", variant = "normal" }
+	Items.add(data, "sail_s2_common", "normal")
+	Testkit.expectEqual(Items.bestSlot(data, "sail_s2_common", "normal", config, items), nil)
+	-- A sea-2 legendary sail beats it in both numbers.
+	Items.add(data, "sail_s2_legendary", "normal")
+	Testkit.expectEqual(select(2, Items.bestSlot(data, "sail_s2_legendary", "normal", config, items)), "sail_1")
 end)
 
 t:test("crew fill empty seats, and replace only their own role", function()
@@ -192,7 +207,7 @@ t:test("crew fill empty seats, and replace only their own role", function()
 	)
 end)
 
-t:test("a sailor with cargo replaces sea 1's sailor without an effect, even the secret one", function()
+t:test("a sailor with cargo joins, but does not replace sea 1's secret sailor (more power)", function()
 	local defs = table.clone(items)
 	defs.crew_sailor_cargo = {
 		id = "crew_sailor_cargo",
@@ -206,8 +221,10 @@ t:test("a sailor with cargo replaces sea 1's sailor without an effect, even the 
 	data.ships.ship_1.equipped.crew_1 = { id = "crew_ghost_cabin_boy", variant = "normal" }
 	data.ships.ship_1.equipped.crew_2 = { id = "crew_ghost_cabin_boy", variant = "normal" }
 	Items.add(data, "crew_sailor_cargo", "normal")
-	local shipId = Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs)
-	Testkit.expectEqual(shipId, "ship_1", "the cargo effect wins over the secret's 200 power")
+	Testkit.expectEqual(Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs), nil, "200 power stays")
+	-- Over a common sea-1 sailor (power 1) it wins in both numbers.
+	data.ships.ship_1.equipped.crew_2 = { id = "crew_sailor", variant = "normal" }
+	Testkit.expectEqual(select(2, Items.bestSlot(data, "crew_sailor_cargo", "normal", config, defs)), "crew_2")
 end)
 
 t:test("rounding noise in the effect value never swaps an item: a tie goes to power", function()

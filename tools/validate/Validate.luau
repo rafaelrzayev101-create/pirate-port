@@ -10,6 +10,7 @@ local strings = require("../../src/shared/data/strings")
 local icons = require("../../src/shared/data/icons")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local Voyage = require("../../src/shared/logic/Voyage")
+local Budget = require("../../src/shared/logic/Budget")
 
 local Validate = {}
 
@@ -58,7 +59,12 @@ function Validate.run(): { string }
 		if not isRarity(def.rarity) then
 			problem(`{where}: unknown rarity {tostring(def.rarity)}`)
 		end
-		if type(def.name) ~= "string" or #def.name == 0 then
+		if def.future then
+			-- Items of the update seas 8-10: numbers only, no name yet.
+			if def.name ~= nil then
+				problem(`{where}: a future item has no name until its update`)
+			end
+		elseif type(def.name) ~= "string" or #def.name == 0 then
 			problem(`{where}: missing name`)
 		end
 		if type(def.seaId) ~= "number" or config.seas[def.seaId] == nil then
@@ -102,8 +108,21 @@ function Validate.run(): { string }
 	end
 
 	-- Eggs.
+	local shopItems = {}
+	for _, goods in config.shipyard.goods do
+		shopItems[goods.itemId] = true
+	end
 	for key, egg in eggs do
 		local where = `eggs.{key}`
+		-- Every egg a player can get has a display name; future eggs none.
+		local name = strings.eggs.names[key]
+		if egg.future then
+			if name ~= nil or egg.inShop then
+				problem(`{where}: a future egg has no name and is not in the shop`)
+			end
+		elseif type(name) ~= "string" or name == "" then
+			problem(`{where}: no display name in strings.eggs.names`)
+		end
 		if egg.id ~= key or not isSnakeCase(key) then
 			problem(`{where}: id must equal its key and be snake_case`)
 		end
@@ -136,8 +155,12 @@ function Validate.run(): { string }
 						problem(`{where}: pool item {itemId} does not exist`)
 					elseif def.rarity ~= rarity then
 						problem(`{where}: {itemId} is {def.rarity}, listed as {rarity}`)
-					elseif def.kind == "plank" then
-						problem(`{where}: {itemId} is a board; boards never come from eggs`)
+					elseif def.kind == "plank" and egg.seaId == 1 then
+						-- Owner, stage 2: no boards in sea 1's eggs; boards of
+						-- seas 2+ come from their sea's eggs (answer 3).
+						problem(`{where}: {itemId} is a board; sea 1's eggs have none`)
+					elseif shopItems[itemId] then
+						problem(`{where}: {itemId} is sold at the shipyard, never from an egg`)
 					elseif def.seaId ~= egg.seaId then
 						problem(`{where}: {itemId} is from sea {tostring(def.seaId)}, not this egg's sea`)
 					elseif egg.seaId == 1 and def.effect ~= nil then
@@ -147,6 +170,93 @@ function Validate.run(): { string }
 						problem(`{where}: {itemId} has an effect; sea 1's egg items give fleet power only`)
 					end
 				end
+			end
+		end
+	end
+
+	-- The budget of egg items (GAME_DESIGN §14; stage 3 plan, part 2,
+	-- decision 6): every item of seas 2+ lies on the rule, values and power
+	-- never fall with rarity or with the sea, a rainbow copy stays below a
+	-- plain copy three rarities up, and the owner's check holds for every
+	-- egg on sale.
+	local budget = config.budget
+	local byKey: { [string]: { [number]: { [string]: any } } } = {}
+	for key, def in items do
+		local where = `items.{key}`
+		if type(def.seaId) == "number" and def.seaId >= 2 and KINDS[def.kind] and isRarity(def.rarity) then
+			local budgetKey = Budget.keyOf(def.kind, def.role)
+			if budget.valueWeight[budgetKey] == nil or budget.powerWeight[budgetKey] == nil then
+				problem(`{where}: no budget weight for {budgetKey}`)
+			else
+				local value = Budget.value(budgetKey, def.rarity, def.seaId, config)
+				local same = if value == nil
+					then def.value == nil
+					else type(def.value) == "number" and math.abs(def.value - value) <= 1e-12 * value
+				if not same then
+					problem(`{where}: value {tostring(def.value)} is off the budget rule ({tostring(value)})`)
+				end
+				local power = Budget.power(budgetKey, def.rarity, def.seaId, config)
+				if def.power ~= power then
+					problem(`{where}: power {tostring(def.power)} is off the budget rule ({power})`)
+				end
+				byKey[budgetKey] = byKey[budgetKey] or {}
+				byKey[budgetKey][def.seaId] = byKey[budgetKey][def.seaId] or {}
+				byKey[budgetKey][def.seaId][def.rarity] = def
+			end
+		end
+	end
+	-- Never falling: with rarity inside a sea, and with the sea at a rarity
+	-- (sea 2 against sea 1 too, for the kinds sea 1 has).
+	local seaOne: { [string]: { [string]: any } } = {}
+	for _, def in items do
+		if def.seaId == 1 and KINDS[def.kind] and isRarity(def.rarity) and not shopItems[def.id] then
+			local budgetKey = Budget.keyOf(def.kind, def.role)
+			seaOne[budgetKey] = seaOne[budgetKey] or {}
+			seaOne[budgetKey][def.rarity] = def
+		end
+	end
+	for budgetKey, seas in byKey do
+		for seaId, byRarity in seas do
+			local previous = nil
+			for _, rarity in RARITIES do
+				local def = byRarity[rarity]
+				if def ~= nil then
+					if previous ~= nil and ((def.value or 0) < (previous.value or 0) or def.power < previous.power) then
+						problem(`items.{def.id}: weaker than {previous.id} of a lower rarity`)
+					end
+					previous = def
+					-- The nearest sea before with this kind or role (crew roles
+					-- alternate between seas), else sea 1's egg pool.
+					local before = nil
+					for earlier = seaId - 1, 2, -1 do
+						if seas[earlier] ~= nil then
+							before = seas[earlier][rarity]
+							break
+						end
+					end
+					if before == nil then
+						before = (seaOne[budgetKey] or {})[rarity]
+					end
+					if before ~= nil and ((def.value or 0) < (before.value or 0) or def.power < before.power) then
+						problem(`items.{def.id}: weaker than {before.id} of the sea before`)
+					end
+				end
+			end
+		end
+	end
+	for index = 1, #RARITIES - 3 do
+		local low, high = budget.valueBase[RARITIES[index]], budget.valueBase[RARITIES[index + 3]]
+		if type(low) ~= "number" or type(high) ~= "number" or 20 * low > high + 1e-12 then
+			problem(`budget.valueBase: a rainbow {RARITIES[index]} (x20) beats a plain {RARITIES[index + 3]}`)
+		end
+	end
+	for key, egg in eggs do
+		if egg.seaId >= 2 and not egg.future then
+			local ratio = Budget.checkRatio(egg, items, config)
+			if ratio > 1 + 1e-9 then
+				problem(
+					`eggs.{key}: cargo a coin {string.format("%.2f", ratio)}x the first cargo level's (owner's check)`
+				)
 			end
 		end
 	end

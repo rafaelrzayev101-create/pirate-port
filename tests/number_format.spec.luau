@@ -42,4 +42,15 @@ t:test("clock shows whole seconds as M:SS", function()
 	Testkit.expectEqual(NumberFormat.clock(-5), "0:00")
 end)
 
+t:test("percent: whole from 10, one decimal from 1, two below, a decimal comma", function()
+	Testkit.expectEqual(NumberFormat.percent(0.25), "25")
+	Testkit.expectEqual(NumberFormat.percent(0.75), "75")
+	Testkit.expectEqual(NumberFormat.percent(1.52), "152")
+	Testkit.expectEqual(NumberFormat.percent(0.068), "6,8")
+	Testkit.expectEqual(NumberFormat.percent(0.05), "5")
+	Testkit.expectEqual(NumberFormat.percent(0.00324), "0,32")
+	Testkit.expectEqual(NumberFormat.percent(0.0089), "0,89")
+	Testkit.expectEqual(NumberFormat.percent(0.003), "0,3")
+end)
+
 return t

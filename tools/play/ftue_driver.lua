@@ -19,6 +19,7 @@ local Ships = require(Shared.logic.Ships)
 local Shipyard = require(Shared.logic.Shipyard)
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local devRemotes = ReplicatedStorage:WaitForChild("DevRemotes")
+local player = game:GetService("Players").LocalPlayer
 
 -- tools/sim/FtuePolicy.luau: timing and the frozen sea-2 list (a copy: when
 -- the policy is regenerated, update it here too). The first voyage goes at
@@ -150,10 +151,39 @@ local function step(d)
 			held("claim" .. shipId, false, 0)
 		end
 		if state == "Idle" and ready("send" .. shipId, 2) then
+			-- From gate 3: FtuePolicy.sea3Purchases = { "rebuild" } -- once the
+			-- coins are there, the boat at its dock becomes a sloop before it
+			-- sails (claim, sell, rebuild, send); its voyage goes to sea 3.
+			if sea == 3 and not pp.rebuilt and ship.class == "boat" then
+				local offer = Shipyard.rebuildOffer(d, config)
+				if offer ~= nil and offer.blocker == nil then
+					-- The server rebuilds the first ship at its dock: offer.shipId.
+					log(`rebuild: {offer.shipId} into {offer.classId} before it sails`)
+					fire("Shipyard_Buy", offer.classId)
+					pp.rebuilt = true
+				end
+			end
 			fire("Voyage_Send", shipId)
 			if pp.forced then
 				sentLate[shipId] = true
 			end
+		end
+	end
+	-- Stage 3: after gate 3 the goal bar's text goes to the log when it
+	-- changes ("Копи на шлюп [x / 2K]", then "Перестрой корабль в шлюп").
+	if sea >= 3 then
+		local bar = player:WaitForChild("PlayerGui"):FindFirstChild("GoalBar", true)
+		local label = bar and bar:FindFirstChild("Text")
+		local value = bar and bar:FindFirstChild("Value", true)
+		local goal = if bar
+				and bar.Visible
+				and label
+			then label.Text .. (if value and value.Text ~= "" then " [" .. value.Text .. "]" else "")
+			else "(no goal)"
+		local short = string.gsub(goal, "%[.*%]", "[..]")
+		if short ~= pp.lastGoal then
+			pp.lastGoal = short
+			log("goal: " .. goal)
 		end
 	end
 	-- Sales by hand after the server's first one.

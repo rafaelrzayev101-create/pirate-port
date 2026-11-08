@@ -78,4 +78,160 @@ fleetItem("crew_sailor_myth", "crew", "Мифический морской во�
 
 fleetItem("crew_ghost_cabin_boy", "crew", "Призрак-юнга", "secret")
 
+-- The egg pools of seas 2-7 and, for the simulations, the `future` seas
+-- 8-10 (stage 3 plan, part 2, decisions 5-7): six kinds a sea -- a board
+-- (from eggs of its own sea, owner's answer 3), a mast, a sail, a cannon
+-- and two crew roles -- in six rarities, plus one secret crew. Effect
+-- values and fleet power lie on the budget rule (config.budget; the same
+-- formula as logic/Budget, which tools/validate checks them against).
+local config = require("./config")
+
+local RARITIES = { "common", "uncommon", "rare", "epic", "legendary", "mythic" }
+local budget = config.budget
+local EFFECT =
+	{ plank = "cargo", mast = "sailBoost", sail = "sailSpeed", sailor = "cargo", navigator = "speed", cook = "luck" }
+
+-- Names: the common one, and the rest after a rarity adjective of the
+-- noun's gender (GAME_DESIGN §4 ladders; sails and cannons of sea 7 are
+-- the Ice Sea's own step).
+local ADJECTIVE = {
+	f = {
+		"",
+		"Крепкая",
+		"Резная",
+		"Капитанская",
+		"Легендарная",
+		"Мифическая",
+	},
+	m = {
+		"",
+		"Прочный",
+		"Расписной",
+		"Капитанский",
+		"Легендарный",
+		"Мифический",
+	},
+	gun = {
+		"",
+		"Надёжная",
+		"Гравированная",
+		"Капитанская",
+		"Легендарная",
+		"Мифическая",
+	},
+	crew = {
+		"",
+		"Бывалый",
+		"Опытный",
+		"Старший",
+		"Легендарный",
+		"Мифический",
+	},
+}
+local LADDER = {
+	plank = {
+		gender = "f",
+		[2] = { "Дубовая доска", "дубовая доска" },
+		[3] = { "Тиковая доска", "тиковая доска" },
+		[4] = { "Доска из железного дерева", "доска из железного дерева" },
+		[5] = { "Обсидиановая доска", "обсидиановая доска" },
+		[6] = { "Доска из драконьей кости", "доска из драконьей кости" },
+		[7] = { "Доска из кости кракена", "доска из кости кракена" },
+	},
+	mast = {
+		gender = "f",
+		[2] = { "Дубовая мачта", "дубовая мачта" },
+		[3] = { "Бамбуковая мачта", "бамбуковая мачта" },
+		[4] = { "Стальная мачта", "стальная мачта" },
+		[5] = { "Коралловая мачта", "коралловая мачта" },
+		[6] = { "Ледяная мачта", "ледяная мачта" },
+		[7] = { "Призрачная мачта", "призрачная мачта" },
+	},
+	sail = {
+		gender = "m",
+		[2] = { "Парус из холста", "парус из холста" },
+		[3] = { "Шёлковый парус", "шёлковый парус" },
+		[4] = { "Парус из паучьего шёлка", "парус из паучьего шёлка" },
+		[5] = { "Парус из штормовой ткани", "парус из штормовой ткани" },
+		[6] = { "Солнечный парус", "солнечный парус" },
+		[7] = { "Полярный парус", "полярный парус" },
+	},
+	cannon = {
+		gender = "gun",
+		[2] = { "Чугунная пушка", "чугунная пушка" },
+		[3] = { "Кулеврина", "кулеврина" },
+		[4] = { "Мортира", "мортира" },
+		[5] = { "Громовая пушка", "громовая пушка" },
+		[6] = { "Драконья пушка", "драконья пушка" },
+		[7] = { "Ледяная пушка", "ледяная пушка" },
+	},
+}
+local ROLE_NAME = {
+	sailor = { "Матрос", "матрос" },
+	navigator = { "Штурман", "штурман" },
+	cook = { "Кок", "кок" },
+	gunner = { "Канонир", "канонир" },
+}
+-- Each sea's two crew roles and the sea's word in crew names.
+local SEAS = {
+	[2] = { roles = { "sailor", "gunner" }, tag = "островов" },
+	[3] = { roles = { "navigator", "cook" }, tag = "рифа" },
+	[4] = { roles = { "sailor", "gunner" }, tag = "пряностей" },
+	[5] = { roles = { "navigator", "cook" }, tag = "скал" },
+	[6] = { roles = { "sailor", "navigator" }, tag = "берега" },
+	[7] = { roles = { "cook", "gunner" }, tag = "льдов" },
+	[8] = { roles = { "sailor", "navigator" }, future = true },
+	[9] = { roles = { "cook", "gunner" }, future = true },
+	[10] = { roles = { "sailor", "navigator" }, future = true },
+}
+
+local function ruleItem(id: string, kind: string, role: string?, rarity: string, seaId: number, name: string?)
+	local key = if role ~= nil then role else kind
+	local weight = budget.valueWeight[key]
+	local hasEffect = weight ~= nil and weight > 0
+	items[id] = {
+		id = id,
+		kind = kind,
+		name = name,
+		rarity = rarity,
+		seaId = seaId,
+		role = role,
+		effect = if hasEffect then EFFECT[key] else nil,
+		value = if hasEffect then budget.valueBase[rarity] * weight * budget.valueGrowth ^ (seaId - 2) else nil,
+		power = math.floor(budget.powerBase[rarity] * budget.powerWeight[key] * budget.powerGrowth ^ (seaId - 2) + 0.5),
+		future = if SEAS[seaId].future then true else nil,
+	}
+end
+
+for seaId, sea in SEAS do
+	for index, rarity in RARITIES do
+		for _, kind in { "plank", "mast", "sail", "cannon" } do
+			local ladder = LADDER[kind]
+			local names = ladder[seaId]
+			local name = if names == nil
+				then nil
+				elseif index == 1 then names[1]
+				else ADJECTIVE[ladder.gender][index] .. " " .. names[2]
+			ruleItem(`{kind}_s{seaId}_{rarity}`, kind, nil, rarity, seaId, name)
+		end
+		for _, role in sea.roles do
+			local names = ROLE_NAME[role]
+			local name = if sea.tag == nil
+				then nil
+				elseif index == 1 then `{names[1]} {sea.tag}`
+				else `{ADJECTIVE.crew[index]} {names[2]} {sea.tag}`
+			ruleItem(`crew_{role}_s{seaId}_{rarity}`, "crew", role, rarity, seaId, name)
+		end
+	end
+	local secretRole = sea.roles[1]
+	ruleItem(
+		`crew_{secretRole}_s{seaId}_secret`,
+		"crew",
+		secretRole,
+		"secret",
+		seaId,
+		if sea.tag then `Таинственный {ROLE_NAME[secretRole][2]} {sea.tag}` else nil
+	)
+end
+
 return items

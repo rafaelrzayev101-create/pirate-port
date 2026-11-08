@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-08 13:29:32 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-08 16:00:54 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -15,9 +15,12 @@ hint delay); free egg at 1:30, equip its find; no levels (hidden), no coin
 eggs; gate 2 when affordable. Sea 2: the free dock finishes at 4:00; from
 gate 2 the frozen list below, each item when affordable, gate 3 first;
 crab when it opens (5:00 after the dock); merge 2 crab boards + boat 1's
-board into gold on boat 1.
+board into gold on boat 1. From gate 3 to 10:00 (stage 3): the second
+frozen list, the rebuild done at a boat's return; the early estimate
+(FtueEstimate) stops at gate 3 and shares only the sea-2 list.
 
 Frozen sea-2 list: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> cargo -> cargo -> cargo -> cargo -> speed
+Gate 3 to 10:00, frozen list: rebuild (at a boat's return)
 
 Timing: first send 5s, claim 1s after return, first sale 5s after claim (the server's, config.ftue), later sales 5s after claim, hint -> action 15s, gate 3s, fight 4s.
 
@@ -28,7 +31,10 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | Check | Value | Target | OK |
 | --- | --- | --- | --- |
 | ftueBoost | 4.17 | < 5 | PASS |
-| Frozen list = re-derived on game modules | identical | identical | PASS |
+| Frozen lists = re-derived on game modules (sea 2; gate 3 to 10:00) | identical; 8:59-10:00: rebuild | identical | PASS |
+| The first sloop (rebuild at a boat's return), median (p10 .. p90) | 9:43.0 (9:43.0 .. 9:43.0) | -- | info |
+| No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | none | none | PASS |
+| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 0.87% vs 5.6%; sea 3 0.87% vs 3.2% (on the sloop, 86% of the fleet's coins) | below | PASS |
 | Crab requirement vs the least fleet power at the first try | 3 vs 5 (300 of 300 players got there) | requirement <= least power, every player | PASS |
 | Gate 2, median (p10 .. p90) | 3:01.0 (3:01.0 .. 3:01.0) | 3:00 +/- 20s | PASS |
 | Gate 3, median (p10 .. p90) | 8:59.0 (8:59.0 .. 8:59.0) | 9:00 +/- 30s | PASS |

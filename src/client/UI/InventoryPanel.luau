@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
 local Slots = require(Shared.logic.Slots)
+local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
@@ -44,10 +45,31 @@ function InventoryPanel.addRowButton(builder: (row: Frame, itemId: string, varia
 	table.insert(rowBuilders, builder :: any)
 end
 
-local function itemRow(order: number, itemId: string, variant: string, count: number?, buttons: { TextButton }?)
+local function itemRow(
+	order: number,
+	itemId: string,
+	variant: string,
+	count: number?,
+	buttons: { TextButton }?,
+	ship: { [string]: any }?
+)
+	-- The effect and power lines, plus "без паруса..." under a mast whose
+	-- ship has no sail with speed; the row grows with them, 21 px a line.
+	local effect = ItemView.effect(itemId, variant)
+	local def = ItemView.def(itemId)
+	if
+		ship ~= nil
+		and def ~= nil
+		and def.effect == "sailBoost"
+		and Ships.effectSum(ship, "sailSpeed", items, config) <= 0
+	then
+		effect = if effect == "" then Strings.items.mastIdle else effect .. "\n" .. Strings.items.mastIdle
+	end
+	local _, breaks = string.gsub(effect, "\n", "")
+	local effectHeight = if breaks == 0 then 22 else 21 * (breaks + 1)
 	local row = make("Frame", {
 		LayoutOrder = order,
-		Size = UDim2.new(1, -8, 0, 64),
+		Size = UDim2.new(1, -8, 0, 42 + effectHeight),
 		BackgroundColor3 = Theme.panelLight,
 		Parent = panel.content,
 	}, {
@@ -65,11 +87,12 @@ local function itemRow(order: number, itemId: string, variant: string, count: nu
 				.. (if count and count > 1 then "  " .. string.format(Strings.inventory.count, count) else ""),
 		}),
 		text({
+			Name = "Effect",
 			Position = UDim2.fromOffset(28, 36),
-			Size = UDim2.new(1, -250, 0, 22),
+			Size = UDim2.new(1, -250, 0, effectHeight),
 			Font = Theme.fontBody,
 			TextColor3 = Theme.textDim,
-			Text = ItemView.effect(itemId, variant),
+			Text = effect,
 		}),
 	})
 	local buttonList: { TextButton } = buttons or {}
@@ -127,7 +150,7 @@ function InventoryPanel.refresh()
 		for _, slotId in Slots.ids(ship.class, config) do
 			local equipped = ship.equipped[slotId]
 			if equipped ~= nil then
-				itemRow(nextOrder(), equipped.id, equipped.variant)
+				itemRow(nextOrder(), equipped.id, equipped.variant, nil, nil, ship)
 			end
 		end
 	end

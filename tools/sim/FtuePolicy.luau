@@ -86,4 +86,10 @@ FtuePolicy.sea2Purchases = {
 	"speed",
 }
 
+-- From gate 3 to 10:00 (stage 3 plan, part 2, decision 4), by the same
+-- rule with the boat's levels, the rebuild into a sloop and the sea-3 egg
+-- as candidates. Entries: "cargo", "speed", "rebuild", an egg id. The
+-- sloop pays before 10:00; no egg does.
+FtuePolicy.sea3Purchases = { "rebuild" }
+
 return FtuePolicy
