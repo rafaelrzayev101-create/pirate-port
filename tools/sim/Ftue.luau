@@ -251,7 +251,8 @@ function Ftue.simulate(opts: Options)
 					profile,
 					ship,
 					sea,
-					cfg
+					cfg,
+					items
 				)
 			end
 			return total

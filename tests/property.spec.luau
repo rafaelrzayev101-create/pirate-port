@@ -28,6 +28,10 @@
 --      down the ladder and is never above the furthest sea's class; a
 --      rebuild takes exactly the class price; a rejoin changes no class
 --      and no equipped item;
+--   8. speed from items (stage 3 plan, part 2, commit 2a): with three test
+--      speed items equipped, unequipped and merged like any find, a ship's
+--      voyage is never 0 and never longer than without items, and a voyage
+--      keeps a duration above 0;
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity (Ships.capacity).
 
@@ -50,7 +54,42 @@ local Market = require("../src/shared/logic/Market")
 local VoyageRewards = require("../src/shared/logic/VoyageRewards")
 local Departures = require("../src/shared/logic/Departures")
 local config = require("../src/shared/data/config")
-local items = require("../src/shared/data/items")
+-- The game's items plus three speed items (no item in the data has a speed
+-- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
+-- like any find.
+local items = table.clone(require("../src/shared/data/items"))
+items.sail_fast_test = {
+	id = "sail_fast_test",
+	kind = "sail",
+	name = "test",
+	rarity = "rare",
+	seaId = 2,
+	effect = "sailSpeed",
+	value = 0.5,
+	power = 1,
+}
+items.mast_fast_test = {
+	id = "mast_fast_test",
+	kind = "mast",
+	name = "test",
+	rarity = "rare",
+	seaId = 2,
+	effect = "sailBoost",
+	value = 0.2,
+	power = 1,
+}
+items.crew_nav_test = {
+	id = "crew_nav_test",
+	kind = "crew",
+	role = "navigator",
+	name = "test",
+	rarity = "rare",
+	seaId = 2,
+	effect = "speed",
+	value = 0.1,
+	power = 1,
+}
+local SPEED_TEST_ITEMS = { "sail_fast_test", "mast_fast_test", "crew_nav_test" }
 local eggs = require("../src/shared/data/eggs")
 
 local t = Testkit.new("Property")
@@ -63,8 +102,18 @@ local GARBAGE: { any } =
 	{ 0, -1, 1.5, -0.5, 0 / 0, math.huge, -math.huge, 1e308, "", "ship 1", "../x", "ALL", true, {} }
 local SHIP_IDS = { "ship_1", "ship_2", "ship_3", "ship_9" }
 local RESOURCES = { "fish", "fish", "banana", "pearl", "gold_bars" }
-local ITEM_IDS = { "plank_pine", "plank_pine", "mast_spruce", "cannon_bronze_carved", "crew_sailor", "nope_item" }
-local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "sail_1", "mast_9" }
+local ITEM_IDS = {
+	"plank_pine",
+	"plank_pine",
+	"mast_spruce",
+	"cannon_bronze_carved",
+	"crew_sailor",
+	"nope_item",
+	"sail_fast_test",
+	"mast_fast_test",
+	"crew_nav_test",
+}
+local SLOT_IDS = { "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9" }
 local VARIANTS = { "normal", "normal", "gold", "rainbow", "golden" }
 local EGG_IDS = { "egg_s1_basic", "egg_s1_basic", "egg_s1_gold", "egg_s9_basic" }
 local REMOTES = {
@@ -186,10 +235,17 @@ local leaveSends, quietLeaveSends = 0, 0
 local ownSalesAfterRejoin = 0
 -- Ships rebuilt into a new class (the sequences must reach it).
 local rebuilds = 0
+-- Departures with a speed item on board, and merges of a speed item (the
+-- sequences must reach both).
+local speedySends, speedyMerges = 0, 0
 
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
+	-- A few copies of the speed test items, to equip and merge.
+	for _, id in SPEED_TEST_ITEMS do
+		Items.add(data, id, "normal", math.random(1, 4))
+	end
 	local now = T0
 	-- The server's market (marketScope "server"): one per server, it stays
 	-- across these rejoins to the same server.
@@ -305,6 +361,14 @@ local function runSequence(seed: number)
 		end
 		Testkit.expectEqual(shipCount, data.docks, `{where}: {shipCount} ships for {data.docks} docks`)
 		Testkit.expectTrue(data.docks <= 2, `{where}: {data.docks} docks`)
+		for shipId, ship in data.ships do
+			local with = Ships.duration(data, ship, data.seaUnlocked, config, items)
+			local without = Ships.duration(data, ship, data.seaUnlocked, config, {})
+			Testkit.expectTrue(with > 0 and with <= without + 1e-9, `{where}: {shipId} duration {with} vs {without}`)
+			if ship.voyage ~= nil then
+				Testkit.expectTrue(ship.voyage.duration > 0, `{where}: {shipId} voyage duration`)
+			end
+		end
 		local topSea = config.shipClasses[Ships.classForSea(data.seaUnlocked, config)].seaId
 		for shipId, ship in data.ships do
 			local classSea = config.shipClasses[ship.class].seaId
@@ -477,6 +541,9 @@ local function runSequence(seed: number)
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
 			if name == "Voyage_Send" then
 				if Departures.sendWithRules(data, a1, now, rng, config, items) then
+					if Ships.itemSpeed(data.ships[a1], items, config) > 0 then
+						speedySends += 1
+					end
 					if config.voyage.chestContents[data.ships[a1].voyage.event] ~= nil then
 						voyageChestsRolled += 1
 					end
@@ -519,7 +586,9 @@ local function runSequence(seed: number)
 			elseif name == "Egg_Open" then
 				EggShop.buy(data, a1, a2, rng, config, eggs, now)
 			elseif name == "Item_Merge" then
-				Items.merge(data, a1, a2, config, items)
+				if Items.merge(data, a1, a2, config, items) and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
+					speedyMerges += 1
+				end
 			elseif name == "Ship_Equip" then
 				Items.equip(data, a1, a2, a3, a4, config, items)
 			elseif name == "Gate_Unlock" then
@@ -586,6 +655,8 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(merged > 0, "no sequence merged")
 	Testkit.expectTrue(ownSalesAfterRejoin > 0, "no fish was sold on a moved own market after a rejoin")
 	Testkit.expectTrue(rebuilds > 0, "no sequence rebuilt a ship")
+	Testkit.expectTrue(speedySends > 0, "no ship sailed with a speed item")
+	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 end)
 
 return t

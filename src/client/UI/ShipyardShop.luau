@@ -173,9 +173,9 @@ local function levelCards(data, order: number)
 	})
 
 	local speedPrice = Shipyard.upgradePrice(data, ship.class, "speed", config)
-	local nowDuration = Ships.duration(data, ship, data.seaUnlocked, config)
+	local nowDuration = Ships.duration(data, ship, data.seaUnlocked, config, items)
 	nextData.upgrades = { [ship.class] = { cargo = levels.cargo, speed = levels.speed + 1 } }
-	local nextDuration = Ships.duration(nextData, ship, data.seaUnlocked, config)
+	local nextDuration = Ships.duration(nextData, ship, data.seaUnlocked, config, items)
 	card(order + 2, {
 		name = "Speed",
 		title = string.format(Strings.shipyard.speed, levels.speed),

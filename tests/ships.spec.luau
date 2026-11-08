@@ -394,4 +394,103 @@ t:test("an item with power and a cargo effect: fleet power +5 and +10% cargo; a 
 	Testkit.expectEqual(sent.cargo, math.floor(28 * 1.55 + 1e-9))
 end)
 
+-- Speed from items (stage 3 plan, part 2, commit 2a).
+local FAST = {
+	sail_test = { id = "sail_test", kind = "sail", effect = "sailSpeed", value = 0.5, power = 1 },
+	mast_test = { id = "mast_test", kind = "mast", effect = "sailBoost", value = 0.2, power = 1 },
+	crew_nav = { id = "crew_nav", kind = "crew", role = "navigator", effect = "speed", value = 0.1, power = 1 },
+	-- The game's own sea-1 sail, which has no effect.
+	sail_burlap = require("../src/shared/data/items").sail_burlap,
+	plank_pine = { id = "plank_pine", kind = "plank", effect = "cargo", value = 0.25, power = 0 },
+}
+
+local function boatInSea2(equipped)
+	local data = fresh()
+	data.seaUnlocked = 2
+	data.upgrades.boat = { cargo = 0, speed = 10 }
+	data.ships.ship_1.equipped = equipped
+	return data
+end
+
+t:test("sail, mast and navigator: 45 s at L 10 with 0.5 / 0.2 / 0.1 takes 45 / 2 / 1.7 s", function()
+	local data = boatInSea2({
+		sail_1 = { id = "sail_test", variant = "normal" },
+		mast_1 = { id = "mast_test", variant = "normal" },
+		crew_1 = { id = "crew_nav", variant = "normal" },
+	})
+	Testkit.expectClose(Ships.duration(data, data.ships.ship_1, 2, config, FAST), 45 / 2 / 1.7, 1e-9)
+	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, FAST)
+	Testkit.expectClose(sent.duration, 45 / 2 / 1.7, 1e-9, "the voyage keeps it")
+	Testkit.expectEqual(sent.cargo, 63, "speed items leave cargo alone")
+end)
+
+t:test("a board and a sail: +25% cargo and +50% speed, neither touches the other", function()
+	local data = boatInSea2({
+		plank_1 = { id = "plank_pine", variant = "normal" },
+		sail_1 = { id = "sail_test", variant = "normal" },
+	})
+	Testkit.expectClose(Ships.duration(data, data.ships.ship_1, 2, config, FAST), 45 / 2 / 1.5, 1e-9)
+	Testkit.expectEqual(Ships.cargoUnits(data, data.ships.ship_1, 2, config, FAST), 78, "floor(63 x 1.25)")
+end)
+
+t:test("a mast does nothing without sail speed: no sail, or sea 1's sail without an effect", function()
+	local alone = boatInSea2({ mast_1 = { id = "mast_test", variant = "normal" } })
+	Testkit.expectClose(Ships.duration(alone, alone.ships.ship_1, 2, config, FAST), 45 / 2, 1e-9)
+	local burlap = boatInSea2({
+		mast_1 = { id = "mast_test", variant = "normal" },
+		sail_1 = { id = "sail_burlap", variant = "normal" },
+	})
+	Testkit.expectClose(Ships.duration(burlap, burlap.ships.ship_1, 2, config, FAST), 45 / 2, 1e-9)
+end)
+
+t:test("merge tiers multiply speed values: a gold sail is +150%", function()
+	local data = boatInSea2({ sail_1 = { id = "sail_test", variant = "gold" } })
+	Testkit.expectClose(Ships.duration(data, data.ships.ship_1, 2, config, FAST), 45 / 2 / 2.5, 1e-9)
+end)
+
+t:test("random item sets and levels: a voyage is never 0 and never longer than without items", function()
+	math.randomseed(20261108)
+	local variants = { "normal", "gold", "rainbow" }
+	for _ = 1, 500 do
+		local defs = {
+			sail_r = {
+				id = "sail_r",
+				kind = "sail",
+				effect = "sailSpeed",
+				value = math.random() * 2 + 1e-6,
+				power = 1,
+			},
+			mast_r = {
+				id = "mast_r",
+				kind = "mast",
+				effect = "sailBoost",
+				value = math.random() * 2 + 1e-6,
+				power = 1,
+			},
+			crew_r = {
+				id = "crew_r",
+				kind = "crew",
+				role = "navigator",
+				effect = "speed",
+				value = math.random() + 1e-6,
+				power = 1,
+			},
+		}
+		local data = fresh()
+		data.seaUnlocked = math.random(1, 10)
+		data.upgrades.boat = { cargo = 0, speed = math.random(0, 200) }
+		local equipped = {}
+		for slot, id in { sail_1 = "sail_r", mast_1 = "mast_r", crew_1 = "crew_r" } do
+			if math.random() < 0.7 then
+				equipped[slot] = { id = id, variant = variants[math.random(1, 3)] }
+			end
+		end
+		data.ships.ship_1.equipped = equipped
+		local ship = data.ships.ship_1
+		local with = Ships.duration(data, ship, data.seaUnlocked, config, defs)
+		local without = Ships.duration(data, ship, data.seaUnlocked, config, {})
+		Testkit.expectTrue(with > 0 and with <= without + 1e-9, `duration {with} vs {without}`)
+	end
+end)
+
 return t

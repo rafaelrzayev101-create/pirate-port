@@ -141,8 +141,23 @@ function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: 
 	return math.floor(base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier + 1e-9)
 end
 
-function Ships.duration(data, ship, seaId: number, cfg): number
-	return Voyage.duration(cfg.seas[seaId].voyageSeconds, Ships.levels(data, ship).speed, cfg.costCurve.timeDecay)
+-- The ship's speed from its items (stage 3 plan, part 2, decision 2):
+-- sails' speed times (1 + the masts' boost), plus crew speed. Masts boost
+-- sails only: with no sail speed (none equipped, or sea 1's sail, which has
+-- no effect) they do nothing.
+function Ships.itemSpeed(ship, itemDefs: { [string]: ItemDef }, cfg): number
+	local sails = Ships.effectSum(ship, "sailSpeed", itemDefs, cfg)
+	local boost = Ships.effectSum(ship, "sailBoost", itemDefs, cfg)
+	return sails * (1 + boost) + Ships.effectSum(ship, "speed", itemDefs, cfg)
+end
+
+-- Voyage length: voyageSeconds / (1 + 0.1 L) / (1 + item speed)
+-- (SPEC_SYSTEMS §6.1). Effect values are > 0 (validate), so it never
+-- reaches 0 and never grows.
+function Ships.duration(data, ship, seaId: number, cfg, itemDefs: { [string]: ItemDef }): number
+	local byLevel =
+		Voyage.duration(cfg.seas[seaId].voyageSeconds, Ships.levels(data, ship).speed, cfg.costCurve.timeDecay)
+	return byLevel / (1 + Ships.itemSpeed(ship, itemDefs, cfg))
 end
 
 -- Departs `shipId` to the furthest open sea. `forcedEvent` (Studio test
@@ -175,7 +190,7 @@ function Ships.send(
 	local voyage = {
 		seaId = seaId,
 		departedAt = now,
-		duration = Ships.duration(data, ship, seaId, cfg),
+		duration = Ships.duration(data, ship, seaId, cfg, itemDefs),
 		cargo = Ships.cargoUnits(data, ship, seaId, cfg, itemDefs),
 		event = event,
 	}
