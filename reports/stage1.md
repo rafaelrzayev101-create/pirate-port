@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-09 07:50:01 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-09 13:59:35 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -264,6 +264,10 @@ A sea's boss opens 1 x T(n) of play after its gate (sea 2: not before 11:00 of t
 | 7 | 1M | 1% (0 .. 4%) | 192.7 (192.1 .. 462.2) | 91 of 200 | 0 (0 .. 0, 20) | 189 of 200 |
 
 With the bosses opening at T(n)/2 (question 12's variant (а)), same k: 3: -44%; 4: -26%; 5: -19%; 6: -8%; 7: -2% by the median.
+
+### The first rainbow merge (stage 3 part 5, reading 2)
+
+The furthest open sea at the reference's first gold -> rainbow merge: median 7 (p10 .. p90 6 .. never, earliest 6); minute of play, of those with one: 215 (131 .. 280); with one by sea 7: 107 of 200. Reading 2 (rainbow merging stays open from sea 1: the median sea is 5 or later): PASS -- a check of the reading, not in the overall verdict.
 
 ### The warehouse by the furthest sea (commit F, checked)
 

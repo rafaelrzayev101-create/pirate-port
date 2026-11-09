@@ -216,8 +216,9 @@ end
 -- tried again (it may beat a weaker one elsewhere, or merge), and each item
 -- is merged and put on again until nothing changes. Returns whether
 -- something changed and every id it handled (the find and what came back).
-function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boolean, { [string]: boolean })
+function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boolean, { [string]: boolean }, number)
 	local changed = false
+	local rainbows = 0 -- gold -> rainbow merges (stage 3 part 5, reading 2)
 	local queue, queued = { itemId }, { [itemId] = true }
 	local touched = {}
 	while #queue > 0 do
@@ -231,6 +232,9 @@ function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boo
 					break
 				end
 				changed = true
+				if variant == "gold" then
+					rainbows += 1
+				end
 			end
 		end
 		for index = #Items.VARIANTS, 1, -1 do
@@ -261,7 +265,7 @@ function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boo
 			queued[id] = true
 		end
 	end
-	return changed, touched
+	return changed, touched, rainbows
 end
 
 -- An egg's expected rise of the fleet's power (the bosses, commit E): each
@@ -453,6 +457,10 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- resource while the sea is the furthest -- the cargo of every ship
 		-- sailing for it, one voyage each, at each departure.
 		fleetReturn = {},
+		-- The first gold -> rainbow merge (stage 3 part 5, reading 2): the
+		-- furthest open sea then and the minute of play; nil if none.
+		firstRainbowSea = nil :: number?,
+		firstRainbowMinute = nil :: number?,
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
@@ -480,9 +488,13 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	-- replacement waits for a ship at sea to dock.
 	local waiting: { [string]: boolean } = {}
 	local function mergeAndEquip(itemId: string)
-		local changed, touched = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs)
+		local changed, touched, rainbows = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs)
 		if changed then
 			equipVersion += 1
+		end
+		if rainbows > 0 and result.firstRainbowSea == nil then
+			result.firstRainbowSea = data.seaUnlocked
+			result.firstRainbowMinute = t / 60
 		end
 		-- Each item handled -- the find and what a replacement sent back --
 		-- waits for a dock if it still ranks for a slot.
@@ -1166,6 +1178,8 @@ function ReferenceModel.run(opts: Options): {
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
 			fleetReturn = result.fleetReturn,
+			firstRainbowSea = result.firstRainbowSea,
+			firstRainbowMinute = result.firstRainbowMinute,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,
 			spend = result.spend,

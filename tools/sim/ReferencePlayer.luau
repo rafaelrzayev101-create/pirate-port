@@ -346,6 +346,56 @@ local function bossLines(reference, half): { string }
 	return lines
 end
 
+-- The first rainbow merge (stage 3 part 5, reading 2): GAME_DESIGN §6
+-- names rainbow merging sea 6's mechanic while §5 opens it from sea 1; the
+-- reading holds if the reference's median sea of its first gold -> rainbow
+-- merge is 5 or later (a trajectory without one by sea launchLastSea
+-- counts as never, past sea launchLastSea, as SPEC_SYSTEMS §11 sim 8). A
+-- check of the reading, not of the balance: not in the report's overall
+-- verdict.
+local function rainbowLines(reference): { string }
+	local seas, minutes = {}, {}
+	local byLaunch, earliest = 0, math.huge
+	for _, trajectory in reference.trajectories do
+		local sea = trajectory.firstRainbowSea
+		local counted = sea ~= nil and sea <= config.launchLastSea
+		table.insert(seas, if counted then sea else math.huge)
+		if counted then
+			table.insert(minutes, trajectory.firstRainbowMinute)
+			byLaunch += 1
+			earliest = math.min(earliest, sea)
+		end
+	end
+	local function seaText(value: number): string
+		return if value == math.huge then "never" else tostring(value)
+	end
+	local seaSpread = ReferenceModel.spreadOf(seas)
+	local median = seaSpread.median
+	local minuteText = if #minutes > 0
+		then (function()
+			local spread = ReferenceModel.spreadOf(minutes)
+			return string.format("%.0f (%.0f .. %.0f)", spread.median, spread.p10, spread.p90)
+		end)()
+		else "--"
+	return {
+		"### The first rainbow merge (stage 3 part 5, reading 2)",
+		"",
+		string.format(
+			"The furthest open sea at the reference's first gold -> rainbow merge: median %s (p10 .. p90 %s .. %s, earliest %s); minute of play, of those with one: %s; with one by sea %d: %d of %d. Reading 2 (rainbow merging stays open from sea 1: the median sea is 5 or later): %s -- a check of the reading, not in the overall verdict.",
+			seaText(median),
+			seaText(seaSpread.p10),
+			seaText(seaSpread.p90),
+			seaText(earliest),
+			minuteText,
+			config.launchLastSea,
+			byLaunch,
+			#seas,
+			if median >= 5 then "PASS" else "FAIL"
+		),
+		"",
+	}
+end
+
 -- The warehouse (owner's answer 8; commit F): each trajectory's largest
 -- fleet return of one resource in each sea against the capacity of that
 -- sea -- one «Продать всё» a fleet return is enough when the largest fits
@@ -838,6 +888,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in bossLines(reference, bossesAtHalf) do
+		table.insert(lines, line)
+	end
+	for _, line in rainbowLines(reference) do
 		table.insert(lines, line)
 	end
 	local warehouse, warehouseOk = warehouseLines(reference)

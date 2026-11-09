@@ -626,4 +626,63 @@ t:test(
 	end
 )
 
+-- Stage 3 part 5, commit 5.0: the first rainbow merge.
+t:test("15 copies of one common: five gold merges, then one rainbow merge counted", function()
+	local data = oneBoat()
+	ItemsLogic.add(data, "cannon_s2_common", "normal", 15)
+	-- No seat for it: the merges alone.
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s2_common", variant = "rainbow" }
+	data.ships.ship_1.equipped.cannon_2 = { id = "cannon_s2_common", variant = "rainbow" }
+	local _, _, rainbows = ReferenceModel.mergeAndEquip(data, "cannon_s2_common", config, items)
+	Testkit.expectEqual(rainbows, 1)
+	Testkit.expectEqual(data.stats.merges, 6, "five gold merges and one rainbow")
+	Testkit.expectEqual(ItemsLogic.count(data, "cannon_s2_common", "normal"), 0)
+	Testkit.expectEqual(ItemsLogic.count(data, "cannon_s2_common", "gold"), 0)
+	Testkit.expectEqual(ItemsLogic.count(data, "cannon_s2_common", "rainbow"), 1)
+end)
+
+-- The minute lies between the gate into the marked sea and the next.
+local function insideItsSea(trajectory): boolean
+	local before, through = 0, 0
+	for seaIndex = 1, trajectory.firstRainbowSea do
+		local minutes = trajectory.seaMinutes[seaIndex] or math.huge
+		if seaIndex < trajectory.firstRainbowSea then
+			before += minutes
+		end
+		through += minutes
+	end
+	return before <= trajectory.firstRainbowMinute and trajectory.firstRainbowMinute <= through
+end
+
+t:test("seed 409: the first rainbow merge in sea 6, at a minute of sea 6", function()
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 408,
+		trials = 1,
+		lastSea = 6,
+		cfg = config,
+	})
+	local trajectory = run.trajectories[1]
+	Testkit.expectEqual(trajectory.firstRainbowSea, 6)
+	Testkit.expectTrue(insideItsSea(trajectory), `minute {trajectory.firstRainbowMinute} outside sea 6`)
+end)
+
+t:test("the reference marks the sea and minute of its first rainbow merge, or neither", function()
+	local run = bossRun(20, 7)
+	local marked = 0
+	for _, trajectory in run.trajectories do
+		if trajectory.firstRainbowSea ~= nil then
+			marked += 1
+			Testkit.expectTrue(insideItsSea(trajectory), `minute {trajectory.firstRainbowMinute} outside its sea`)
+		else
+			Testkit.expectEqual(trajectory.firstRainbowMinute, nil)
+		end
+	end
+	Testkit.expectTrue(marked > 0, "no trajectory merged a rainbow by sea 7")
+end)
+
 return t
