@@ -267,7 +267,7 @@ t:test("a ship back with cargo on board is not at its dock: ship_at_sea, offered
 	-- Partly unloaded into a full warehouse: still not at its dock.
 	local full = atSea(3, 1_000_000)
 	full.ships.ship_2.voyage = { seaId = 3, departedAt = T0, duration = 120, cargo = 999, event = "nothing" }
-	full.warehouse.pearl = { units = Ships.capacity("pearl", config) - 10, goldUnits = 0, rainbowUnits = 0 }
+	full.warehouse.pearl = { units = Ships.capacity(full.seaUnlocked, config) - 10, goldUnits = 0, rainbowUnits = 0 }
 	Ships.send(full, "ship_1", T0, calmRng, config, items)
 	local ok, claimed = Ships.claim(full, "ship_2", T0 + 120, config)
 	Testkit.expectTrue(ok)

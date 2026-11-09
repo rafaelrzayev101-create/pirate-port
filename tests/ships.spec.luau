@@ -148,7 +148,7 @@ end)
 
 t:test("cargo over warehouse capacity waits on the ship until there is room", function()
 	local data = fresh()
-	local capacity = Ships.capacity("fish", config)
+	local capacity = Ships.capacity(data.seaUnlocked, config)
 	data.warehouse.fish = { units = capacity - 10, goldUnits = 0, rainbowUnits = 0 }
 	Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
 	local cargo = data.ships.ship_1.voyage.cargo
@@ -197,10 +197,13 @@ t:test("a gold board and cargo level 25 stack, and the warehouse still caps the 
 	Testkit.expectEqual(expectedBase(2), 63, "sea 2: r x 45 / 60")
 	Testkit.expectEqual(sent.cargo, math.floor(63 * 1.75 * 2 + 1e-9), "x1.75 board times x2 level")
 	Testkit.expectEqual(sent.cargo, 220)
+	-- 100 units of room left in sea 2's warehouse (540).
+	local capacity = Ships.capacity(2, config)
+	data.warehouse.banana = { units = capacity - 100, goldUnits = 0, rainbowUnits = 0 }
 	local ok, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
 	Testkit.expectTrue(ok)
-	Testkit.expectEqual(result.moved, Ships.capacity("banana", config))
-	Testkit.expectEqual(result.remaining, 220 - Ships.capacity("banana", config), "the rest waits on board")
+	Testkit.expectEqual(result.moved, 100)
+	Testkit.expectEqual(result.remaining, 120, "the rest waits on board")
 end)
 
 local AWAY = config.returnScreen.minAwaySeconds
@@ -442,11 +445,48 @@ t:test("the fleet's income does not change when gate 3 opens (owner's invariant)
 	Testkit.expectClose(before, 2 * 420, 1e-9)
 end)
 
-t:test("warehouse capacity: 200 in seas 1-2, three voyages of the sea's class from sea 3", function()
-	Testkit.expectEqual(Ships.capacity("fish", config), 200)
-	Testkit.expectEqual(Ships.capacity("banana", config), 200, "3 x 63 = 189 < 200")
-	Testkit.expectEqual(Ships.capacity("pearl", config), math.floor(3 * R * k("sloop") * 2 + 1e-9))
-	Testkit.expectEqual(Ships.capacity("unknown_thing", config), 200)
+t:test(
+	"warehouse capacity by the furthest sea (owner's answer 8): the table, never shrinking, sea 10 as sea 9",
+	function()
+		local bySea = config.warehouse.capacityBySea
+		Testkit.expectEqual(#bySea, #config.seas)
+		Testkit.expectEqual(Ships.capacity(1, config), 200)
+		Testkit.expectEqual(Ships.capacity(2, config), 540)
+		Testkit.expectEqual(Ships.capacity(3, config), 1600)
+		Testkit.expectEqual(Ships.capacity(7, config), 94000)
+		for seaId = 2, #bySea do
+			Testkit.expectTrue(
+				Ships.capacity(seaId, config) >= Ships.capacity(seaId - 1, config),
+				`sea {seaId} shrinks`
+			)
+		end
+		Testkit.expectEqual(Ships.capacity(10, config), Ships.capacity(9, config))
+		-- Out of the table: its ends.
+		Testkit.expectEqual(Ships.capacity(0, config), 200)
+		Testkit.expectEqual(Ships.capacity(99, config), bySea[#bySea])
+	end
+)
+
+t:test("the warehouse grows at the gate: a full one takes the cargo once gate 3 is bought", function()
+	local data = fresh()
+	data.coins = 1e7
+	data.seaUnlocked = 2
+	Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
+	local voyage = data.ships.ship_1.voyage
+	local resourceId = config.seas[voyage.seaId].resourceId
+	data.warehouse[resourceId] = { units = Ships.capacity(2, config), goldUnits = 0, rainbowUnits = 0 }
+	local at = Ships.readyAt(voyage)
+	local cargo = voyage.cargo
+	local full, reason, invalid = Ships.claim(data, "ship_1", at, config)
+	Testkit.expectEqual(full, false)
+	Testkit.expectEqual(reason, "warehouse_full")
+	Testkit.expectEqual(invalid, nil, "a full warehouse is no strike")
+	Testkit.expectTrue((Gates.unlock(data, 3, config)))
+	local ok, result = Ships.claim(data, "ship_1", at + 1, config)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(result.moved, cargo)
+	Testkit.expectEqual(result.remaining, 0)
+	Testkit.expectEqual(Ships.warehouseTotal(data.warehouse[resourceId]), 540 + cargo)
 end)
 
 t:test("cargo of sea 3 fills a sea-3 warehouse up to its own capacity", function()
@@ -455,11 +495,13 @@ t:test("cargo of sea 3 fills a sea-3 warehouse up to its own capacity", function
 	data.ships.ship_1.class = "sloop"
 	data.upgrades.sloop = { cargo = 75, speed = 0 }
 	local _, sent = Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
-	local capacity = Ships.capacity("pearl", config)
-	Testkit.expectTrue(sent.cargo > capacity, "level 75 (x8) overflows three voyages")
+	local capacity = Ships.capacity(3, config)
+	-- 200 units of room left: the rest of a level-75 voyage waits.
+	data.warehouse.pearl = { units = capacity - 200, goldUnits = 0, rainbowUnits = 0 }
+	Testkit.expectTrue(sent.cargo > 200, "level 75 (x8) carries more than the room")
 	local _, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
-	Testkit.expectEqual(result.moved, capacity)
-	Testkit.expectEqual(result.remaining, sent.cargo - capacity)
+	Testkit.expectEqual(result.moved, 200)
+	Testkit.expectEqual(result.remaining, sent.cargo - 200)
 end)
 
 -- Two numbers per item (stage 3 plan, part 2, decision 1).

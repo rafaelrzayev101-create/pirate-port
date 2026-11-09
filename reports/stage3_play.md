@@ -503,3 +503,30 @@ measure: every goal line of commits 3 and A is one line, at 14 px or
 more (the phone's «Улучши скорость · флагман» 14) -- the earlier results
 hold. `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 2
 external).
+
+## Commit F: warehouse capacity grows with the sea
+
+2026-11-09, Studio through MCP (window 666x374).
+
+The live warehouse panel on the Studio profile (sea 3 open): «бананы: 0 /
+1600 | жемчуг: 0 / 1600» -- every resource at the capacity of the furthest
+sea (`config.warehouse.capacityBySea[3]` = 1600).
+
+`python3 tools/play/run_warehouse_lines.py`, now measuring the font size as
+TextScaled finds it (a wrapped line would read tall in TextBounds.Y), each
+sea's line full at its own sea's capacity, line 190x24 px:
+
+| Sea | Line | Font size, px | Lines | OK |
+| --- | --- | --- | --- | --- |
+| 1 | рыба: 200 / 200 | 24 | 1 | PASS |
+| 2 | бананы: 540 / 540 | 24 | 1 | PASS |
+| 3 | жемчуг: 1600 / 1600 | 24 | 1 | PASS |
+| 4 | перец: 5000 / 5000 | 24 | 1 | PASS |
+| 5 | железо: 15000 / 15000 | 21 | 1 | PASS |
+| 6 | изумруды: 56000 / 56000 | 19 | 1 | PASS |
+| 7 | меха: 94000 / 94000 | 23 | 1 | PASS |
+| 8 | обсидиан: 94000 / 94000 | 18 | 1 | info |
+| 9 | эктоплазма: 94000 / 94000 | 17 | 1 | info |
+| 10 | чёрный жемчуг: 94000 / 94000 | 15 | 1 | info |
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

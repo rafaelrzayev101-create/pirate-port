@@ -488,7 +488,7 @@ local function runSequence(seed: number)
 		end
 		for resourceId, entry in data.warehouse do
 			Testkit.expectTrue(
-				Ships.warehouseTotal(entry) <= Ships.capacity(resourceId, config),
+				Ships.warehouseTotal(entry) <= Ships.capacity(data.seaUnlocked, config),
 				`{where}: warehouse {resourceId} over capacity`
 			)
 		end

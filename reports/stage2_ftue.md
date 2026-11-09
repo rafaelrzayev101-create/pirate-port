@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-09 06:14:34 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-09 07:50:55 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -32,7 +32,7 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | --- | --- | --- | --- |
 | ftueBoost | 4.17 | < 5 | PASS |
 | Frozen lists = re-derived on game modules (sea 2; gate 3 to 10:00) | identical; 8:59-10:00: rebuild | identical | PASS |
-| The first sloop (rebuild at a boat's return), median (p10 .. p90) | 9:43.0 (9:43.0 .. 9:43.0) | -- | info |
+| The first sloop (rebuild at a boat's return), median (p10 .. p90) | never (never .. never) | -- | info |
 | No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | none | none | PASS |
 | First-entry events of seas 2-3: given before 10:00 / gates 2 and 3 marked both (players) | 0 / 300 of 300 | 0 / all | PASS |
 | Bosses of seas 2-7 open before 10:00 (players) | 0 of 300 | 0 | PASS |
@@ -41,7 +41,7 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | Gate 2, median (p10 .. p90) | 3:01.0 (3:01.0 .. 3:01.0) | 3:00 +/- 20s | PASS |
 | Gate 3, median (p10 .. p90) | 8:59.0 (8:59.0 .. 8:59.0) | 9:00 +/- 30s | PASS |
 | Players inside the windows | gate 2 100%, gate 3 100% | -- | info |
-| 3 newcomers on one server, medians | gate 2 3:01.0 (+0.0 s) inside 3:00.0 +/- 20 s; gate 3 9:05.0 (+6.0 s) inside 9:00.0 +/- 30 s | both windows | PASS |
+| 3 newcomers on one server, medians | gate 2 3:01.0 (+0.0 s) inside 3:00.0 +/- 20 s; gate 3 8:59.0 (+0.0 s) inside 9:00.0 +/- 30 s | both windows | PASS |
 | Income does not drop (least after / before over every player): one player | gate 2 x1.19, boost end x1.00, gate 3 x1.00; fish left at the boost end 0 | >= x1.00 | PASS |
 | Income does not drop: 3 newcomers on one server | gate 2 x1.19, boost end x1.00, gate 3 x1.00; fish left at the boost end 0 | >= x1.00 | PASS |
 | Config holds the tuned values | boost 4.17, board 105, chest 2.50 V | boost 4.17, board 105, chest 2.50 V | PASS |
@@ -52,9 +52,9 @@ Owner's income invariant (stage 3 plan, part 1, decision 2): coins per minute on
 
 | Design | Gate 2 median | Gate 2 p10 .. p90 | Gate 3 median | Gate 3 p10 .. p90 |
 | --- | --- | --- | --- | --- |
-| Before: every departure rolls its event | 3:01.0 | 1:58.0 .. 3:01.0 | 8:37.0 | 7:17.0 .. 9:22.0 |
+| Before: every departure rolls its event | 3:01.0 | 1:58.0 .. 3:01.0 | 8:36.0 | 7:17.0 .. 9:22.0 |
 | After: the game now | 3:01.0 | 3:01.0 .. 3:01.0 | 8:59.0 | 8:59.0 .. 8:59.0 |
-| Players inside the gate 3 window | -- | -- | before 58% | after 100% |
+| Players inside the gate 3 window | -- | -- | before 56% | after 100% |
 
 ## Where a spread could still come from
 
@@ -76,13 +76,13 @@ Before: one fish market per server. After (the game now): each player's own fish
 | 1 | one per server | 3:01.0 (3:01.0 .. 3:01.0) | inside | 8:59.0 (8:59.0 .. 8:59.0) | inside |
 | 1 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 8:59.0 (8:59.0 .. 8:59.0) | inside |
 | 3 | one per server | 3:22.0 (3:22.0 .. 3:22.0) | outside | 9:20.0 (9:20.0 .. 9:20.0) | inside |
-| 3 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:05.0 (9:05.0 .. 9:05.0) | inside |
+| 3 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 8:59.0 (8:59.0 .. 9:22.0) | inside |
 | 4 | one per server | 3:22.0 (3:22.0 .. 3:22.0) | outside | 9:30.0 (9:30.0 .. 9:30.0) | inside |
 | 4 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:22.0 (9:22.0 .. 9:22.0) | inside |
 | 6 | one per server | 3:22.0 (3:22.0 .. 3:22.0) | outside | 9:30.0 (9:30.0 .. 9:43.0) | inside |
-| 6 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:28.0 (9:22.0 .. 9:28.0) | inside |
+| 6 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:22.0 (9:22.0 .. 9:22.0) | inside |
 | 8 | one per server | 3:22.0 (3:22.0 .. 3:22.0) | outside | 9:53.0 (9:43.0 .. 9:53.0) | outside |
-| 8 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:45.0 (9:28.0 .. 9:47.0) | outside |
+| 8 | own (the game now) | 3:01.0 (3:01.0 .. 3:01.0) | inside | 9:45.0 (9:22.0 .. 9:47.0) | outside |
 
 The game now, outside a window: 8 newcomers (gate 2 3:01.0, gate 3 9:45.0). Sea 2's banana market is shared (owner); open question for stage 4 in docs/plans/stage2.md.
 Spread on a full server (8 newcomers, the game now): each player's gate 3 is the same on every seed; the p10 .. p90 spread comes from the players' order within a tick (who sells first), not from luck.
@@ -105,7 +105,7 @@ Seconds the player adds to every claim, send and sale (not the server's first sa
 | --- | --- | --- |
 | 0 s | 3:01.0 | 8:59.0 |
 | 1 s | 3:18.0 | 9:33.0 |
-| 3 s | 3:52.0 | 10:25.0 |
+| 3 s | 3:52.0 | 10:14.0 |
 
 ## Tuning
 
@@ -117,17 +117,19 @@ Scripted chest coins (x V of its voyage) -> gate 3:
 | --- | --- |
 | 0.00 | 9:45.0 |
 | 1.00 | 9:22.0 |
-| 2.00 | 9:05.0 |
+| 2.00 | 8:59.0 |
+| 2.25 | 8:59.0 |
 | 2.50 (chosen) | 8:59.0 |
+| 2.75 | 8:59.0 |
 | 3.00 | 8:59.0 |
-| 4.00 | 8:42.0 |
+| 4.00 | 8:36.0 |
 | 5.00 | 8:36.0 |
 | 6.00 | 8:13.0 |
-| 7.00 | 7:56.0 |
+| 7.00 | 7:50.0 |
 | 8.00 | 7:50.0 |
 | 9.00 | 7:45.0 |
 | 10.00 | 7:45.0 |
 
-Chosen: 2.50 V, gate 3 at 8:59.0.
+Chosen: 2.50 V, gate 3 at 8:59.0 (the config's sum stays while its gate 3 is among the closest to 9:00; else the smallest of them -- stage 2 plan, R2).
 
 Overall: **PASS**

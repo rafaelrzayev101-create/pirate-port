@@ -728,8 +728,11 @@ function Ftue.tuneBoost(): (number, number)
 	return best :: number, bestTime :: number
 end
 
--- Smallest vMultiple (step 0.25) with gate 3 closest to 9:00.
-function Ftue.tuneChest(boost: number, boardPrice: number): (number, number, { { number } })
+-- The scripted chest's sum (stage 2 plan, R2): on the grid 0-10 V by 0.25,
+-- the one putting gate 3 closest to 9:00, the smaller on a tie -- but only
+-- if gate 3 moved: when `keep` (the config's sum) is among the closest, it
+-- stays (commit F: the warehouse of 540 left gate 3 at 8:59 for 2-3 V).
+function Ftue.tuneChest(boost: number, boardPrice: number, keep: number?): (number, number, { { number } })
 	local best, bestTime, bestError = nil, nil, math.huge
 	local tried = {}
 	for step = 0, 40 do
@@ -745,6 +748,15 @@ function Ftue.tuneChest(boost: number, boardPrice: number): (number, number, { {
 		local err = math.abs(result.gate3At - GATE3_TARGET)
 		if err < bestError - 1e-9 then
 			best, bestTime, bestError = multiple, result.gate3At, err
+		end
+	end
+	for _, entry in tried do
+		if
+			keep ~= nil
+			and math.abs(entry[1] - keep) < 1e-9
+			and math.abs(entry[2] - GATE3_TARGET) <= bestError + 1e-9
+		then
+			return keep, entry[2], tried
 		end
 	end
 	return best :: number, bestTime :: number, tried
@@ -780,7 +792,7 @@ function Ftue.run()
 
 	local tunedBoost, tunedGate2 = Ftue.tuneBoost()
 	local tunedPrice = Ftue.boardPriceFor(tunedBoost)
-	local tunedMultiple, tunedGate3, tried = Ftue.tuneChest(tunedBoost, tunedPrice)
+	local tunedMultiple, tunedGate3, tried = Ftue.tuneChest(tunedBoost, tunedPrice, chest.vMultiple)
 
 	local current = Ftue.distribution({ design = "current" } :: any, SEEDS)
 	local random = Ftue.distribution({ design = "random" } :: any, SEEDS)
@@ -836,7 +848,9 @@ function Ftue.run()
 	-- Whatever the luck (the greedy run is one seed): the egg's upper bound
 	-- (every find in an empty slot, Budget.eggGain) against the SPEC §1
 	-- threshold c / G of the gate after it -- sea 2 with one boat; sea 3 on
-	-- the sloop, which earns most of the fleet's coins once it is built.
+	-- the sloop, which earns most of the fleet's coins once it is built: the
+	-- stricter case (from commit F the sloop comes after 10:00, and a find on
+	-- one of two boats would face about 5.6%, not 3.3%).
 	local function emptyMarket(seaId: number): number
 		return config.seas[seaId].baseValue
 	end
@@ -1287,7 +1301,7 @@ function Ftue.run()
 	table.insert(lines, "| vMultiple | Gate 3 |")
 	table.insert(lines, "| --- | --- |")
 	for _, entry in tried do
-		if entry[1] % 1 == 0 or entry[1] == tunedMultiple then
+		if entry[1] % 1 == 0 or math.abs(entry[1] - tunedMultiple) <= 0.5 + 1e-9 then
 			table.insert(
 				lines,
 				string.format(
@@ -1300,7 +1314,14 @@ function Ftue.run()
 		end
 	end
 	table.insert(lines, "")
-	table.insert(lines, string.format("Chosen: %.2f V, gate 3 at %s.", tunedMultiple, clock(tunedGate3)))
+	table.insert(
+		lines,
+		string.format(
+			"Chosen: %.2f V, gate 3 at %s (the config's sum stays while its gate 3 is among the closest to 9:00; else the smallest of them -- stage 2 plan, R2).",
+			tunedMultiple,
+			clock(tunedGate3)
+		)
+	)
 	table.insert(lines, "")
 
 	local passed = boostOk

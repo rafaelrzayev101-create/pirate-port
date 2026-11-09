@@ -568,6 +568,26 @@ function Validate.run(): { string }
 		end
 	end
 
+	-- The warehouse by the furthest sea (owner's answer 8; commit F): a
+	-- whole capacity for every sea, none under the base, none smaller than
+	-- the sea before (a gate never shrinks it), sea 10 as sea 9.
+	local warehouse = config.warehouse
+	local bySea = warehouse.capacityBySea
+	if type(bySea) ~= "table" or #bySea ~= #config.seas then
+		problem(`warehouse.capacityBySea must give each of the {#config.seas} seas a capacity`)
+	else
+		for seaId, capacity in bySea do
+			if type(capacity) ~= "number" or capacity % 1 ~= 0 or capacity < warehouse.capacityPerResource then
+				problem(`warehouse.capacityBySea[{seaId}] must be a whole number >= {warehouse.capacityPerResource}`)
+			elseif seaId > 1 and type(bySea[seaId - 1]) == "number" and capacity < bySea[seaId - 1] then
+				problem(`warehouse.capacityBySea[{seaId}] is smaller than sea {seaId - 1}'s: a gate never shrinks it`)
+			end
+		end
+		if bySea[#bySea] ~= bySea[#bySea - 1] then
+			problem("warehouse.capacityBySea: sea 10 takes sea 9's (the reference runs to sea 9)")
+		end
+	end
+
 	-- Bosses (GAME_DESIGN §6; owner's answer 7): every sea 2 up to the
 	-- launch's last has one boss of its own, named, with a chest title; the
 	-- battle lasts 3-5 s; the requirement is a whole number above 0; no

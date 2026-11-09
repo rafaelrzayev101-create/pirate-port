@@ -449,6 +449,10 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		bossWinMinute = {},
 		bossOpenBeforeGate = {},
 		bossEggs = {},
+		-- The warehouse (commit F): the largest fleet return of one
+		-- resource while the sea is the furthest -- the cargo of every ship
+		-- sailing for it, one voyage each, at each departure.
+		fleetReturn = {},
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
@@ -579,6 +583,16 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			returnAt = t + duration,
 			event = event,
 		}
+		-- The fleet's return of this sea's resource: every ship sailing
+		-- there, its cargo as it would leave now.
+		local round = 0
+		for _, other in ships do
+			if Ships.routeSea(data, other, cfg) == sea then
+				round += Ships.cargoUnits(data, other, sea, cfg, itemDefs)
+			end
+		end
+		local m = data.seaUnlocked
+		result.fleetReturn[m] = math.max(result.fleetReturn[m] or 0, round)
 	end
 
 	-- As Warehouse.saleMultiplier: the bigger of the coins boost and the
@@ -1151,6 +1165,7 @@ function ReferenceModel.run(opts: Options): {
 			bossWinMinute = result.bossWinMinute,
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
+			fleetReturn = result.fleetReturn,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,
 			spend = result.spend,

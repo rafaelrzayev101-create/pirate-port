@@ -374,8 +374,11 @@ config.ftue = {
 	-- a slow player gets it at the same moment. afterSeconds 450 (7:30) is
 	-- the middle of the longest pause of the SPEC_ENGAGEMENT §2 timeline
 	-- (6:00 first merge -> 9:00 gate 3). vMultiple 2.5 (inside a silver
-	-- chest's 2-6 V) is the smallest putting gate 3 closest to 9:00 in the
-	-- scenario simulation, which plays on whole seconds like os.time().
+	-- chest's 2-6 V) was the smallest putting gate 3 closest to 9:00 in the
+	-- scenario simulation, which plays on whole seconds like os.time(); it
+	-- is tuned again only when gate 3 moves (stage 2 plan, R2) and is kept
+	-- while its gate 3 ties the closest -- with the warehouse of 540 in sea
+	-- 2 (commit F), 2-3 V all give 8:59.
 	quietEvents = {
 		untilSeconds = 600,
 		scriptedChest = { key = "ftue_scripted_chest", chestId = "silver_chest", afterSeconds = 450, vMultiple = 2.5 },
@@ -530,14 +533,18 @@ config.shipyard = {
 }
 
 -- SPEC_SYSTEMS §6.1: warehouse capacity per resource (all mutation
--- variants together). Cargo that doesn't fit waits on the ship. Until the
--- warehouse building (stage 3, part 3) a resource holds the larger of
--- capacityPerResource and capacityVoyages voyages of its sea's class at
--- level 0 without boards (Ships.capacity): 200 in seas 1-2 as in stage 2,
--- more from sea 3, where one sloop voyage alone is over 200 units.
+-- variants together). Cargo that doesn't fit waits on the ship. The
+-- capacity grows with the gates, no purchase (owner's answer 8; stage 3
+-- plan, commit F): capacityBySea[n] while sea n is the furthest open, for
+-- every resource -- at least two full fleet returns in sea n by the
+-- reference player (tools/sim/WarehouseTable.luau: the largest return of
+-- one resource over 200 trajectories and the whole sea, seeds 444, x2,
+-- rounded up to two significant digits), never under capacityPerResource
+-- (sea 1) nor under an earlier sea's; sea 10 takes sea 9's. The pass
+-- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityVoyages = 3,
+	capacityBySea = { 200, 540, 1600, 5000, 15000, 56000, 94000, 94000, 94000, 94000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

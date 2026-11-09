@@ -207,7 +207,7 @@ function FtueEstimate.simulate(opts: Options)
 
 	local function claim(boat)
 		local sea = boat.voyageSea
-		local free = inputs.warehouseCapacity - stock[sea]
+		local free = inputs.warehouseCapacityBySea[seaUnlocked] - stock[sea]
 		local moved = math.min(boat.onboard, free)
 		if moved < boat.onboard then
 			overflowClaims += 1
@@ -613,7 +613,8 @@ function FtueEstimate.run()
 		"",
 		"Scripted first-minutes player on the calibrated r and c0, buying by",
 		"`tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules",
-		"(cargo fixed at departure, warehouse 200, sale after the conveyor). The",
+		"(cargo fixed at departure, warehouse 200 in sea 1 and 540 from gate 2,",
+		"sale after the conveyor). The",
 		"scenario simulation (reports/stage2_ftue.md) repeats it on the game's own",
 		"modules. Checked column: the game now -- no departure events in the first",
 		"ten minutes and one scripted chest (config.ftue.quietEvents). The other",
@@ -708,9 +709,10 @@ function FtueEstimate.run()
 			replay.speedLevel
 		),
 		string.format(
-			"Largest single voyage: %d units (warehouse %d); claims that overflowed: %d.",
+			"Largest single voyage: %d units (warehouse %d in sea 1, %d from gate 2); claims that overflowed: %d.",
 			replay.maxCargo,
-			inputs.warehouseCapacity,
+			inputs.warehouseCapacityBySea[1],
+			inputs.warehouseCapacityBySea[2],
 			replay.overflowClaims
 		),
 		"",

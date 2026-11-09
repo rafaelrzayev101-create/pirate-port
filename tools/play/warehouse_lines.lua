@@ -1,7 +1,8 @@
 -- Play check through Studio's MCP (execute_luau on the Client): do the
 -- warehouse panel's lines still read when a sea's warehouse is full? From
--- stage 3 part 1 a resource holds up to Ships.capacity, three voyages of
--- the sea's class with its k (635 in sea 3, 16 556 in sea 6, 30 996 in sea 7). The panel's labels are TextScaled, so a long line shrinks
+-- commit F a resource holds up to Ships.capacity of the furthest sea (the
+-- table config.warehouse.capacityBySea, 94 000 in seas 7-10); each sea's
+-- line is set full at its own sea's capacity. The panel's labels are TextScaled, so a long line shrinks
 -- instead of being cut: this clones the panel's own line, sets the text of
 -- a full warehouse of every sea and reads the rendered text height. The
 -- clones are removed again; nothing in the game changes.
@@ -12,9 +13,24 @@ local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
 local Ships = require(Shared.logic.Ships)
 
--- px of rendered line height (TextBounds.Y, a little above the font size
--- for FredokaOne); the egg row's minimum text is 14 px.
+-- The font size TextScaled gives a line, found as TextScaled finds it: a
+-- wrapped line would read as one tall line in TextBounds.Y (commit E). The
+-- egg row's minimum text is 14 px.
 local MIN_TEXT = 14
+local TextService = game:GetService("TextService")
+local function scaledSize(label: TextLabel): (number, number)
+	local width, height = label.AbsoluteSize.X, label.AbsoluteSize.Y
+	local size = 1
+	for s = 100, 1, -1 do
+		local bounds = TextService:GetTextSize(label.Text, s, label.Font, Vector2.new(width, 1e5))
+		if bounds.Y <= height + 0.5 and bounds.X <= width + 0.5 then
+			size = s
+			break
+		end
+	end
+	local bounds = TextService:GetTextSize(label.Text, size, label.Font, Vector2.new(width, 1e5))
+	return size, math.max(1, math.floor(bounds.Y / size + 0.5))
+end
 
 local gui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 local function findSample()
@@ -53,13 +69,13 @@ local lines = {
 		sample.AbsoluteSize.Y,
 		tostring(sample.Font)
 	),
-	"| Sea | Line | Line height, px | Fits | OK |",
-	"| --- | --- | --- | --- | --- |",
+	"| Sea | Line | Font size, px | Lines | Fits | OK |",
+	"| --- | --- | --- | --- | --- | --- |",
 }
 local failures = 0
 local clones = {}
 for seaId, sea in config.seas do
-	local capacity = Ships.capacity(sea.resourceId, config)
+	local capacity = Ships.capacity(seaId, config)
 	local name = Strings.resources[sea.resourceId] or sea.resourceId
 	local clone = sample:Clone()
 	clone.Name = "WarehouseLineProbe"
@@ -70,9 +86,9 @@ end
 task.wait(0.2)
 for _, entry in clones do
 	local label = entry.label
-	local height = label.TextBounds.Y
+	local height, count = scaledSize(label)
 	local fits = label.TextBounds.X <= label.AbsoluteSize.X + 0.5 and label.TextFits
-	local ok = fits and height >= MIN_TEXT
+	local ok = fits and height >= MIN_TEXT and count == 1
 	-- Seas 8-10 are closed at launch (stage 3 part 3): info only.
 	local counted = entry.seaId <= 7
 	if counted and not ok then
@@ -81,10 +97,11 @@ for _, entry in clones do
 	table.insert(
 		lines,
 		string.format(
-			"| %d | %s | %.0f | %s | %s |",
+			"| %d | %s | %d | %d | %s | %s |",
 			entry.seaId,
 			label.Text,
 			height,
+			count,
 			tostring(fits),
 			if not counted then "info" elseif ok then "PASS" else "FAIL"
 		)

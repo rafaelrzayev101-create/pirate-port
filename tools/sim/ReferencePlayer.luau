@@ -21,6 +21,7 @@
 
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
+local WarehouseCapacity = require("./WarehouseCapacity")
 local Voyage = require("../../src/shared/logic/Voyage")
 local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Economy = require("../../src/shared/logic/Economy")
@@ -343,6 +344,85 @@ local function bossLines(reference, half): { string }
 	)
 	table.insert(lines, "")
 	return lines
+end
+
+-- The warehouse (owner's answer 8; commit F): each trajectory's largest
+-- fleet return of one resource in each sea against the capacity of that
+-- sea -- one «Продать всё» a fleet return is enough when the largest fits
+-- (checked); and the config holds the table re-derived on seeds 444
+-- (tools/sim/WarehouseCapacity.luau, checked, as Ftue checks its tuned numbers).
+local function warehouseLines(reference): ({ string }, boolean)
+	local derived = WarehouseCapacity.tableOf(WarehouseCapacity.run(config), config)
+	local held = config.warehouse.capacityBySea
+	local tableOk = #derived == #held
+	for seaIndex, capacity in derived do
+		tableOk = tableOk and held[seaIndex] == capacity
+	end
+	local lines = {
+		"### The warehouse by the furthest sea (commit F, checked)",
+		"",
+		"A fleet return: the cargo of every ship sailing for one resource, one voyage each, at each departure; a trajectory's largest over the sea. One «Продать всё» a return is enough when it fits the capacity (the owner's check, on every trajectory). The table is two of the largest over 200 trajectories on seeds 444 (tools/sim/WarehouseCapacity.luau); the largest of 200 is a tail value -- the luckiest finds -- and moves with the seed set, while p90 holds (sea 5: p90 4 534 on seeds 444), so on these seeds a sea can hold fewer than two of its largest.",
+		"",
+		"| Sea | Largest return: p10 .. p90 (median) | p99 | Max | Capacity | Max returns it holds | One fits | Two fit | OK |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+	}
+	local passed = tableOk
+	local underTwo = {}
+	for seaIndex = 1, LAST_SEA_TO_SIMULATE do
+		local values = WarehouseCapacity.largest(reference, seaIndex)
+		local most = values[#values] or 0
+		local capacity = Ships.capacity(seaIndex, config)
+		local one, two = 0, 0
+		for _, value in values do
+			one += if value <= capacity then 1 else 0
+			two += if 2 * value <= capacity then 1 else 0
+		end
+		local ok = one == #values
+		passed = passed and ok
+		if two < #values then
+			table.insert(underTwo, string.format("sea %d (%d of %d)", seaIndex, #values - two, #values))
+		end
+		table.insert(
+			lines,
+			string.format(
+				"| %d | %d .. %d (%d) | %d | %d | %d | %.2f | %d of %d | %d of %d | %s |",
+				seaIndex,
+				WarehouseCapacity.percentile(values, 0.1),
+				WarehouseCapacity.percentile(values, 0.9),
+				WarehouseCapacity.percentile(values, 0.5),
+				WarehouseCapacity.percentile(values, 0.99),
+				most,
+				capacity,
+				if most > 0 then capacity / most else 0,
+				one,
+				#values,
+				two,
+				#values,
+				if ok then "PASS" else "FAIL"
+			)
+		)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		if #underTwo == 0
+			then "Two of the largest fit in every sea on these seeds."
+			else `Fewer than two of a trajectory's largest fit: {table.concat(underTwo, ", ")} -- one always fits.`
+	)
+	local derivedText = {}
+	for _, capacity in derived do
+		table.insert(derivedText, tostring(capacity))
+	end
+	table.insert(
+		lines,
+		string.format(
+			"The config holds the table re-derived on seeds 444 (%s): %s.",
+			table.concat(derivedText, " / "),
+			if tableOk then "PASS" else "FAIL"
+		)
+	)
+	table.insert(lines, "")
+	return lines, passed
 end
 
 local function sim7Lines(options, reference, noEvents): { string }
@@ -760,6 +840,10 @@ function ReferencePlayer.run()
 	for _, line in bossLines(reference, bossesAtHalf) do
 		table.insert(lines, line)
 	end
+	local warehouse, warehouseOk = warehouseLines(reference)
+	for _, line in warehouse do
+		table.insert(lines, line)
+	end
 	for _, line in sim8Lines do
 		table.insert(lines, line)
 	end
@@ -769,7 +853,7 @@ function ReferencePlayer.run()
 
 	return {
 		markdown = table.concat(lines, "\n"),
-		passed = referencePassed and sim8Passed and incomeOk and holdChecked,
+		passed = referencePassed and sim8Passed and incomeOk and holdChecked and warehouseOk,
 	}
 end
 

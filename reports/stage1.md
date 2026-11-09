@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-09 06:13:41 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-09 07:50:01 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -265,6 +265,25 @@ A sea's boss opens 1 x T(n) of play after its gate (sea 2: not before 11:00 of t
 
 With the bosses opening at T(n)/2 (question 12's variant (а)), same k: 3: -44%; 4: -26%; 5: -19%; 6: -8%; 7: -2% by the median.
 
+### The warehouse by the furthest sea (commit F, checked)
+
+A fleet return: the cargo of every ship sailing for one resource, one voyage each, at each departure; a trajectory's largest over the sea. One «Продать всё» a return is enough when it fits the capacity (the owner's check, on every trajectory). The table is two of the largest over 200 trajectories on seeds 444 (tools/sim/WarehouseCapacity.luau); the largest of 200 is a tail value -- the luckiest finds -- and moves with the seed set, while p90 holds (sea 5: p90 4 534 on seeds 444), so on these seeds a sea can hold fewer than two of its largest.
+
+| Sea | Largest return: p10 .. p90 (median) | p99 | Max | Capacity | Max returns it holds | One fits | Two fit | OK |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 28 .. 28 (28) | 28 | 28 | 200 | 7.14 | 200 of 200 | 200 of 200 | PASS |
+| 2 | 152 .. 171 (152) | 196 | 265 | 540 | 2.04 | 200 of 200 | 200 of 200 | PASS |
+| 3 | 440 .. 551 (471) | 746 | 809 | 1600 | 1.98 | 200 of 200 | 199 of 200 | PASS |
+| 4 | 1226 .. 1520 (1326) | 1966 | 2182 | 5000 | 2.29 | 200 of 200 | 200 of 200 | PASS |
+| 5 | 3607 .. 4482 (3910) | 9928 | 10201 | 15000 | 1.47 | 200 of 200 | 197 of 200 | PASS |
+| 6 | 7939 .. 12495 (9328) | 19295 | 24485 | 56000 | 2.29 | 200 of 200 | 200 of 200 | PASS |
+| 7 | 13361 .. 20294 (15493) | 29815 | 36239 | 94000 | 2.59 | 200 of 200 | 200 of 200 | PASS |
+| 8 | 10707 .. 20294 (15127) | 28558 | 32509 | 94000 | 2.89 | 200 of 200 | 200 of 200 | PASS |
+| 9 | 9237 .. 14265 (10606) | 20817 | 24771 | 94000 | 3.79 | 200 of 200 | 200 of 200 | PASS |
+
+Fewer than two of a trajectory's largest fit: sea 3 (1 of 200), sea 5 (3 of 200) -- one always fits.
+The config holds the table re-derived on seeds 444 (200 / 540 / 1600 / 5000 / 15000 / 56000 / 94000 / 94000 / 94000 / 94000): PASS.
+
 ### §11 sim 8: the class of every sea is needed
 
 | Variant | Sea | Median, min (variant) | Median, min (reference) | Not faster | OK |
@@ -381,7 +400,8 @@ Direction check -- bigger K / faster decay never slower, smaller K / slower deca
 
 Scripted first-minutes player on the calibrated r and c0, buying by
 `tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules
-(cargo fixed at departure, warehouse 200, sale after the conveyor). The
+(cargo fixed at departure, warehouse 200 in sea 1 and 540 from gate 2,
+sale after the conveyor). The
 scenario simulation (reports/stage2_ftue.md) repeats it on the game's own
 modules. Checked column: the game now -- no departure events in the first
 ten minutes and one scripted chest (config.ftue.quietEvents). The other
@@ -398,12 +418,12 @@ Timing: first send 5s, claim 1s after return, first sale 5s after claim (the ser
 | ftueBoost | 4.17 | 4.20 | -- | 3.42 | 4.17 | < 5 | PASS |
 | Board price | 105 | 106 | -- | 86 | 105 | ~0.9 x first voyage | info |
 | Gate 2 | 3:01.0 | 3:01.0 | 1:58.0 .. 3:01.0 | 3:01.0 | 3:01.0 | 3:00 +/- 20s | PASS |
-| Gate 3 | 8:54.2 | 8:33.2 | 7:07.8 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
+| Gate 3 | 8:54.2 | 8:31.8 | 7:03.5 .. 9:16.8 | 8:26.8 | 9:39.2 | 9:00 +/- 30s | PASS |
 | Frozen list = re-derived (the game now) | identical | -- | -- | -- | -- | identical | PASS |
 
 First voyage: 28 fish, 116.7 coins with the checked boost.
 Timeline (the game now): board 0:46.0, gate 2 3:01.0, dock 2 4:00.0, crab chest 5:19.0, merge 5:34.0, boost ends 4:05.0, gate 3 8:54.2; levels at gate 3: cargo 6, speed 11.
-Largest single voyage: 130 units (warehouse 200); claims that overflowed: 1.
+Largest single voyage: 130 units (warehouse 200 in sea 1, 540 from gate 2); claims that overflowed: 0.
 
 Sea-2 purchase list, frozen: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> cargo -> cargo -> cargo -> cargo -> speed
 

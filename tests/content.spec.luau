@@ -673,4 +673,61 @@ t:test("the validator catches a goal bar's short name for no boss (commit E)", f
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+t:test("the validator catches a warehouse table that shrinks, is short or leaves sea 10 apart (commit F)", function()
+	local config = require("../src/shared/data/config")
+	local bySea = config.warehouse.capacityBySea
+	local saved = table.clone(bySea)
+	local cases = {
+		{
+			"a gate that shrinks it",
+			"smaller than sea 3",
+			function()
+				bySea[4] = bySea[3] - 1
+			end,
+		},
+		{
+			"a fractional capacity",
+			"capacityBySea[2] must be a whole number",
+			function()
+				bySea[2] = 540.5
+			end,
+		},
+		{
+			"under the base",
+			"capacityBySea[1] must be a whole number",
+			function()
+				bySea[1] = 100
+			end,
+		},
+		{
+			"sea 10 apart from sea 9",
+			"sea 10 takes sea 9's",
+			function()
+				bySea[10] = bySea[9] + 1000
+			end,
+		},
+		{
+			"a missing sea",
+			"each of the 10 seas",
+			function()
+				bySea[10] = nil
+			end,
+		},
+	}
+	for _, case in cases do
+		case[3]()
+		local found = false
+		for _, message in Validate.run() do
+			if string.find(message, case[2], 1, true) then
+				found = true
+			end
+		end
+		for seaId = 1, #saved do
+			bySea[seaId] = saved[seaId]
+		end
+		Testkit.expectTrue(found, `{case[1]}: no problem containing «{case[2]}»`)
+	end
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t

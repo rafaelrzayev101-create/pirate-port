@@ -116,18 +116,12 @@ function Ships.baseCargo(classId: string, seaId: number, cfg): number
 	return perVoyage * cfg.economy.olderClassFactor ^ math.max(0, seaId - def.seaId)
 end
 
--- Warehouse capacity of a resource (SPEC_SYSTEMS §6.1, until the warehouse
--- building): the larger of the base capacity and capacityVoyages voyages
--- of its sea's class at level 0 without boards.
-function Ships.capacity(resourceId: string, cfg): number
-	local warehouse = cfg.warehouse
-	for seaId, sea in cfg.seas do
-		if sea.resourceId == resourceId then
-			local voyage = Ships.baseCargo(Ships.classForSea(seaId, cfg), seaId, cfg)
-			return math.max(warehouse.capacityPerResource, math.floor(warehouse.capacityVoyages * voyage + 1e-9))
-		end
-	end
-	return warehouse.capacityPerResource
+-- Warehouse capacity of each resource while `seaUnlocked` is the
+-- furthest open sea (SPEC_SYSTEMS §6.1; owner's answer 8): it grows with
+-- the gates (config.warehouse.capacityBySea).
+function Ships.capacity(seaUnlocked: number, cfg): number
+	local bySea = cfg.warehouse.capacityBySea
+	return bySea[math.clamp(seaUnlocked, 1, #bySea)]
 end
 
 function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: ItemDef }): number
@@ -273,7 +267,7 @@ function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boo
 	local voyage = ship.voyage
 	local resourceId = cfg.seas[voyage.seaId].resourceId
 	local entry = Ships.warehouseEntry(data, resourceId)
-	local free = Ships.capacity(resourceId, cfg) - Ships.warehouseTotal(entry)
+	local free = Ships.capacity(data.seaUnlocked, cfg) - Ships.warehouseTotal(entry)
 	if free <= 0 then
 		return false, "warehouse_full"
 	end

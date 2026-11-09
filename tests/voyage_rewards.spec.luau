@@ -17,13 +17,14 @@ local rng = {
 
 -- A sea-2 voyage of 220 bananas (gold board, cargo level 25) whose
 -- departure rolled `event`, claimed at `playSeconds` of play into a
--- warehouse that holds 200.
+-- warehouse with room for 200.
 local function claimed(event: string, playSeconds: number)
 	local data = ProfileSchema.template()
 	data.seaUnlocked = 2
 	data.upgrades.boat.cargo = 25
 	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "gold" }
 	Ships.send(data, "ship_1", T0, rng, config, ITEMS, event)
+	data.warehouse.banana = { units = Ships.capacity(2, config) - 200, goldUnits = 0, rainbowUnits = 0 }
 	data.stats.playSeconds = playSeconds
 	local ok, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
 	assert(ok, result)

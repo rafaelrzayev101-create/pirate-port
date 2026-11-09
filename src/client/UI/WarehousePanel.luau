@@ -46,7 +46,7 @@ local function refresh(data: { [string]: any })
 	for seaId, sea in config.seas do
 		local entry = warehouse[sea.resourceId]
 		local held = if entry then total(entry) else 0
-		local capacity = Ships.capacity(sea.resourceId, config)
+		local capacity = Ships.capacity(data.seaUnlocked, config)
 		anyStock = anyStock or held > 0
 		if held > 0 or shown[seaId] then
 			lines += 1
