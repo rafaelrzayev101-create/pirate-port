@@ -14,17 +14,20 @@
 --   * a ship sails to its class's sea (Ships.routeSea): after a gate the
 --     old ships keep their sea, its market and its price;
 --   * cargo and voyage length are fixed at departure by the game's own
---     Ships.cargoUnits / Ships.duration (no items: the reference buys no
---     eggs before part 2); levels bought now act from the next departure;
+--     Ships.cargoUnits / Ships.duration with the items worn; levels bought
+--     now act from the next departure;
 --   * a returned ship's cargo sells in parts, one a minute until the
 --     fleet's next return, the first at once -- claim, sell, rebuild, send;
 --   * purchases from one list: a cargo or speed level of each class in the
---     fleet (levels belong to the class), and the rebuild of a ship into
---     the furthest sea's class, only when it is back at its dock;
+--     fleet (levels belong to the class), the rebuild of a ship into the
+--     furthest sea's class, only when it is back at its dock, and the
+--     furthest sea's basic egg by its expected gain (commit D);
 --   * coins carry over a gate; a ship at sea at a gate comes back from the
 --     sea it left for.
--- Chests, mutations and the chest pity as before; an egg from a chest is
--- counted as coins at the egg's price (part 2 replaces this).
+-- Chests, mutations and the chest pity as before. Items (stage 3 plan,
+-- commit D): every find -- a bought egg's, a chest's egg or item, the
+-- monkey's, a gift's -- is merged and worn as «Надеть» would, never sold;
+-- luck from boosts and cooks acts on the rolls.
 --
 -- A sea's first-entry event (stage 3 plan, part 3, decision 2) through the
 -- game's SeaEvents: the gate marks it, it waits until 10:00 of play and
@@ -42,8 +45,8 @@
 -- minute of play (`giftClock` "fromQuiet": counted from
 -- ftue.quietEvents.untilSeconds of the scenario's clock, the reference's
 -- sea-1 lag behind the scenario's gate 2 added). M is a minute of the
--- furthest sea's reference income at the moment; eggs count as coins at
--- their price (an upper bound), luck has no effect, the gold chest rolls
+-- furthest sea's reference income at the moment; eggs open and their
+-- finds are worn, luck acts on the rolls (commit D), the gold chest rolls
 -- with V = offVoyageChestMinutes x M on its own generator, so it doesn't
 -- spend the main stream (the streams still diverge: gifts change the
 -- timing). The chest's coins boost counts as the sales' coins over what
@@ -57,6 +60,12 @@ local Chests = require("../../src/shared/logic/Chests")
 local Economy = require("../../src/shared/logic/Economy")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local SeaEvents = require("../../src/shared/logic/SeaEvents")
+local Items = require("../../src/shared/logic/Items")
+local EggShop = require("../../src/shared/logic/EggShop")
+local Eggs = require("../../src/shared/logic/Eggs")
+local Rewards = require("../../src/shared/logic/Rewards")
+local itemsData = require("../../src/shared/data/items")
+local eggsData = require("../../src/shared/data/eggs")
 
 local ReferenceModel = {}
 
@@ -76,6 +85,9 @@ export type Options = {
 	giftClock: ("play" | "fromQuiet")?, -- default "play"
 	scenarioGate2Seconds: number?, -- the scenario's gate 2, for "fromQuiet"
 	giftRng: any?, -- the gift chest's generator (tests); default an LCG per trajectory
+	buyEggs: boolean?, -- the basic egg of the furthest sea in the purchase list; default true
+	items: { [string]: any }?, -- item definitions (tests); default src/shared/data/items
+	eggs: { [string]: any }?, -- egg definitions (tests); default src/shared/data/eggs
 	maxMinutes: number?, -- a trajectory stops after this much play
 	-- When given (one trial), "sell <sea> <t>", "rebuild <class> <t>" and
 	-- "depart <sea> <t>" in order, for the test of the claim -> sell ->
@@ -127,26 +139,46 @@ function ReferenceModel.makeLcg(seed: number)
 	}
 end
 
--- What one gift is worth to the reference in sea `m` (coins; a boost is
--- applied through `boost`). `rng` rolls a chest's content.
-function ReferenceModel.giftValue(gift, m: number, rng, cfg, boost: ((mult: number, minutes: number) -> ())?): number
+-- What a gift's eggs, items and boosts do in the trajectory (commit D:
+-- eggs open and their finds go on, luck acts on the rolls).
+export type GiftApply = {
+	eggs: ((tier: string, count: number) -> ())?,
+	item: ((minRarity: string) -> ())?,
+	luck: ((mult: number, minutes: number) -> ())?,
+	coinsBoost: ((mult: number, minutes: number) -> ())?,
+}
+
+-- What one gift brings the reference in sea `m`, in coins: a gift of
+-- coins, or a chest's coins (V = offVoyageChestMinutes x M). Eggs, items
+-- and boosts bring no coins; they go through `apply`. `rng` rolls a
+-- chest's content.
+function ReferenceModel.giftValue(gift, m: number, rng, cfg, apply: GiftApply?): number
 	local M = Economy.incomePerMinute(m, cfg)
+	local on: GiftApply = apply or {}
 	if gift.kind == "coins" then
 		return gift.minutesOfIncome * M
 	elseif gift.kind == "egg" then
-		return gift.count * Economy.eggPrice(m, gift.tier, cfg)
+		if on.eggs ~= nil then
+			on.eggs(gift.tier, gift.count)
+		end
+		return 0
 	elseif gift.kind == "luck_boost" then
-		return 0 -- the reference buys no eggs: luck changes nothing
+		if on.luck ~= nil then
+			on.luck(gift.multiplier, gift.durationMinutes)
+		end
+		return 0
 	elseif gift.kind == "chest" then
 		local content = Chests.open(gift.chestId, cfg.voyage.offVoyageChestMinutes * M, rng, cfg)
 		if content.kind == "coins" then
 			return content.coins
-		elseif content.kind == "egg" then
-			return (content.count or 1) * Economy.eggPrice(m, content.tier, cfg)
-		elseif content.kind == "item" then
-			return Economy.sellValue(content.minRarity, "normal", m, cfg)
-		elseif content.kind == "coins_boost" and boost ~= nil then
-			boost(content.multiplier, content.durationMinutes)
+		elseif content.kind == "egg" and on.eggs ~= nil then
+			on.eggs(content.tier, content.count or 1)
+		elseif content.kind == "item" and on.item ~= nil then
+			on.item(content.minRarity)
+		elseif content.kind == "coins_boost" and on.coinsBoost ~= nil then
+			on.coinsBoost(content.multiplier, content.durationMinutes)
+		elseif content.kind == "luck_boost" and on.luck ~= nil then
+			on.luck(content.multiplier, content.durationMinutes)
 		end
 		return 0
 	end
@@ -162,13 +194,110 @@ function ReferenceModel.makeRng(seed: number)
 	}
 end
 
-local NO_ITEMS = {}
-
 local function isChestOutcome(outcome: string): boolean
 	return outcome == "wooden_chest"
 		or outcome == "silver_chest"
 		or outcome == "gold_chest"
 		or outcome == "cursed_chest"
+end
+
+-- Items (commit D): what the reference does with a find -- merges every
+-- copy that can merge (3 normal -> gold, 5 gold -> rainbow), then puts the
+-- best copies on as the player's «Надеть» would (Items.bestSlotAtDock: a
+-- replacement only on a ship at its dock, an empty slot on any). The
+-- finds are never sold. An item a replacement sends back to the hold is
+-- tried again (it may beat a weaker one elsewhere, or merge), and each item
+-- is merged and put on again until nothing changes. Returns whether
+-- something changed and every id it handled (the find and what came back).
+function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boolean, { [string]: boolean })
+	local changed = false
+	local queue, queued = { itemId }, { [itemId] = true }
+	local touched = {}
+	while #queue > 0 do
+		local id = table.remove(queue, 1)
+		queued[id] = nil
+		touched[id] = true
+		local again = false
+		for _, variant in Items.VARIANTS do
+			while Items.mergePlan(data, id, variant, cfg) ~= nil do
+				if not Items.merge(data, id, variant, cfg, itemDefs) then
+					break
+				end
+				changed = true
+			end
+		end
+		for index = #Items.VARIANTS, 1, -1 do
+			local variant = Items.VARIANTS[index]
+			while Items.count(data, id, variant) > 0 do
+				local shipId, slotId = Items.bestSlotAtDock(data, id, variant, cfg, itemDefs)
+				if shipId == nil or slotId == nil then
+					break
+				end
+				local ok, done = Items.equip(data, shipId, slotId, id, variant, cfg, itemDefs)
+				if not ok then
+					break
+				end
+				changed = true
+				local back = done.replaced
+				if back ~= nil and back.id == id then
+					-- A weaker copy of the same item back in the hold: merge
+					-- and try it again.
+					again = true
+				elseif back ~= nil and not queued[back.id] then
+					table.insert(queue, back.id)
+					queued[back.id] = true
+				end
+			end
+		end
+		if again and not queued[id] then
+			table.insert(queue, id)
+			queued[id] = true
+		end
+	end
+	return changed, touched
+end
+
+-- An egg's expected rise of the fleet's income, relative to `income()`
+-- (SPEC_SYSTEMS §1: "for an egg, the expected gain"): each pool item by
+-- the rarity shares at the player's luck (uniform inside a rarity, the
+-- golden drop's 2% as a gold copy), put where «Надеть» would rank it
+-- (Items.slotFor: a replacement for a ship at sea goes on when it docks).
+-- The secret roll (1 in 50 000) and the pity are left out. `shipIncome`
+-- is one ship's coins a minute now (the fleet's is their sum): only the
+-- ship a find goes to is counted again.
+function ReferenceModel.eggGainRel(data, egg, cfg, itemDefs, shipIncome: (ship: any) -> number, now: number): number
+	local base = 0
+	local own = {}
+	for shipId, ship in data.ships do
+		own[shipId] = shipIncome(ship)
+		base += own[shipId]
+	end
+	if base <= 0 then
+		return 0
+	end
+	local rel = 0
+	local luck = EggShop.luck(data, now, cfg, itemDefs)
+	local shares = Eggs.rarityProbabilities(cfg.eggs.chances[egg.tier], luck, cfg.eggs.rarityOrder)
+	local golden = cfg.eggs.goldenItemChance
+	for rarity, share in shares do
+		local list = egg.pool[rarity]
+		if list ~= nil and #list > 0 then
+			for _, itemId in list do
+				for _, case in { { "normal", 1 - golden }, { "gold", golden } } do
+					local variant, weight = case[1], case[2]
+					local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+					if shipId ~= nil and slotId ~= nil then
+						local ship = data.ships[shipId]
+						local before = ship.equipped[slotId]
+						ship.equipped[slotId] = { id = itemId, variant = variant }
+						rel += share / #list * weight * (shipIncome(ship) - own[shipId]) / base
+						ship.equipped[slotId] = before
+					end
+				end
+			end
+		end
+	end
+	return rel
 end
 
 local function runTrajectory(opts: Options, rng, trialSeed: number)
@@ -188,7 +317,17 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				return shared
 			end,
 		})
-	local data = { upgrades = upgrades, seaUnlocked = 1, rewards = {}, stats = { playSeconds = 0 } }
+	-- A game profile, so the game's own item, egg and reward functions run
+	-- on it: the reference's levels, one boat to start; no ftueBoost.
+	local itemDefs = opts.items or itemsData
+	local eggDefs = opts.eggs or eggsData
+	local buyEggs = opts.buyEggs ~= false
+	local data = ProfileSchema.template()
+	data.upgrades = upgrades
+	data.seaUnlocked = 1
+	data.ships = {}
+	data.docks = 1
+	data.flags.ftueBoostEnded = true
 	local function levels(class: string)
 		if not opts.resetLevelsPerSea then
 			return shared
@@ -208,11 +347,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local boostUntil, boostMult = -1, 1
 	local caravanUntil, caravanMult = -1, 1
 	local auroraLeft, auroraMult = 0, 1 -- the aurora: departures left
-	local ships = {}
-	data.ships = ships -- the fleet the game's income function sums over
+	local ships = {} -- in dock order; data.ships holds the same tables by id
 	local sales = {} -- { at, sea, qty, mult }
 	local seaStart = 0
 	local gate2At: number? = nil -- when gate 2 opened (the "fromQuiet" gift clock)
+
 	local result = {
 		seaMinutes = {},
 		levelsAtGate = {},
@@ -232,6 +371,18 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		income = {},
 		minIncomeRatio = math.huge,
 		minIncomeRatioBoosted = math.huge,
+		-- Eggs (commit D): opened (bought, chests, gifts), bought by the
+		-- sea they were bought in; coins spent by sea on levels, classes
+		-- and eggs; at each gate, the share of the fleet's income its
+		-- worn items give (1 - income without items / income with them).
+		eggsOpened = 0,
+		eggsOpenedBySea = {},
+		-- Hold copies «Надеть» or a merge would still take at a gate (the
+		-- model's own check: 0 when every find is handled).
+		missedAtGate = 0,
+		eggsBought = {},
+		spend = {},
+		itemShareAtGate = {},
 	}
 
 	local function supplyNow(seaId: number): number
@@ -245,7 +396,83 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		return Market.price(supplyNow(seaId), cfg.seas[seaId].baseValue, K)
 	end
 	local function income(): number
-		return Ships.fleetIncomePerMinute(data, cfg, NO_ITEMS, priceOf)
+		return Ships.fleetIncomePerMinute(data, cfg, itemDefs, priceOf)
+	end
+
+	-- Items (commit D, ReferenceModel.mergeAndEquip). equipVersion counts
+	-- changes of what is worn and of classes, for the egg's cached
+	-- expectation.
+	local equipVersion = 0
+	-- Finds left in the hold that rank for a slot (Items.slotFor): their
+	-- replacement waits for a ship at sea to dock.
+	local waiting: { [string]: boolean } = {}
+	local function mergeAndEquip(itemId: string)
+		local changed, touched = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs)
+		if changed then
+			equipVersion += 1
+		end
+		-- Each item handled -- the find and what a replacement sent back --
+		-- waits for a dock if it still ranks for a slot.
+		for id in touched do
+			local wait = false
+			for _, variant in Items.VARIANTS do
+				if Items.count(data, id, variant) > 0 and Items.slotFor(data, id, variant, cfg, itemDefs) ~= nil then
+					wait = true
+				end
+			end
+			waiting[id] = if wait then true else nil
+		end
+	end
+	-- New empty slots (a rebuild, the second boat): every find in the hold
+	-- is offered again, as «Надеть» would offer it.
+	local function equipAll()
+		local ids = {}
+		for itemId, entry in data.inventory do
+			if entry.normal + entry.gold + entry.rainbow > 0 then
+				table.insert(ids, itemId)
+			end
+		end
+		table.sort(ids)
+		for _, itemId in ids do
+			mergeAndEquip(itemId)
+		end
+	end
+	-- As a returning ship docks: the finds that wait for it go on.
+	local function equipHold()
+		local ids = {}
+		for itemId in waiting do
+			table.insert(ids, itemId)
+		end
+		table.sort(ids)
+		for _, itemId in ids do
+			mergeAndEquip(itemId)
+		end
+	end
+	local function ctxAt(seaId: number)
+		return { rng = rng, cfg = cfg, eggs = eggDefs, items = itemDefs, now = t, seaId = seaId }
+	end
+	-- Opens `count` eggs of `eggId` with the game's roll (luck from boosts
+	-- and cooks, pity, the golden drop) and puts the finds on.
+	local function openEggs(eggId: string, count: number)
+		local egg = eggDefs[eggId]
+		for _ = 1, count do
+			local rolled = EggShop.roll(data, egg, rng, cfg, t, itemDefs)
+			result.eggsOpened += 1
+			local m = data.seaUnlocked
+			result.eggsOpenedBySea[m] = (result.eggsOpenedBySea[m] or 0) + 1
+			mergeAndEquip(rolled.itemId)
+		end
+	end
+	-- A random item at least `minRarity` of sea `seaId`'s basic pool (a
+	-- chest's item, the monkey's find), put on.
+	local function grantItem(minRarity: string, seaId: number)
+		local _, granted = Rewards.grant(data, { kind = "randomItem", minRarity = minRarity }, ctxAt(seaId))
+		for _, part in granted do
+			mergeAndEquip(part.itemId)
+		end
+	end
+	local function grantLuck(mult: number, minutes: number)
+		Rewards.grant(data, { kind = "boost", boost = "luck", mult = mult, durationMinutes = minutes }, ctxAt(1))
 	end
 
 	local function note(text: string)
@@ -267,7 +494,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			local chances, extra = cfg.voyage.eventChances, cfg.voyage.mutationMultiplier
 			local perValue = chances.golden_mutation * (extra.golden_mutation - 1)
 				+ chances.rainbow_mutation * (extra.rainbow_mutation - 1)
-			local V = Ships.cargoUnits(data, ship, sea, cfg, NO_ITEMS) * cfg.seas[sea].baseValue
+			local V = Ships.cargoUnits(data, ship, sea, cfg, itemDefs) * cfg.seas[sea].baseValue
 			result.auroraExpected += (mutationMult - 1) * perValue * V
 		end
 		if events then
@@ -275,10 +502,10 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			chestPity = rolled.chestPityNext
 			event = rolled.outcome
 		end
-		local duration = Ships.duration(data, ship, sea, cfg, NO_ITEMS)
+		local duration = Ships.duration(data, ship, sea, cfg, itemDefs)
 		ship.voyage = {
 			sea = sea,
-			cargo = Ships.cargoUnits(data, ship, sea, cfg, NO_ITEMS),
+			cargo = Ships.cargoUnits(data, ship, sea, cfg, itemDefs),
 			duration = duration,
 			returnAt = t + duration,
 			event = event,
@@ -314,7 +541,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		if reward.kind == "coins" then
 			value = reward.amount
 		elseif reward.kind == "randomItem" then
-			value = Economy.sellValue(reward.minRarity, "normal", due, cfg)
+			grantItem(reward.minRarity, due)
 		elseif reward.kind == "boost" and reward.boost == "caravan" then
 			caravanUntil, caravanMult = t + reward.durationMinutes * 60, reward.mult
 		elseif reward.kind == "boost" and reward.boost == "aurora" then
@@ -386,6 +613,22 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			-- Owner's invariant: income right before and after the gate,
 			-- without the events' boosts and with them.
 			local before = income()
+			if before > 0 then
+				result.itemShareAtGate[m] = 1 - Ships.fleetIncomePerMinute(data, cfg, {}, priceOf) / before
+			end
+			for itemId, entry in data.inventory do
+				for _, variant in Items.VARIANTS do
+					if
+						entry[variant] > 0
+						and (
+							Items.mergePlan(data, itemId, variant, cfg) ~= nil
+							or Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs) ~= nil
+						)
+					then
+						result.missedAtGate += 1
+					end
+				end
+			end
 			local boostBefore = saleBoost()
 			data.seaUnlocked = m + 1
 			SeaEvents.markReady(data, m + 1, cfg)
@@ -401,9 +644,37 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				gate2At = t
 				local second = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 				table.insert(ships, second)
+				data.ships.ship_2 = second
+				data.docks = 2
+				equipVersion += 1
+				equipAll()
 				depart(second)
 			end
 		end
+	end
+
+	-- The basic egg's expected rise (ReferenceModel.eggGainRel), cached
+	-- until what is worn, a class or the luck changes: levels multiply an
+	-- item's share alike, and market prices move a ship's share of the
+	-- fleet's income little.
+	local eggCache = { version = -1, eggId = "", luck = 0, rel = 0 }
+	local function eggGainRel(egg): number
+		local luck = EggShop.luck(data, t, cfg, itemDefs)
+		if eggCache.version ~= equipVersion or eggCache.eggId ~= egg.id or eggCache.luck ~= luck then
+			local rel = ReferenceModel.eggGainRel(data, egg, cfg, itemDefs, function(ship)
+				return Ships.incomePerMinute(data, ship, cfg, itemDefs, priceOf)
+			end, t)
+			eggCache = { version = equipVersion, eggId = egg.id, luck = luck, rel = rel }
+		end
+		return eggCache.rel
+	end
+	local function spent(m: number, kind: string, cost: number)
+		local entry = result.spend[m]
+		if entry == nil then
+			entry = { levels = 0, classes = 0, eggs = 0 }
+			result.spend[m] = entry
+		end
+		entry[kind] += cost
 	end
 
 	local function tryPurchases(returning)
@@ -452,6 +723,19 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 						end, L)
 					end
 				end
+				-- The furthest sea's basic egg, at the shop's price.
+				local egg = eggDefs[`egg_s{m}_basic`]
+				if buyEggs and egg ~= nil and egg.inShop then
+					local price = EggShop.price(egg, data, cfg)
+					-- The expectation only when the egg is affordable.
+					local d = if coins >= price then inc * eggGainRel(egg) else 0
+					if d > 0 then
+						local gain = oldTime - (remaining + price) / (inc + d)
+						if gain > 0 and (best == nil or gain > best.gain) then
+							best = { kind = "egg", cost = price, gain = gain, arg = egg }
+						end
+					end
+				end
 			end
 			local target = Ships.classForSea(m, cfg)
 			local def = cfg.shipClasses[target]
@@ -475,11 +759,22 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			coins -= best.cost
 			if best.kind == "cargo" then
 				best.arg.cargo += 1
+				spent(m, "levels", best.cost)
 			elseif best.kind == "speed" then
 				best.arg.speed += 1
+				spent(m, "levels", best.cost)
+			elseif best.kind == "egg" then
+				note(`egg {best.arg.id}`)
+				spent(m, "eggs", best.cost)
+				result.eggsBought[m] = (result.eggsBought[m] or 0) + 1
+				openEggs(best.arg.id, 1)
 			else
 				best.arg.class = target
+				equipVersion += 1
+				-- The new class's empty slots (Shipyard.rebuild keeps what is worn).
+				equipAll()
 				note(`rebuild {target}`)
+				spent(m, "classes", best.cost)
 				result.rebuildMinutes[m] = result.rebuildMinutes[m] or {}
 				table.insert(result.rebuildMinutes[m], (t - seaStart) / 60)
 			end
@@ -511,10 +806,19 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		note(`gift {nextGift}`)
 		nextGift += 1
 		local m = data.seaUnlocked
-		local value = ReferenceModel.giftValue(gift, m, giftRng, cfg, function(mult, minutes)
-			giftBoostUntil = t + minutes * 60
-			giftBoostMult = mult
-		end)
+		local value = ReferenceModel.giftValue(gift, m, giftRng, cfg, {
+			eggs = function(tier: string, count: number)
+				openEggs(Rewards.eggIdFor(m, tier, eggDefs), count)
+			end,
+			item = function(minRarity: string)
+				grantItem(minRarity, m)
+			end,
+			luck = grantLuck,
+			coinsBoost = function(mult: number, minutes: number)
+				giftBoostUntil = t + minutes * 60
+				giftBoostMult = mult
+			end,
+		})
 		coins += value
 		result.gifts += 1
 		result.giftValue[m] = (result.giftValue[m] or 0) + value
@@ -527,6 +831,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 
 	local first = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 	table.insert(ships, first)
+	data.ships.ship_1 = first
 	depart(first)
 
 	while data.seaUnlocked <= opts.lastSea and t <= maxSeconds do
@@ -543,17 +848,20 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		local giftAt = giftDueAt(nextGift)
 		if giftAt <= saleAt and giftAt <= nextAt then
 			t = math.max(t, giftAt)
+			data.stats.playSeconds = t
 			grantGift()
 			sellDue()
 			checkGate()
 			tryPurchases(nil)
 		elseif saleAt <= nextAt then
 			t = math.max(t, saleAt)
+			data.stats.playSeconds = t
 			sellDue()
 			checkGate()
 			tryPurchases(nil)
 		else
 			t = nextAt
+			data.stats.playSeconds = t
 			local ship = nextShip :: any
 			local voyage = ship.voyage
 			local mult = cfg.voyage.mutationMultiplier[voyage.event] or 1
@@ -571,21 +879,30 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				local V = voyage.cargo * cfg.seas[voyage.sea].baseValue
 				local content = Chests.open(voyage.event, V, rng, cfg)
 				local value = 0
+				-- The ship is back at its dock: a replacement can go on it.
+				ship.voyage = nil
 				if content.kind == "coins" then
 					value = content.coins
 				elseif content.kind == "egg" then
-					value = (content.count or 1) * Economy.eggPrice(voyage.sea, content.tier, cfg)
+					-- The voyage's sea's egg, opened as the game does
+					-- (Rewards.eggIdFor; commit D), its finds put on.
+					openEggs(Rewards.eggIdFor(voyage.sea, content.tier, eggDefs), content.count or 1)
 				elseif content.kind == "item" then
-					value = Economy.sellValue(content.minRarity, "normal", voyage.sea, cfg)
+					grantItem(content.minRarity, voyage.sea)
 				elseif content.kind == "coins_boost" then
 					boostUntil = t + content.durationMinutes * 60
 					boostMult = content.multiplier
+				elseif content.kind == "luck_boost" then
+					grantLuck(content.multiplier, content.durationMinutes)
 				end
 				coins += value
 				local m = data.seaUnlocked
 				result.chestValue[m] = (result.chestValue[m] or 0) + value
 				result.income[m] = (result.income[m] or 0) + value
 			end
+			-- Docked: the hold's finds that wait for this ship go on.
+			ship.voyage = nil
+			equipHold()
 			grantSeaEvent()
 			sellDue()
 			checkGate()
@@ -624,7 +941,8 @@ function ReferenceModel.run(opts: Options): {
 	auroraExpected: { number },
 	-- Per trajectory, in seed order (pairs runs on the same seeds): minutes
 	-- of each sea, gifts' value by sea, the gift chest's value, gifts given,
-	-- income by sea.
+	-- income by sea; eggs opened, eggs bought and coins spent (levels,
+	-- classes, eggs) by sea, the worn items' share of income at each gate.
 	trajectories: { any },
 }
 	local perSea: { [number]: { number } } = {}
@@ -643,6 +961,12 @@ function ReferenceModel.run(opts: Options): {
 			giftChestSea = result.giftChestSea,
 			gifts = result.gifts,
 			income = result.income,
+			eggsOpened = result.eggsOpened,
+			eggsOpenedBySea = result.eggsOpenedBySea,
+			missedAtGate = result.missedAtGate,
+			eggsBought = result.eggsBought,
+			spend = result.spend,
+			itemShareAtGate = result.itemShareAtGate,
 		})
 		table.insert(caravanCoins, result.caravanCoins)
 		table.insert(auroraExpected, result.auroraExpected)

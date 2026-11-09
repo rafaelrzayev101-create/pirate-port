@@ -388,7 +388,10 @@ config.ftue = {
 -- boat for good (the first ten minutes), the rest calibrated by
 -- tools/sim/CalibrateReference.luau, with the seas' first-entry events
 -- (stage 3 plan, part 1, decision 6; part 3, decision 2; seas 6-9 again
--- with the events of seas 6-7, commit B:
+-- with the events of seas 6-7, commit B; seas 3-9 again with the
+-- reference wearing items and buying eggs, commit D -- the flagship and
+-- the class of sea 9 at the bisection's floor 0.5, their seas inside the
+-- +/-20% all the same, as the finds of seas 6-7 stay worn after a rebuild:
 -- seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
@@ -405,50 +408,50 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 1.09,
+		cargoFactor = 1.08,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.25,
+		cargoFactor = 1.17,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.46,
+		cargoFactor = 1.34,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.51,
+		cargoFactor = 1.00,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 2.34,
+		cargoFactor = 0.74,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 1.47,
+		cargoFactor = 0.50,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 1.41,
+		cargoFactor = 0.50,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 1.41,
+		cargoFactor = 0.50,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
 	},

@@ -154,24 +154,27 @@ local function stub(values: { number })
 	}
 end
 
-t:test("a gift's worth: M of the sea, eggs at their price, luck nothing, the chest at V = 10 M", function()
+t:test("a gift's coins: M of the sea, the chest at V = 10 M; eggs and luck go through apply", function()
 	local rng = stub({ 0 })
 	Testkit.expectClose(ReferenceModel.giftValue({ kind = "coins", minutesOfIncome = 6 }, 3, rng, config), 49995, 1e-6)
 	Testkit.expectClose(ReferenceModel.giftValue({ kind = "coins", minutesOfIncome = 3 }, 1, rng, config), 999.9, 1e-6)
-	Testkit.expectClose(
-		ReferenceModel.giftValue({ kind = "egg", tier = "basic", count = 3 }, 4, rng, config),
-		41662.5,
-		1e-6
-	)
-	Testkit.expectClose(
-		ReferenceModel.giftValue({ kind = "egg", tier = "basic", count = 1 }, 2, rng, config),
-		555.5,
-		1e-6
-	)
+	-- Eggs bring no coins (commit D): they open, through `apply`.
+	local opened, luck = {}, {}
+	local apply = {
+		eggs = function(tier, count)
+			table.insert(opened, `{tier} x{count}`)
+		end,
+		luck = function(mult, minutes)
+			table.insert(luck, `x{mult} {minutes}`)
+		end,
+	}
+	Testkit.expectEqual(ReferenceModel.giftValue({ kind = "egg", tier = "basic", count = 3 }, 4, rng, config, apply), 0)
+	Testkit.expectEqual(table.concat(opened, ","), "basic x3")
 	Testkit.expectEqual(
-		ReferenceModel.giftValue({ kind = "luck_boost", multiplier = 2, durationMinutes = 10 }, 3, rng, config),
+		ReferenceModel.giftValue({ kind = "luck_boost", multiplier = 2, durationMinutes = 10 }, 3, rng, config, apply),
 		0
 	)
+	Testkit.expectEqual(table.concat(luck, ","), "x2 10")
 	-- The gold chest in sea 2: V = 10 x 1 666.5 = 16 665; the coins branch
 	-- (the first draw 0) at min 6 and near max 18.
 	local chest = { kind = "chest", chestId = "gold_chest" }
@@ -255,15 +258,16 @@ t:test("from 10:00: every gift moves by the quiet minutes plus the sea-1 lag", f
 	end
 end)
 
-t:test("a table of luck gifts only leaves the trajectory as it was", function()
+t:test("with no egg rolls (no shop eggs, no voyage chests) luck gifts leave the trajectory as it was", function()
 	local cfg = table.clone(config)
 	cfg.timeGifts = {
 		{ minutes = 2, kind = "luck_boost", multiplier = 2, durationMinutes = 10 },
 		{ minutes = 14, kind = "luck_boost", multiplier = 2, durationMinutes = 10 },
 	}
 	local with, without = {}, {}
-	giftRun({ timeGifts = true, cfg = cfg, lastSea = 4 }, with)
-	giftRun({ cfg = cfg, lastSea = 4 }, without)
+	-- Luck acts on egg rolls only (commit D): with none, nothing changes.
+	giftRun({ timeGifts = true, cfg = cfg, lastSea = 4, buyEggs = false, events = false }, with)
+	giftRun({ cfg = cfg, lastSea = 4, buyEggs = false, events = false }, without)
 	local filtered = {}
 	for _, line in with do
 		if string.sub(line, 1, 4) ~= "gift" then
@@ -321,6 +325,216 @@ t:test("the boost's worth exactly: x2 over every sale of sea 1 is half its incom
 	local trajectory = run.trajectories[1]
 	Testkit.expectTrue(trajectory.seaMinutes[1] < 30, "sea 1 inside the boost")
 	Testkit.expectClose(trajectory.giftChestValue, trajectory.income[1] / 2, 1e-6)
+end)
+
+-- Commit D: the reference wears items and buys eggs.
+local ItemsLogic = require("../src/shared/logic/Items")
+local ShipsLogic = require("../src/shared/logic/Ships")
+local Profile = require("../src/shared/logic/ProfileSchema")
+
+-- One boat at its dock in sea 2, a pool of one sailor (+10% cargo).
+local CARGO_ITEMS = {
+	sailor_t = {
+		id = "sailor_t",
+		kind = "crew",
+		role = "sailor",
+		rarity = "common",
+		seaId = 2,
+		effect = "cargo",
+		value = 0.1,
+		power = 1,
+	},
+}
+local function oneBoat()
+	local data = Profile.template()
+	data.seaUnlocked = 2
+	data.flags.ftueBoostEnded = true
+	return data
+end
+
+t:test("an egg's expected gain: a common sailor +10% cargo, one boat, cargo whole: 63 -> 69 (81 gold)", function()
+	local data = oneBoat()
+	local egg = { id = "egg_t", seaId = 2, tier = "basic", pool = { common = { "sailor_t" } } }
+	local function shipIncome(ship)
+		return ShipsLogic.incomePerMinute(data, ship, config, CARGO_ITEMS, function()
+			return 5
+		end)
+	end
+	local rel = ReferenceModel.eggGainRel(data, egg, config, CARGO_ITEMS, shipIncome, 0)
+	-- Cargo is whole units: floor(63 x 1.1) = 69, floor(63 x 1.3) = 81.
+	Testkit.expectClose(rel, 0.65 * (0.98 * (69 / 63 - 1) + 0.02 * (81 / 63 - 1)), 1e-9)
+	-- The expectation leaves the profile as it was.
+	Testkit.expectEqual(next(data.ships.ship_1.equipped), nil)
+end)
+
+t:test("a find goes on and the next departure carries x1.1; three copies merge into a gold one first", function()
+	local data = oneBoat()
+	local before = ShipsLogic.cargoUnits(data, data.ships.ship_1, 2, config, CARGO_ITEMS)
+	ItemsLogic.add(data, "sailor_t", "normal")
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS))
+	Testkit.expectEqual(data.ships.ship_1.equipped.crew_1.id, "sailor_t")
+	local after = ShipsLogic.cargoUnits(data, data.ships.ship_1, 2, config, CARGO_ITEMS)
+	Testkit.expectEqual(after, math.floor(63 * 1.1))
+	Testkit.expectEqual(before, 63)
+	-- Three more copies: merged into a gold one, which takes the second seat.
+	ItemsLogic.add(data, "sailor_t", "normal", 3)
+	ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS)
+	Testkit.expectEqual(ItemsLogic.count(data, "sailor_t", "normal"), 0)
+	Testkit.expectEqual(data.ships.ship_1.equipped.crew_2.variant, "gold")
+end)
+
+t:test("voyage chests' eggs are opened, not counted as coins; no egg bought without the option", function()
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		buyEggs = false,
+		seedBase = 222,
+		trials = 4,
+		lastSea = 5,
+		cfg = config,
+	})
+	local opened = 0
+	for _, trajectory in run.trajectories do
+		opened += trajectory.eggsOpened
+		Testkit.expectEqual(next(trajectory.eggsBought), nil, "no egg bought")
+	end
+	Testkit.expectTrue(opened > 0, "no chest egg was opened")
+end)
+
+t:test("items with no effect: no egg is worth buying, the trajectory is the run without eggs", function()
+	local plain = {}
+	for id, def in require("../src/shared/data/items") do
+		local copy = table.clone(def)
+		copy.effect, copy.value = nil, nil
+		copy.power = math.max(copy.power, 1)
+		plain[id] = copy
+	end
+	local withEggs, withoutEggs = {}, {}
+	giftRun({ items = plain, lastSea = 5 }, withEggs)
+	giftRun({ items = plain, lastSea = 5, buyEggs = false }, withoutEggs)
+	Testkit.expectEqual(table.concat(withEggs, "\n"), table.concat(withoutEggs, "\n"))
+end)
+
+t:test("a find with no seat waits; a rebuild's new seat takes it; a replacement waits for the dock", function()
+	local data = oneBoat()
+	-- The boat's two crew seats full of sailors, a third in the hold.
+	ItemsLogic.add(data, "sailor_t", "normal", 2)
+	data.ships.ship_1.equipped.crew_1 = { id = "sailor_t", variant = "normal" }
+	data.ships.ship_1.equipped.crew_2 = { id = "sailor_t", variant = "normal" }
+	ItemsLogic.remove(data, "sailor_t", "normal", 2)
+	ItemsLogic.add(data, "sailor_t", "normal")
+	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS), false)
+	-- Rebuilt into a sloop (crew 3): the hold's sailor takes the new seat.
+	data.ships.ship_1.class = "sloop"
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS))
+	Testkit.expectEqual(data.ships.ship_1.equipped.crew_3.id, "sailor_t")
+	-- At sea, a stronger copy can't replace one: it waits for the return.
+	local strong = table.clone(CARGO_ITEMS)
+	strong.sailor_u = table.clone(CARGO_ITEMS.sailor_t)
+	strong.sailor_u.id, strong.sailor_u.value, strong.sailor_u.power = "sailor_u", 0.5, 5
+	data.ships.ship_1.voyage = { seaId = 3, departedAt = 0, duration = 120, cargo = 1, event = "nothing" }
+	ItemsLogic.add(data, "sailor_u", "normal")
+	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong), false)
+	data.ships.ship_1.voyage = nil
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong))
+	Testkit.expectEqual(ItemsLogic.count(data, "sailor_u", "normal"), 0)
+end)
+
+t:test("eggs are bought where they bring the gate nearer: seas 5-7", function()
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 222,
+		trials = 2,
+		lastSea = 7,
+		cfg = config,
+	})
+	for _, trajectory in run.trajectories do
+		local bought = 0
+		for _, count in trajectory.eggsBought do
+			bought += count
+		end
+		Testkit.expectTrue(bought > 0, "no egg bought to sea 7")
+		Testkit.expectEqual(trajectory.eggsBought[2], nil, "sea 2's eggs never beat a level")
+	end
+end)
+
+t:test("a chest of eggs only brings no coins: chest share 0, its eggs opened", function()
+	local cfg = table.clone(config)
+	cfg.voyage = table.clone(config.voyage)
+	cfg.voyage.chestContents = {}
+	for chestId in config.voyage.chestContents do
+		cfg.voyage.chestContents[chestId] = { { chance = 1, kind = "egg", tier = "basic" } }
+	end
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, cfg.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		buyEggs = false,
+		seedBase = 222,
+		trials = 4,
+		lastSea = 5,
+		cfg = cfg,
+	})
+	for _, row in run.rows do
+		Testkit.expectEqual(row.chestShare, 0, `sea {row.seaIndex}`)
+	end
+	local opened = 0
+	for _, trajectory in run.trajectories do
+		opened += trajectory.eggsOpened
+	end
+	Testkit.expectTrue(opened > 0, "no chest egg opened")
+end)
+
+t:test("an item a replacement sends back waits for the ship at sea it beats a weaker one on", function()
+	local defs = {}
+	for id, power in { weak_t = 1, mid_t = 5, strong_t = 9 } do
+		defs[id] = { id = id, kind = "cannon", rarity = "common", seaId = 2, power = power }
+	end
+	local data = oneBoat()
+	data.docks = 2
+	data.ships.ship_2 = { class = "boat", equipped = {}, crew = {} }
+	data.ships.ship_1.equipped.cannon_1 = { id = "weak_t", variant = "normal" }
+	data.ships.ship_1.equipped.cannon_2 = { id = "weak_t", variant = "normal" }
+	data.ships.ship_2.equipped.cannon_1 = { id = "mid_t", variant = "normal" }
+	data.ships.ship_2.equipped.cannon_2 = { id = "mid_t", variant = "normal" }
+	data.ships.ship_1.voyage = { seaId = 2, departedAt = 0, duration = 45, cargo = 1, event = "nothing" }
+	ItemsLogic.add(data, "strong_t", "normal")
+	local changed, touched = ReferenceModel.mergeAndEquip(data, "strong_t", config, defs)
+	Testkit.expectTrue(changed)
+	-- The strong one pushed a middle one off ship 2 (at the dock); that one
+	-- beats ship 1's weak cannons but ship 1 is at sea: it waits.
+	Testkit.expectTrue(touched.mid_t == true, "the middle cannon handled")
+	Testkit.expectEqual(ItemsLogic.count(data, "mid_t", "normal"), 1)
+	Testkit.expectTrue(ItemsLogic.slotFor(data, "mid_t", "normal", config, defs) ~= nil, "it ranks for a slot")
+	data.ships.ship_1.voyage = nil
+	ReferenceModel.mergeAndEquip(data, "mid_t", config, defs)
+	Testkit.expectEqual(ItemsLogic.count(data, "mid_t", "normal"), 0)
+end)
+
+t:test("at every gate no hold copy is left that «Надеть» or a merge would still take", function()
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 222,
+		trials = 6,
+		lastSea = 8,
+		cfg = config,
+	})
+	for index, trajectory in run.trajectories do
+		Testkit.expectEqual(trajectory.missedAtGate, 0, `trajectory {index}`)
+	end
 end)
 
 return t

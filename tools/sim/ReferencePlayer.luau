@@ -48,8 +48,12 @@ local CLOSEST_FIT_R = 86
 -- Sea 1 of the first-minutes scenario: gate 2 at 3:01 in
 -- reports/stage2_ftue.md (tools/sim/Ftue.luau); update it with that gate.
 local SCENARIO_SEA1_MINUTES = 181 / 60
--- §11 sim 8 "never rebuilds" stops a trajectory after this much play.
+-- §11 sim 8 "never rebuilds" stops a trajectory after this much play, on
+-- fewer trajectories than the rest: boats buying eggs for 3000 minutes are
+-- most of the report's time (commit D), and its margin is huge (sea 5
+-- alone takes it some 20 times the reference's).
 local NEVER_REBUILD_CAP_MINUTES = 3000
+local NEVER_REBUILD_TRIALS = 50
 
 local function renderRun(title: string, run, checkPassFail: boolean): ({ string }, boolean)
 	local lines = { `### {title}`, "" }
@@ -149,6 +153,115 @@ end
 -- SPEC_SYSTEMS §11 sim 7 (stage 3 plan, part 6, task 1), for information:
 -- the reference with the gifts for play time against run (b), on the same
 -- seeds, so the gain is a difference per trajectory.
+-- The reference's eggs (stage 3 plan, commit D), for information: by sea,
+-- the coins it spends on eggs against levels and classes, the eggs it
+-- buys, and the share of the fleet's income its worn items give at the
+-- gate (medians over the trajectories that reached the gate). "The main
+-- purchase" (GAME_DESIGN §3) is read as eggs over levels and classes
+-- together; the owner's budget sets the numbers, so this is a finding,
+-- not a verdict.
+local function eggLines(reference, noEvents, lastSea: number): { string }
+	local lines = {
+		"### The reference buys eggs (commit D, info)",
+		"",
+		"SPEC_SYSTEMS §1: an egg is bought when it brings the gate nearer, by its expected gain (the pool by the rarity shares at the player's luck, each find where «Надеть» would put it). Finds are merged and worn, never sold; chest and gift eggs open too.",
+		"",
+		"| Sea | Eggs bought, median | Eggs opened (bought, chests, gifts), median (p10 .. p90) | Coins on eggs / (levels + classes + eggs), median | Eggs the main purchase | Worn items' share of income at the gate, median |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	local totals = {}
+	for seaIndex = 2, lastSea do
+		local bought, opened, shares, items = {}, {}, {}, {}
+		local main = 0
+		local counted = 0
+		for index, trajectory in reference.trajectories do
+			if trajectory.seaMinutes[seaIndex] ~= nil then
+				counted += 1
+				table.insert(bought, trajectory.eggsBought[seaIndex] or 0)
+				table.insert(opened, trajectory.eggsOpenedBySea[seaIndex] or 0)
+				local spend = trajectory.spend[seaIndex] or { levels = 0, classes = 0, eggs = 0 }
+				local all = spend.levels + spend.classes + spend.eggs
+				table.insert(shares, if all > 0 then spend.eggs / all * 100 else 0)
+				main += if spend.eggs > spend.levels + spend.classes then 1 else 0
+				table.insert(items, (trajectory.itemShareAtGate[seaIndex] or 0) * 100)
+				-- Over the launch's seas: later seas' coins (x10 a sea)
+				-- would swamp the rest.
+				if seaIndex <= config.launchLastSea then
+					local total = totals[index] or { eggs = 0, other = 0 }
+					total.eggs += spend.eggs
+					total.other += spend.levels + spend.classes
+					totals[index] = total
+				end
+			end
+		end
+		if counted > 0 then
+			table.insert(
+				lines,
+				string.format(
+					"| %d | %.0f | %.0f (%.0f .. %.0f) | %.0f%% | %d of %d | %.0f%% |",
+					seaIndex,
+					ReferenceModel.spreadOf(bought).median,
+					ReferenceModel.spreadOf(opened).median,
+					ReferenceModel.spreadOf(opened).p10,
+					ReferenceModel.spreadOf(opened).p90,
+					ReferenceModel.spreadOf(shares).median,
+					main,
+					counted,
+					ReferenceModel.spreadOf(items).median
+				)
+			)
+		end
+	end
+	local overall = {}
+	for _, total in totals do
+		local all = total.eggs + total.other
+		table.insert(overall, if all > 0 then total.eggs / all * 100 else 0)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"Over the launch's seas 2-%d, eggs take a median %.0f%% of the coins spent on purchases.",
+			config.launchLastSea,
+			if #overall > 0 then ReferenceModel.spreadOf(overall).median else 0
+		)
+	)
+	-- The model's own check: no hold copy «Надеть» or a merge would still
+	-- take at any gate, over every trajectory.
+	local missed = 0
+	for _, trajectory in reference.trajectories do
+		missed += trajectory.missedAtGate
+	end
+	table.insert(
+		lines,
+		string.format(
+			"Model check: hold copies «Надеть» or a merge would still take at a gate, over all %d trajectories: %d -- %s.",
+			#reference.trajectories,
+			missed,
+			if missed == 0 then "PASS" else "FAIL"
+		)
+	)
+	-- The spread: run (d) has no voyage events, and with items its rest is
+	-- the luck of the finds (egg rolls, event and chest items).
+	local widths = {}
+	for seaIndex = 2, lastSea do
+		local b, d = rowOf(reference, seaIndex), rowOf(noEvents, seaIndex)
+		table.insert(
+			widths,
+			string.format("%d: %.0f / %.0f", seaIndex, b.p90Minutes - b.p10Minutes, d.p90Minutes - d.p10Minutes)
+		)
+	end
+	table.insert(
+		lines,
+		`p10 .. p90 width by sea, min, run (b) / run (d) without voyage events -- the rest of (d) is the finds' luck: {table.concat(
+			widths,
+			"; "
+		)}.`
+	)
+	table.insert(lines, "")
+	return lines
+end
+
 local function sim7Lines(options, reference, noEvents): { string }
 	local LAST = 7
 	local gifts = ReferenceModel.run(options({ timeGifts = true, lastSea = LAST }))
@@ -245,7 +358,7 @@ local function sim7Lines(options, reference, noEvents): { string }
 	local lines = {
 		"### §11 sim 7: the reference with gifts for play time (info)",
 		"",
-		"SPEC_ENGAGEMENT §3.1, one day: 12 gifts in the first 120 minutes of play, each at its minute; M of the furthest sea at the moment; eggs count as coins at their price (an upper bound: selling the finds returns 19-31%), luck x2 has no effect (the reference buys no eggs), the gold chest rolls with V = 10 M on its own generator. A player who crosses 00:00 UTC without a break gets a second set within the first 240 minutes: not modelled, so the gain is understated for them. Gifts stop at minute 120; later seas only carry the shift.",
+		"SPEC_ENGAGEMENT §3.1, one day: 12 gifts in the first 120 minutes of play, each at its minute; M of the furthest sea at the moment; eggs open and their finds are worn (commit D), luck x2 acts on the rolls, the gold chest rolls with V = 10 M on its own generator. A player who crosses 00:00 UTC without a break gets a second set within the first 240 minutes: not modelled, so the gain is understated for them. Gifts stop at minute 120; later seas only carry the shift.",
 		"",
 		"| Sea -> gate | Median without gifts (p10 .. p90), min | With gifts | Gifts from 10:00 |",
 		"| --- | --- | --- | --- |",
@@ -281,11 +394,17 @@ local function sim7Lines(options, reference, noEvents): { string }
 			if fromQuiet.cumulativeSpread then fromQuiet.cumulativeSpread.median else 0
 		)
 	)
-	table.insert(lines, `Gifts' share of a sea's income, median: {table.concat(shareParts, "; ")}.`)
+	table.insert(
+		lines,
+		`Gifts' coins as a share of a sea's income, median (their eggs, items and luck bring no coins: their finds are worn): {table.concat(
+			shareParts,
+			"; "
+		)}.`
+	)
 	table.insert(
 		lines,
 		string.format(
-			"The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in %s): median %.1f M of its sea (p10 .. p90 %.1f .. %.1f M); in sea 6, median %.0f%% of G(7) (p10 .. p90 %.0f .. %.0f%%; a boost's coins after gate 7 included); %.0f%% of all gifts' value (median of trajectories).",
+			"The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in %s): median %.1f M of its sea (p10 .. p90 %.1f .. %.1f M); in sea 6, median %.0f%% of G(7) (p10 .. p90 %.0f .. %.0f%%; a boost's coins after gate 7 included); %.0f%% of all gifts' coins (median of trajectories).",
 			table.concat(seaCounts, ", "),
 			chestM.median,
 			chestM.p10,
@@ -353,7 +472,9 @@ function ReferencePlayer.run()
 	local sim8Passed = true
 	-- Never rebuilds: to sea 9 with a cap on play; a trajectory that did not
 	-- open a gate in time counts as never there (the padded median).
-	local never = ReferenceModel.run(options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES }))
+	local never = ReferenceModel.run(
+		options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES, trials = NEVER_REBUILD_TRIALS })
+	)
 	local neverParts, neverOk = {}, true
 	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
 		local variant, base = rowOf(never, seaIndex), rowOf(reference, seaIndex)
@@ -374,7 +495,8 @@ function ReferencePlayer.run()
 	table.insert(
 		sim8Lines,
 		string.format(
-			'| never rebuilds (stopped at %d min of play; "never": most trajectories did not get there) | 3-9 | %s | (after "vs") | %s | %s |',
+			'| never rebuilds (%d trajectories, stopped at %d min of play; "never": most did not get there) | 3-9 | %s | (after "vs") | %s | %s |',
+			NEVER_REBUILD_TRIALS,
 			NEVER_REBUILD_CAP_MINUTES,
 			table.concat(neverParts, "; "),
 			if neverOk then "yes" else "no",
@@ -518,9 +640,9 @@ function ReferencePlayer.run()
 		),
 		`p10 .. p90 width in points of the target, (b) vs stage 1: {table.concat(widthRow, ", ")}.`,
 		if #wider > 0
-			then `Wider than stage 1: seas {table.concat(wider, ", ")} -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share.`
+			then `Wider than stage 1: seas {table.concat(wider, ", ")} -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share; what is left in (d) is the finds' luck (the eggs' section).`
 			else "No sea is wider than in stage 1.",
-		"Eggs from chests count as coins at the egg's price; the reference buys no eggs or items before stage 3 part 2.",
+		"The reference wears items and buys the furthest sea's basic egg (commit D): chest, gift and bought eggs open, their finds are merged and worn, never sold; the chest share counts the chests' coins only.",
 		"",
 	}
 
@@ -531,10 +653,17 @@ function ReferencePlayer.run()
 		{ renderRun("(d) Run (b) without voyage events (the events' share of the spread)", noEvents, false) },
 	}
 	local referencePassed = chunks[2][2]
+	local holdChecked = true
+	for _, trajectory in reference.trajectories do
+		holdChecked = holdChecked and trajectory.missedAtGate == 0
+	end
 	for _, chunk in chunks do
 		for _, line in chunk[1] do
 			table.insert(lines, line)
 		end
+	end
+	for _, line in eggLines(reference, noEvents, LAST_SEA_TO_SIMULATE) do
+		table.insert(lines, line)
 	end
 	for _, line in sim8Lines do
 		table.insert(lines, line)
@@ -545,7 +674,7 @@ function ReferencePlayer.run()
 
 	return {
 		markdown = table.concat(lines, "\n"),
-		passed = referencePassed and sim8Passed and incomeOk,
+		passed = referencePassed and sim8Passed and incomeOk and holdChecked,
 	}
 end
 

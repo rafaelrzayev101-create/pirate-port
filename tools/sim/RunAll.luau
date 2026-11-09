@@ -37,7 +37,7 @@ local header = {
 	"sensitivity (Sensitivity), and an early estimate of the stage 2",
 	"first-minutes window (FtueEstimate). ReferencePlayer sails ship classes",
 	"(stage 3 part 1, with §11 sim 8: the class of every sea is needed);",
-	"items and eggs join it with stage 3 part 2 -- see its own section.",
+	"it wears items and buys eggs (stage 3, commit D) -- see its own section.",
 	"",
 	`Overall: **{if allPassed then "PASS" else "FAIL"}**`,
 	"",
