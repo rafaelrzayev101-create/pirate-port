@@ -1,6 +1,6 @@
 -- Calibration of the ship classes' cargo factor k (stage 3 plan, part 1,
 -- decision 6; SPEC_SYSTEMS §1, §11 sim 3): for seas 3-9 in order, a
--- bisection on k of the sea's class on [0.5, 4], 12 steps, rounded to
+-- bisection on k of the sea's class on [0.25, 4], 12 steps, rounded to
 -- 0.01, so that the reference player's median time to the next gate lands
 -- on T(n). Seeds 444 (200 trajectories); the +/-20% verdict is on the
 -- report's seeds 222 (ReferencePlayer), so it is not met by construction.
@@ -30,7 +30,9 @@ local ReferenceModel = require("./ReferenceModel")
 local TRIALS = tonumber(process.args[1]) or 200
 local FROM_SEA = tonumber(process.args[2]) or 3
 local SEED = 444
-local LOW, HIGH, STEPS = 0.5, 4, 12
+-- The floor 0.25 (0.5 until commit 5.1): the engines of seas 7+ sped seas
+-- 8-9 past the old floor (SPEC_SYSTEMS §11 sim 3: the reserve lever).
+local LOW, HIGH, STEPS = 0.25, 4, 12
 
 local cfg = table.clone(config)
 cfg.shipClasses = {}

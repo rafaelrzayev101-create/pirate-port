@@ -641,7 +641,8 @@ t:test("15 copies of one common: five gold merges, then one rainbow merge counte
 	Testkit.expectEqual(ItemsLogic.count(data, "cannon_s2_common", "rainbow"), 1)
 end)
 
--- The minute lies between the gate into the marked sea and the next.
+-- The minute lies between the gate into the marked sea and the next (a
+-- run of 20 trajectories, not one seed: a new k moves single seeds).
 local function insideItsSea(trajectory): boolean
 	local before, through = 0, 0
 	for seaIndex = 1, trajectory.firstRainbowSea do
@@ -654,35 +655,40 @@ local function insideItsSea(trajectory): boolean
 	return before <= trajectory.firstRainbowMinute and trajectory.firstRainbowMinute <= through
 end
 
-t:test("seed 409: the first rainbow merge in sea 6, at a minute of sea 6", function()
-	local run = ReferenceModel.run({
-		costFn = function(level, seaIndex)
-			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
-		end,
-		resetLevelsPerSea = true,
-		canPurchase = true,
-		seedBase = 408,
-		trials = 1,
-		lastSea = 6,
-		cfg = config,
-	})
-	local trajectory = run.trajectories[1]
-	Testkit.expectEqual(trajectory.firstRainbowSea, 6)
-	Testkit.expectTrue(insideItsSea(trajectory), `minute {trajectory.firstRainbowMinute} outside sea 6`)
-end)
-
 t:test("the reference marks the sea and minute of its first rainbow merge, or neither", function()
 	local run = bossRun(20, 7)
 	local marked = 0
 	for _, trajectory in run.trajectories do
 		if trajectory.firstRainbowSea ~= nil then
 			marked += 1
+			Testkit.expectTrue(trajectory.firstRainbowSea <= 7, "marked past the run's last sea")
 			Testkit.expectTrue(insideItsSea(trajectory), `minute {trajectory.firstRainbowMinute} outside its sea`)
 		else
 			Testkit.expectEqual(trajectory.firstRainbowMinute, nil)
 		end
 	end
 	Testkit.expectTrue(marked > 0, "no trajectory merged a rainbow by sea 7")
+end)
+
+-- Commit 5.1: the same guard for the shop's eggs.
+t:test("a find that would raise the income and waits for the ship at sea holds back the shop's eggs", function()
+	local data = oneBoat()
+	data.seaUnlocked = 3
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_sailor_s2_common", variant = "normal" }
+	data.ships.ship_1.equipped.crew_2 = { id = "crew_sailor_s2_common", variant = "normal" }
+	ItemsLogic.add(data, "crew_sailor_s2_uncommon", "normal")
+	Testkit.expectTrue(ReferenceModel.waitingRaisesIncome(data, { crew_sailor_s2_uncommon = true }, config, items))
+	-- A find of no income (a cannon) or a weaker one raises nothing.
+	ItemsLogic.add(data, "cannon_s3_common", "normal")
+	Testkit.expectEqual(ReferenceModel.waitingRaisesIncome(data, { cannon_s3_common = true }, config, items), false)
+	local weaker = oneBoat()
+	weaker.ships.ship_1.equipped.crew_1 = { id = "crew_sailor_s2_uncommon", variant = "normal" }
+	weaker.ships.ship_1.equipped.crew_2 = { id = "crew_sailor_s2_uncommon", variant = "normal" }
+	ItemsLogic.add(weaker, "crew_sailor_s2_common", "normal")
+	Testkit.expectEqual(
+		ReferenceModel.waitingRaisesIncome(weaker, { crew_sailor_s2_common = true }, config, items),
+		false
+	)
 end)
 
 return t

@@ -90,12 +90,20 @@ fleetItem("crew_ghost_cabin_boy", "crew", "Призрак-юнга", "secret")
 -- The egg pools of seas 2-7 and, for the simulations, the `future` seas
 -- 8-10 (stage 3 plan, part 2, decisions 5-7): six kinds a sea -- a board
 -- (from eggs of its own sea, owner's answer 3), a mast, a sail, a cannon
--- and two crew roles -- in six rarities, plus one secret crew. Effect
+-- and two crew roles -- in six rarities, plus one secret crew; from sea 7
+-- an engine too (stage 3 plan, part 5, commit 5.1). Effect
 -- values and fleet power lie on the budget rule (config.budget; the same
 -- formula as logic/Budget, which tools/validate checks them against).
 local RARITIES = { "common", "uncommon", "rare", "epic", "legendary", "mythic" }
-local EFFECT =
-	{ plank = "cargo", mast = "sailBoost", sail = "sailSpeed", sailor = "cargo", navigator = "speed", cook = "luck" }
+local EFFECT = {
+	plank = "cargo",
+	mast = "sailBoost",
+	sail = "sailSpeed",
+	engine = "speed",
+	sailor = "cargo",
+	navigator = "speed",
+	cook = "luck",
+}
 
 -- Names: the common one, and the rest after a rarity adjective of the
 -- noun's gender (GAME_DESIGN §4 ladders; sails and cannons of sea 7 are
@@ -162,6 +170,14 @@ local LADDER = {
 		[6] = { "Солнечный парус", "солнечный парус" },
 		[7] = { "Полярный парус", "полярный парус" },
 	},
+	-- Engines from sea 7 (stage 3 plan, part 5, commit 5.1): the last four
+	-- steps of GAME_DESIGN §4's ladder for seas 7-10 -- a steam boiler,
+	-- then (the updates, no names yet) a turbine, a rune crystal and the
+	-- kraken's heart; oars and the paddle wheel stay off the ladder.
+	engine = {
+		gender = "m",
+		[7] = { "Паровой котёл", "паровой котёл" },
+	},
 	cannon = {
 		gender = "gun",
 		[2] = { "Чугунная пушка", "чугунная пушка" },
@@ -209,9 +225,24 @@ local function ruleItem(id: string, kind: string, role: string?, rarity: string,
 	}
 end
 
+-- Whether a sea's eggs hold engines: its class has an engine slot (from
+-- sea 7's class on), so no engine drops where nothing can wear it.
+local function hasEngines(seaId: number): boolean
+	for _, def in config.shipClasses do
+		if def.seaId == seaId and (def.slots.engine or 0) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 for seaId, sea in SEAS do
+	local kinds = { "plank", "mast", "sail", "cannon" }
+	if hasEngines(seaId) then
+		table.insert(kinds, "engine")
+	end
 	for index, rarity in RARITIES do
-		for _, kind in { "plank", "mast", "sail", "cannon" } do
+		for _, kind in kinds do
 			local ladder = LADDER[kind]
 			local names = ladder[seaId]
 			local name = if names == nil

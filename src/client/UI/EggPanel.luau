@@ -19,6 +19,19 @@ local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
 local Panel = require(script.Parent.Panel)
 local EggWindow = require(script.Parent.EggWindow)
+local items = require(Shared.data.items)
+
+-- Whether an egg's pool holds engines (seas 7+, stage 3 plan, part 5).
+local function hasEngines(egg): boolean
+	for _, list in egg.pool do
+		for _, itemId in list do
+			if items[itemId] ~= nil and items[itemId].kind == "engine" then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 local make = Build.make
 
@@ -186,6 +199,7 @@ function EggPanel.refresh()
 			title = Strings.eggs.names[egg.id] or egg.id,
 			line = if not current
 				then Strings.eggs.forCollection
+				elseif hasEngines(egg) then Strings.eggs.shopLineEngines
 				elseif egg.seaId >= 2 then Strings.eggs.shopLineBoards
 				else Strings.eggs.shopLine,
 			pity = string.format(Strings.eggs.pity, pityLeft),

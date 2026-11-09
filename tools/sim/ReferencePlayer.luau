@@ -59,6 +59,8 @@ local SCENARIO_SEA1_MINUTES = 181 / 60
 -- alone takes it some 20 times the reference's).
 local NEVER_REBUILD_CAP_MINUTES = 3000
 local NEVER_REBUILD_TRIALS = 50
+-- The report's seeds: trajectory i runs on seed REFERENCE_SEED + i.
+local REFERENCE_SEED = 222
 
 local function renderRun(title: string, run, checkPassFail: boolean): ({ string }, boolean)
 	local lines = { `### {title}`, "" }
@@ -229,6 +231,31 @@ local function eggLines(reference, noEvents, lastSea: number): { string }
 			"Over the launch's seas 2-%d, eggs take a median %.0f%% of the coins spent on purchases.",
 			config.launchLastSea,
 			if #overall > 0 then ReferenceModel.spreadOf(overall).median else 0
+		)
+	)
+	-- Shop eggs at one instant (commit 5.1): no shop egg while a find that
+	-- raises the income waits for a ship (the expectation counts what is
+	-- worn), so coins pile up until the ship docks and go at once.
+	local bursts, most, mostIndex = {}, nil, 0
+	for index, trajectory in reference.trajectories do
+		local burst = trajectory.eggBurst
+		table.insert(bursts, burst.count)
+		if most == nil or burst.count > most.count then
+			most, mostIndex = burst, index
+		end
+	end
+	local burstSpread = ReferenceModel.spreadOf(bursts)
+	table.insert(
+		lines,
+		string.format(
+			"Most shop eggs at one instant, per trajectory: median %d (p10 .. p90 %d .. %d); the most %d (seed %d, sea %d, minute %.0f). No shop egg while a find that raises the income waits for a ship at sea (the expectation counts what is worn), so the coins saved meanwhile go at once when the ship docks.",
+			burstSpread.median,
+			burstSpread.p10,
+			burstSpread.p90,
+			if most then most.count else 0,
+			REFERENCE_SEED + mostIndex,
+			if most then most.sea else 0,
+			if most then most.minute else 0
 		)
 	)
 	-- The model's own check: no hold copy «Надеть» or a merge would still
@@ -645,7 +672,7 @@ function ReferencePlayer.run()
 			costFn = gameCost(config),
 			resetLevelsPerSea = true,
 			canPurchase = true,
-			seedBase = 222,
+			seedBase = REFERENCE_SEED,
 			trials = TRIALS,
 			lastSea = LAST_SEA_TO_SIMULATE,
 			cfg = config,

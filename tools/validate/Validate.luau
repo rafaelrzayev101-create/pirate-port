@@ -28,7 +28,7 @@ local KINDS = {
 }
 -- The effect each kind (and crew role) may have, stage 3 plan, part 2,
 -- decision 2. Cannons and gunners have none: fleet power only.
-local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost" }
+local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost", engine = "speed" }
 local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false }
 
 local function isRarity(value: any): boolean
@@ -56,6 +56,19 @@ function Validate.run(): { string }
 		end
 		if not KINDS[def.kind] then
 			problem(`{where}: unknown kind {tostring(def.kind)}`)
+		end
+		-- No item nothing can wear: an engine of a sea whose class has no
+		-- engine slot would be a dead find (stage 3 plan, part 5, commit 5.1).
+		if def.kind == "engine" then
+			local wearable = false
+			for _, class in config.shipClasses do
+				if class.seaId <= (def.seaId or 0) and (class.slots.engine or 0) > 0 then
+					wearable = true
+				end
+			end
+			if not wearable then
+				problem(`{where}: an engine of sea {tostring(def.seaId)}, but no class up to it has an engine slot`)
+			end
 		end
 		if not isRarity(def.rarity) then
 			problem(`{where}: unknown rarity {tostring(def.rarity)}`)
@@ -343,6 +356,10 @@ function Validate.run(): { string }
 			end
 		end
 		within("plank", 1, 1)
+		-- One engine slot (GAME_DESIGN §4), if any (from sea 7's class).
+		if slots.engine ~= nil and slots.engine ~= 1 then
+			problem(`{where}: engine slots {tostring(slots.engine)}, one at most (GAME_DESIGN §4)`)
+		end
 		within("mast", 1, 4)
 		within("cannon", 2, 8)
 		within("crew", 2, 12)

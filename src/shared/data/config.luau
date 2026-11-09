@@ -107,7 +107,9 @@ config.items = {
 -- mast's share grows with the sails' speed too (Budget.sailUpper), so the
 -- check rises faster than valueBase. Weight 0 =
 -- no effect (cannons, gunners: fleet power only); boards weigh more (one
--- slot a ship). checkShips: the docks of stage 3, for a level's gain over
+-- slot a ship). Engines (seas 7+, one slot from sea 7's class; stage 3
+-- plan, part 5, commit 5.1): speed outside the masts' formula, like a
+-- navigator, and fleet power like a sail. checkShips: the docks of stage 3, for a level's gain over
 -- the fleet.
 local BUDGET_COMMON, BUDGET_STEP = 0.0081, 2.75
 config.budget = {
@@ -121,10 +123,30 @@ config.budget = {
 		mythic = BUDGET_COMMON * BUDGET_STEP ^ 5,
 		secret = BUDGET_COMMON * BUDGET_STEP ^ 6,
 	},
-	valueWeight = { plank = 3, mast = 1, sail = 1, cannon = 0, sailor = 1, navigator = 1, cook = 1, gunner = 0 },
+	valueWeight = {
+		plank = 3,
+		mast = 1,
+		sail = 1,
+		cannon = 0,
+		sailor = 1,
+		navigator = 1,
+		cook = 1,
+		gunner = 0,
+		engine = 1,
+	},
 	valueGrowth = 1,
 	powerBase = { common = 2, uncommon = 3, rare = 5, epic = 8, legendary = 13, mythic = 20, secret = 20 },
-	powerWeight = { plank = 0, mast = 1, sail = 1, cannon = 2, sailor = 1, navigator = 1, cook = 1, gunner = 2 },
+	powerWeight = {
+		plank = 0,
+		mast = 1,
+		sail = 1,
+		cannon = 2,
+		sailor = 1,
+		navigator = 1,
+		cook = 1,
+		gunner = 2,
+		engine = 1,
+	},
 	powerGrowth = 5,
 }
 
@@ -403,13 +425,18 @@ config.ftue = {
 -- the class of sea 9 at the bisection's floor 0.5, their seas inside the
 -- +/-20% all the same, as the finds of seas 6-7 stay worn after a rebuild;
 -- fitted without the bosses of seas 2-7, which cap a sea near T(n) and
--- would sink k below a paying rebuild, commit E: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- would sink k below a paying rebuild, commit E; seas 3-9 again with the
+-- engines of seas 7+ and no shop egg while a find that raises the income
+-- waits for a ship, stage 3 part 5 commit 5.1, on the floor 0.25: seas
+-- 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
 -- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
--- "<kind>_<n>", e.g. plank_1, cannon_2. Captain (sea 4) and engine (sea
--- 7) slots come with their mechanics, not before.
+-- "<kind>_<n>", e.g. plank_1, cannon_2. One engine slot (GAME_DESIGN §4)
+-- on the classes from sea 7 on, with the engines of sea 7's eggs (stage 3
+-- plan, part 5, commit 5.1); the captain slot (sea 4) comes with its
+-- mechanic.
 config.shipClasses = {
 	boat = {
 		seaId = 2,
@@ -431,40 +458,40 @@ config.shipClasses = {
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.34,
+		cargoFactor = 1.31,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.00,
+		cargoFactor = 0.98,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 0.74,
-		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10 },
+		cargoFactor = 0.94,
+		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.50,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
+		cargoFactor = 0.48,
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
 		cargoFactor = 0.50,
 		future = true,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
 		cargoFactor = 0.50,
 		future = true,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12 },
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 }
 
@@ -544,7 +571,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 1600, 5000, 15000, 56000, 94000, 94000, 94000, 94000 },
+	capacityBySea = { 200, 540, 1600, 5000, 14000, 28000, 170000, 170000, 170000, 170000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

@@ -44,7 +44,7 @@ local function grant(data, reward, now: number, seaId: number)
 end
 
 t:test(
-	"requirements: the sea's class in its weakest commons, 80 / 450 / 4 000 / 22 500 / 162 500 / 1 000 000",
+	"requirements: the sea's class in its weakest commons, 80 / 450 / 4 000 / 22 500 / 162 500 / 1 031 250",
 	function()
 		local expected = {
 			monkey_king = 80,
@@ -52,7 +52,8 @@ t:test(
 			trading_flagship = 4000,
 			coastal_fortress = 22500,
 			galleon_admiral = 162500,
-			ice_leviathan = 1000000,
+			-- 1 000 000 and the engine slot's weakest common, 31 250 (commit 5.1).
+			ice_leviathan = 1031250,
 		}
 		for bossId, need in expected do
 			Testkit.expectEqual(Boss.requiredPower(config.bosses[bossId], config, items), need, bossId)

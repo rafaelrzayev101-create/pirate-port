@@ -321,6 +321,35 @@ function ReferenceModel.waitingRaisesPower(data, waiting: { [string]: boolean },
 	return false
 end
 
+-- Whether a find in the hold that waits for a ship at sea would raise the
+-- fleet's income once worn (an income effect over what its slot holds):
+-- the egg's expectation counts what is worn, so while such a find waits
+-- each next egg would look as good as the last (stage 3 plan, part 5,
+-- commit 5.1; the same guard as the eggs for a boss).
+local INCOME_EFFECTS = { cargo = true, sailSpeed = true, sailBoost = true, speed = true }
+function ReferenceModel.waitingRaisesIncome(data, waiting: { [string]: boolean }, cfg, itemDefs): boolean
+	for itemId in waiting do
+		local def = itemDefs[itemId]
+		if def ~= nil and INCOME_EFFECTS[def.effect or ""] then
+			for _, variant in Items.VARIANTS do
+				if Items.count(data, itemId, variant) > 0 then
+					local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+					if shipId ~= nil and slotId ~= nil then
+						local current = data.ships[shipId].equipped[slotId]
+						local before = if current ~= nil and itemDefs[current.id] ~= nil
+							then Ships.variantValue(itemDefs[current.id], current.variant, cfg)
+							else 0
+						if Ships.variantValue(def, variant, cfg) > before then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- An egg's expected rise of the fleet's income, relative to `income()`
 -- (SPEC_SYSTEMS §1: "for an egg, the expected gain"): each pool item by
 -- the rarity shares at the player's luck (uniform inside a rarity, the
@@ -457,6 +486,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- resource while the sea is the furthest -- the cargo of every ship
 		-- sailing for it, one voyage each, at each departure.
 		fleetReturn = {},
+		-- The most shop eggs bought at one instant, with its sea and minute.
+		eggBurst = { count = 0, sea = 0, minute = 0 },
 		-- The first gold -> rainbow merge (stage 3 part 5, reading 2): the
 		-- furthest open sea then and the minute of play; nil if none.
 		firstRainbowSea = nil :: number?,
@@ -701,6 +732,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		return Boss.openAt(data, def, cfg, math.max(0, (gate2At or 0) - ReferenceModel.SCENARIO_GATE2_SECONDS))
 	end
 	local bossesBeaten: { [string]: boolean } = {}
+	local eggBurst = { at = -1, count = 0 }
 	-- The lowest open boss not beaten yet, or nil.
 	local function openBoss(): (string?, any)
 		local found, foundDef = nil, nil
@@ -900,8 +932,12 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				local egg = eggDefs[`egg_s{m}_basic`]
 				if buyEggs and egg ~= nil and egg.inShop then
 					local price = EggShop.price(egg, data, cfg)
-					-- The expectation only when the egg is affordable.
-					local d = if coins >= price then inc * eggGainRel(egg) else 0
+					-- The expectation only when the egg is affordable, and not
+					-- while a find that raises the income waits for a ship.
+					local d = if coins >= price
+							and not ReferenceModel.waitingRaisesIncome(data, waiting, cfg, itemDefs)
+						then inc * eggGainRel(egg)
+						else 0
 					if d > 0 then
 						local gain = oldTime - (remaining + price) / (inc + d)
 						if gain > 0 and (best == nil or gain > best.gain) then
@@ -967,11 +1003,20 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				best.arg.speed += 1
 				spent(m, "levels", best.cost)
 			elseif best.kind == "egg" or best.kind == "bossEgg" then
-				note(`egg {best.arg.id}`)
+				note(`{if best.kind == "bossEgg" then "bossegg" else "egg"} {best.arg.id}`)
 				spent(m, "eggs", best.cost)
 				result.eggsBought[m] = (result.eggsBought[m] or 0) + 1
 				if best.kind == "bossEgg" then
 					result.bossEggs[m] = (result.bossEggs[m] or 0) + 1
+				else
+					-- Shop eggs bought at one instant (commit 5.1's review): the
+					-- guard holds them while a find waits, and a docking ship
+					-- releases the coins saved meanwhile at once.
+					eggBurst.count = if eggBurst.at == t then eggBurst.count + 1 else 1
+					eggBurst.at = t
+					if eggBurst.count > result.eggBurst.count then
+						result.eggBurst = { count = eggBurst.count, sea = m, minute = t / 60 }
+					end
 				end
 				openEggs(best.arg.id, 1)
 				fightBossesNow()
@@ -1178,6 +1223,7 @@ function ReferenceModel.run(opts: Options): {
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
 			fleetReturn = result.fleetReturn,
+			eggBurst = result.eggBurst,
 			firstRainbowSea = result.firstRainbowSea,
 			firstRainbowMinute = result.firstRainbowMinute,
 			missedAtGate = result.missedAtGate,

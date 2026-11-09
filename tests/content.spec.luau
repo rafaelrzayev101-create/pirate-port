@@ -730,4 +730,44 @@ t:test("the validator catches a warehouse table that shrinks, is short or leaves
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+t:test("the validator catches an engine of a sea with no engine slot up to it (commit 5.1)", function()
+	local items = require("../src/shared/data/items")
+	items.engine_s5_test = {
+		id = "engine_s5_test",
+		kind = "engine",
+		name = "Тест",
+		rarity = "common",
+		seaId = 5,
+		effect = "speed",
+		value = 0.0081,
+		power = 1250,
+	}
+	local problems = Validate.run()
+	items.engine_s5_test = nil
+	local found = false
+	for _, message in problems do
+		if string.find(message, "engine_s5_test: an engine of sea 5", 1, true) then
+			found = true
+		end
+	end
+	Testkit.expectTrue(found, "no problem for an engine of sea 5")
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
+t:test("the validator catches two engine slots on a class (commit 5.1)", function()
+	local config = require("../src/shared/data/config")
+	local slots = config.shipClasses.flagship.slots
+	slots.engine = 2
+	local problems = Validate.run()
+	slots.engine = 1
+	local found = false
+	for _, message in problems do
+		if string.find(message, "shipClasses.flagship: engine slots 2", 1, true) then
+			found = true
+		end
+	end
+	Testkit.expectTrue(found, "no problem for two engine slots")
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t
