@@ -3,11 +3,20 @@
 -- bar shows the shortfall. A fight is one request; the outcome is decided
 -- at once and the client plays the battle (volleys, damage numbers).
 -- Actions return (true, result) or (false, reason, invalid).
+--
+-- Two kinds (config.bosses): the Old Crab of the first minutes (its own
+-- requirement and chest, once), and the bosses of seas 2-7 (owner's answer
+-- 7, stage 3 plan): the requirement is the sea's class fully dressed in
+-- the sea's weakest commons; the first win pays V = 10 M of the sea and a
+-- rare find of it, then one win a UTC day pays 1 M.
 
 local Economy = require("./Economy")
 local Items = require("./Items")
+local Ships = require("./Ships")
 
 local Boss = {}
+
+Boss.DAY_SECONDS = 86400
 
 function Boss.status(data, bossId: string): "locked" | "available" | "defeated"
 	local state = data.bosses[bossId]
@@ -17,8 +26,35 @@ function Boss.status(data, bossId: string): "locked" | "available" | "defeated"
 	return "locked"
 end
 
+-- The profile key of the play time at a sea's gate (stats.seaEnteredAt).
+function Boss.enteredKey(seaId: number): string
+	return `s{seaId}`
+end
+
+-- The UTC day of `now` (os.time()), for one repeat win a day.
+function Boss.dayOf(now: number): number
+	return now // Boss.DAY_SECONDS
+end
+
+-- When a sea's boss opens, in play seconds: openAfterSeaTimes x T(n)
+-- after its gate, not before notBeforeSeconds; nil before the gate.
+-- `floorShift` moves that floor (the reference player's clock, tools/sim).
+function Boss.openAt(data, def, cfg, floorShift: number?): number?
+	local entered = data.stats.seaEnteredAt and data.stats.seaEnteredAt[Boss.enteredKey(def.seaId)]
+	if entered == nil then
+		return nil
+	end
+	local seaMinutes = cfg.seas[def.seaId + 1].gateTimeMinutesRef
+	local floor = if def.notBeforeSeconds ~= nil then def.notBeforeSeconds + (floorShift or 0) else 0
+	return math.max(entered + cfg.bossRules.openAfterSeaTimes * seaMinutes * 60, floor)
+end
+
 -- Whether a locked boss should open now.
-function Boss.shouldOpen(data, def): boolean
+function Boss.shouldOpen(data, def, cfg): boolean
+	if def.seaId ~= nil then
+		local at = Boss.openAt(data, def, cfg)
+		return at ~= nil and data.seaUnlocked >= def.seaId and data.stats.playSeconds >= at
+	end
 	if data.stats.playSeconds < def.availableAtSeconds then
 		return false
 	end
@@ -28,9 +64,51 @@ function Boss.shouldOpen(data, def): boolean
 	return true
 end
 
--- The boss's scripted chest as a keyed reward bundle (granted once).
+-- The fleet's power in a boss's check: the power of everything worn on
+-- every ship (Items.fleetPower). The captains' skills against bosses will
+-- multiply it here (owner's answer 7; the tavern, stage 3 part 5).
+function Boss.effectivePower(data, cfg, itemDefs): number
+	return Items.fleetPower(data, itemDefs, cfg)
+end
+
+-- The fleet power a fight needs. A sea's boss: every slot of the sea's
+-- class holding the weakest common of that sea that fits it (any set of
+-- the sea's commons filling the slots passes).
+function Boss.requiredPower(def, cfg, itemDefs): number
+	if def.requiredPower ~= nil then
+		return def.requiredPower
+	end
+	local weakest: { [string]: number } = {}
+	for _, item in itemDefs do
+		if item.seaId == def.seaId and item.rarity == "common" and not item.future then
+			local current = weakest[item.kind]
+			if current == nil or item.power < current then
+				weakest[item.kind] = item.power
+			end
+		end
+	end
+	local class = cfg.shipClasses[Ships.classForSea(def.seaId, cfg)]
+	local total = 0
+	for kind, count in class.slots do
+		total += count * (weakest[kind] or 0)
+	end
+	return total
+end
+
+-- The first win's chest as a keyed reward bundle (granted once).
 function Boss.reward(bossId: string, def, cfg)
 	local chest = def.chest
+	if chest == nil then
+		local income = Economy.incomePerMinute(def.seaId, cfg)
+		return {
+			kind = "bundle",
+			key = `boss_{bossId}`,
+			rewards = {
+				{ kind = "coins", amount = cfg.voyage.offVoyageChestMinutes * income },
+				{ kind = "poolItem", rarity = cfg.bossRules.firstWinRarity },
+			},
+		}
+	end
 	local rewards = {
 		{ kind = "coins", amount = chest.coinsSeaMinutes * Economy.incomePerMinute(chest.coinsSea, cfg) },
 	}
@@ -45,6 +123,11 @@ function Boss.reward(bossId: string, def, cfg)
 	return { kind = "bundle", key = `boss_{bossId}`, rewards = rewards }
 end
 
+-- A repeat win's small chest: repeatIncomeMinutes M of the boss's sea.
+function Boss.repeatReward(def, cfg)
+	return { kind = "coins", amount = cfg.bossRules.repeatIncomeMinutes * Economy.incomePerMinute(def.seaId, cfg) }
+end
+
 -- What the client animates: per-volley damage adding up to the boss's hp.
 function Boss.battle(def): { seconds: number, hp: number, volleys: { number } }
 	local volleys = {}
@@ -57,23 +140,43 @@ function Boss.battle(def): { seconds: number, hp: number, volleys: { number } }
 	return { seconds = def.battleSeconds, hp = def.hp, volleys = volleys }
 end
 
-function Boss.fight(data, bossId: string, cfg, itemDefs): (boolean, any, boolean?)
+-- Boss_Fight. A sea's boss, once beaten, can be fought once a UTC day
+-- (`now` = os.time()); a second fight that day rests (no strike). The
+-- caller grants the returned reward in the same profile update.
+function Boss.fight(data, bossId: string, cfg, itemDefs, now: number): (boolean, any, boolean?)
 	local def = cfg.bosses[bossId]
 	if def == nil then
 		return false, "unknown_boss", true
 	end
 	local status = Boss.status(data, bossId)
-	if status == "defeated" then
-		return false, "already_defeated"
-	elseif status ~= "available" then
+	if status == "locked" then
 		return false, "boss_not_available", true
 	end
-	local power = Items.fleetPower(data, itemDefs, cfg)
-	if power < def.requiredPower then
+	local repeatWin = status == "defeated"
+	if repeatWin then
+		if def.seaId == nil then
+			return false, "already_defeated"
+		end
+		if (data.bossDays[bossId] or -1) >= Boss.dayOf(now) then
+			return false, "boss_rested"
+		end
+	end
+	local power = Boss.effectivePower(data, cfg, itemDefs)
+	if power < Boss.requiredPower(def, cfg, itemDefs) then
 		return false, "not_enough_power"
 	end
 	data.bosses[bossId] = "defeated"
-	return true, { bossId = bossId, power = power, battle = Boss.battle(def), reward = Boss.reward(bossId, def, cfg) }
+	if def.seaId ~= nil then
+		data.bossDays[bossId] = Boss.dayOf(now)
+	end
+	return true,
+		{
+			bossId = bossId,
+			power = power,
+			battle = Boss.battle(def),
+			repeatWin = repeatWin,
+			reward = if repeatWin then Boss.repeatReward(def, cfg) else Boss.reward(bossId, def, cfg),
+		}
 end
 
 return Boss

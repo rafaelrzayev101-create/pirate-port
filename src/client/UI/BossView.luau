@@ -1,15 +1,19 @@
--- The Old Crab on screen (GAME_DESIGN §6, SPEC_ENGAGEMENT §2 at 5:00):
--- it surfaces by the player's pier with a fleet-power bar; one press of
--- "В бой" starts a short auto-battle -- cannon volleys, damage numbers,
--- an hp bar -- then the crab sinks and its chest is shown. With too little
--- power the button explains the shortfall instead (no losing).
+-- The bosses on screen (GAME_DESIGN §6): the Old Crab of the first
+-- minutes (SPEC_ENGAGEMENT §2 at 5:00) and the bosses of seas 2-7 (owner's
+-- answer 7). The one shown is the crab while it waits, else the lowest
+-- sea's open boss not yet beaten, else the first beaten one ready for its
+-- daily repeat. It surfaces by the player's pier with a fleet-power bar
+-- (the requirement rounded up); one press of "В бой" starts a short
+-- auto-battle -- cannon volleys, damage numbers, an hp bar -- then it
+-- sinks and its chest is shown. With too little power the button explains
+-- the shortfall instead (no losing).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Items = require(Shared.logic.Items)
+local Boss = require(Shared.logic.Boss)
 local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -25,10 +29,12 @@ local make = Build.make
 
 local BossView = {}
 
-local BOSS_ID = "old_crab"
+local CRAB_ID = "old_crab"
 local SHELL = Theme.world.crabShell
 
 local localPlayer = Players.LocalPlayer
+-- The boss on screen and its model.
+local shownId: string? = nil
 local crab: Model? = nil
 local barFill: Frame
 local barText: TextLabel
@@ -69,6 +75,79 @@ local function ball(model: Model, name: string, size: number, offset: CFrame, co
 	})
 end
 
+-- The bar and name over a boss's body.
+local function addBar(model: Model, body: BasePart, bossId: string, color: Color3, height: number)
+	barFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.green }, { Build.corner(6) })
+	barText = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = Theme.font,
+		TextScaled = true,
+		TextColor3 = Theme.text,
+		ZIndex = 2,
+	}, { make("UIStroke", { Thickness = 1.5 }) })
+	make("BillboardGui", {
+		Name = "Bar",
+		Size = UDim2.fromOffset(220, 64),
+		StudsOffset = Vector3.new(0, height, 0),
+		AlwaysOnTop = true,
+		LightInfluence = 0,
+		Adornee = body,
+		Parent = model,
+	}, {
+		make("TextLabel", {
+			Size = UDim2.fromScale(1, 0.5),
+			BackgroundTransparency = 1,
+			Font = Theme.font,
+			TextScaled = true,
+			TextColor3 = color,
+			Text = Strings.bosses.names[bossId],
+		}, { make("UIStroke", { Thickness = 2 }) }),
+		make("Frame", {
+			Position = UDim2.fromScale(0, 0.56),
+			Size = UDim2.fromScale(1, 0.4),
+			BackgroundColor3 = Theme.track,
+		}, { Build.corner(6), barFill, barText }),
+	})
+end
+
+-- A sea's boss from simple parts (Theme.world.bosses): a body, fins, a
+-- crest and eyes, its body centred on `pivot`.
+local function buildSeaBoss(pivot: CFrame, bossId: string): Model
+	local look = Theme.world.bosses[bossId] or { color = SHELL, size = 10 }
+	local size, color = look.size, look.color
+	local model = Instance.new("Model")
+	model.Name = "Boss"
+	local body = ball(model, "Body", size, pivot, color)
+	for _, side in { -1, 1 } do
+		ball(
+			model,
+			"Fin",
+			size * 0.4,
+			pivot * CFrame.new(side * size * 0.6, 0, size * 0.15),
+			color:Lerp(Theme.black, 0.25)
+		)
+		ball(
+			model,
+			"Eye",
+			size * 0.16,
+			pivot * CFrame.new(side * size * 0.18, size * 0.32, size * 0.38),
+			Theme.world.eye
+		)
+		ball(
+			model,
+			"Pupil",
+			size * 0.07,
+			pivot * CFrame.new(side * size * 0.18, size * 0.33, size * 0.45),
+			Theme.world.pupil
+		)
+	end
+	ball(model, "Crest", size * 0.35, pivot * CFrame.new(0, size * 0.5, -size * 0.1), color:Lerp(Theme.gold, 0.4))
+	model.PrimaryPart = body
+	addBar(model, body, bossId, color, size * 0.6 + 4)
+	return model
+end
+
 -- A crab from simple parts, its body centred on `pivot`.
 local function buildCrab(pivot: CFrame): Model
 	local model = Instance.new("Model")
@@ -95,59 +174,57 @@ local function buildCrab(pivot: CFrame): Model
 		end
 	end
 	model.PrimaryPart = body
-
-	barFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.green }, { Build.corner(6) })
-	barText = make("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Font = Theme.font,
-		TextScaled = true,
-		TextColor3 = Theme.text,
-		ZIndex = 2,
-	}, { make("UIStroke", { Thickness = 1.5 }) })
-	make("BillboardGui", {
-		Name = "Bar",
-		Size = UDim2.fromOffset(220, 64),
-		StudsOffset = Vector3.new(0, 10, 0),
-		AlwaysOnTop = true,
-		LightInfluence = 0,
-		Adornee = body,
-		Parent = model,
-	}, {
-		make("TextLabel", {
-			Size = UDim2.fromScale(1, 0.5),
-			BackgroundTransparency = 1,
-			Font = Theme.font,
-			TextScaled = true,
-			TextColor3 = SHELL,
-			Text = Strings.bosses.names[BOSS_ID],
-		}, { make("UIStroke", { Thickness = 2 }) }),
-		make("Frame", {
-			Position = UDim2.fromScale(0, 0.56),
-			Size = UDim2.fromScale(1, 0.4),
-			BackgroundColor3 = Theme.track,
-		}, { Build.corner(6), barFill, barText }),
-	})
+	addBar(model, body, CRAB_ID, SHELL, 10)
 	return model
 end
 
 local function fleetPower(): number
 	local data = State.data
-	return if data ~= nil then Items.fleetPower(data, items, config) else 0
+	return if data ~= nil then Boss.effectivePower(data, config, items) else 0
+end
+
+local function required(bossId: string): number
+	return Boss.requiredPower(config.bosses[bossId], config, items)
 end
 
 local function showPowerBar()
-	if crab == nil or fighting then
+	if crab == nil or fighting or shownId == nil then
 		return
 	end
-	local required = config.bosses[BOSS_ID].requiredPower
+	local need = required(shownId)
 	local power = fleetPower()
-	barFill.Size = UDim2.fromScale(math.clamp(power / required, 0, 1), 1)
-	barFill.BackgroundColor3 = if power >= required then Theme.green else Theme.red
-	barText.Text = string.format(Strings.bosses.power, NumberFormat.short(power), NumberFormat.short(required))
+	barFill.Size = UDim2.fromScale(math.clamp(power / need, 0, 1), 1)
+	barFill.BackgroundColor3 = if power >= need then Theme.green else Theme.red
+	-- The requirement rounded up: a shortfall never reads as "162K / 162K".
+	barText.Text = string.format(Strings.bosses.power, NumberFormat.short(power), NumberFormat.shortUp(need))
 end
 
-local function surface()
+-- The boss to show now, or nil: the crab while it waits, else the lowest
+-- sea's open boss, else the first beaten one ready for its daily repeat.
+local function bossToShow(data): string?
+	if data == nil or data.bosses == nil then
+		return nil
+	end
+	if data.bosses[CRAB_ID] == "available" then
+		return CRAB_ID
+	end
+	local open, again = nil, nil
+	local openSea, againSea = math.huge, math.huge
+	local today = Boss.dayOf(State.serverNow())
+	for bossId, def in config.bosses do
+		if def.seaId ~= nil then
+			local status = Boss.status(data, bossId)
+			if status == "available" and def.seaId < openSea then
+				open, openSea = bossId, def.seaId
+			elseif status == "defeated" and ((data.bossDays or {})[bossId] or -1) < today and def.seaId < againSea then
+				again, againSea = bossId, def.seaId
+			end
+		end
+	end
+	return open or again
+end
+
+local function surface(bossId: string)
 	if crab ~= nil then
 		return
 	end
@@ -155,7 +232,9 @@ local function surface()
 	if spot == nil then
 		return
 	end
-	local model = buildCrab(spot.CFrame * CFrame.new(0, -8, 0))
+	shownId = bossId
+	local pivot = spot.CFrame * CFrame.new(0, -8, 0)
+	local model = if bossId == CRAB_ID then buildCrab(pivot) else buildSeaBoss(pivot, bossId)
 	model.Parent = workspace
 	crab = model
 	local risen = spot.CFrame * CFrame.new(0, 1.5, 0)
@@ -168,18 +247,25 @@ local function surface()
 	showPowerBar()
 end
 
+-- Until when a sunk boss is still going down (os.clock): the next one
+-- surfaces after it, so two models never meet at the boss spot.
+local SINK_SECONDS = 1.4
+local sinkingUntil = 0
+
 local function sink()
 	local model = crab
 	crab = nil
 	if model == nil then
 		return
 	end
+	sinkingUntil = os.clock() + SINK_SECONDS
 	local value = Instance.new("CFrameValue")
 	value.Value = model:GetPivot()
 	value.Changed:Connect(function(cframe)
 		model:PivotTo(cframe)
 	end)
-	local tween = TweenService:Create(value, TweenInfo.new(1.4), { Value = model:GetPivot() * CFrame.new(0, -12, 0) })
+	local tween =
+		TweenService:Create(value, TweenInfo.new(SINK_SECONDS), { Value = model:GetPivot() * CFrame.new(0, -12, 0) })
 	tween.Completed:Once(function()
 		model:Destroy()
 	end)
@@ -235,8 +321,12 @@ end
 
 local function playBattle(event: { [string]: any })
 	local model = crab
-	if model == nil then
-		surface()
+	if model == nil or shownId ~= event.bossId then
+		if model ~= nil then
+			model:Destroy()
+			crab = nil
+		end
+		surface(event.bossId)
 		model = crab
 	end
 	fighting = true
@@ -264,37 +354,55 @@ local function playBattle(event: { [string]: any })
 	pendingFight = false
 	Juice.play("fanfare")
 	Juice.flash(Theme.gold, 0.5)
-	Juice.toast(Strings.bosses.won)
+	local name = Strings.bosses.names[event.bossId] or ""
+	Juice.toast(
+		if event.bossId == CRAB_ID
+			then Strings.bosses.won
+			elseif event.repeatWin then string.format(Strings.bosses.wonAgain, name)
+			else string.format(Strings.bosses.wonSea, name)
+	)
 	sink()
 	ChestReveal.queue(event.chest, event.parts or {}, 1.2)
 end
 
 local function refresh()
-	local data = State.data
-	local available = data ~= nil and data.bosses ~= nil and data.bosses[BOSS_ID] == "available"
-	if available and not fighting then
-		surface()
+	if fighting or pendingFight then
+		return
+	end
+	local want = bossToShow(State.data)
+	if crab ~= nil and shownId ~= want then
+		sink()
+	end
+	if want ~= nil and crab == nil and os.clock() < sinkingUntil then
+		fightButton.Visible = false
+		task.delay(sinkingUntil - os.clock() + 0.05, refresh)
+		return
+	end
+	if want ~= nil then
+		surface(want)
 		fightButton.Visible = true
 		showPowerBar()
-	elseif not fighting and not pendingFight then
+	else
 		fightButton.Visible = false
-		if crab ~= nil and data ~= nil and data.bosses[BOSS_ID] ~= "available" then
-			sink()
-		end
 	end
 end
 
--- Whether the crab fight is playing.
+-- Whether a boss fight is playing.
 function BossView.isFighting(): boolean
 	return fighting
 end
 
 function BossView.init()
 	fightButton = Hud.addAction("Fight", Strings.bosses.fight, 0, function()
-		local required = config.bosses[BOSS_ID].requiredPower
+		local bossId = shownId
+		if bossId == nil then
+			return
+		end
 		local power = fleetPower()
-		if power < required then
-			Juice.toast(string.format(Strings.bosses.shortfall, NumberFormat.short(required - power)))
+		local need = required(bossId)
+		if power < need then
+			local text = if bossId == CRAB_ID then Strings.bosses.shortfall else Strings.bosses.shortfallSea
+			Juice.toast(string.format(text, NumberFormat.shortUp(need - power)))
 			return
 		end
 		Juice.play("click")
@@ -305,7 +413,7 @@ function BossView.init()
 				refresh()
 			end
 		end)
-		State.send("Boss_Fight", BOSS_ID)
+		State.send("Boss_Fight", bossId)
 	end, "fight")
 	fightButton.BackgroundColor3 = Theme.red
 	fightButton.Visible = false
@@ -314,7 +422,11 @@ function BossView.init()
 	State.onEvent(function(event)
 		if event.kind == "boss_available" then
 			Juice.play("chord", 0.8)
-			Juice.toast(Strings.bosses.appeared)
+			Juice.toast(
+				if event.bossId == CRAB_ID
+					then Strings.bosses.appeared
+					else string.format(Strings.bosses.appearedSea, Strings.bosses.names[event.bossId] or "")
+			)
 		elseif event.kind == "boss_fight" then
 			task.spawn(playBattle, event)
 		end

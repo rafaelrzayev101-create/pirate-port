@@ -432,9 +432,15 @@ function Ftue.simulate(opts: Options)
 			marks.dockAt = t
 			player.sendAt.ship_2 = t + delay
 		end
-		if Boss.status(data, "old_crab") == "locked" and Boss.shouldOpen(data, cfg.bosses.old_crab) then
+		if Boss.status(data, "old_crab") == "locked" and Boss.shouldOpen(data, cfg.bosses.old_crab, cfg) then
 			data.bosses.old_crab = "available"
 			marks.crabOpenAt = t
+		end
+		-- The bosses of seas 2-7 (commit E): none may open before 10:00.
+		for bossId, def in cfg.bosses do
+			if def.seaId ~= nil and t < cfg.ftue.quietEvents.untilSeconds and Boss.shouldOpen(data, def, cfg) then
+				marks.seaBossEarly = marks.seaBossEarly or bossId
+			end
 		end
 
 		-- Boats: claim on return, send again, sell after the conveyor.
@@ -513,7 +519,7 @@ function Ftue.simulate(opts: Options)
 			if marks.powerAtCrab == nil then
 				marks.powerAtCrab = Items.fleetPower(data, items, cfg)
 			end
-			local ok, result = Boss.fight(data, "old_crab", cfg, items)
+			local ok, result = Boss.fight(data, "old_crab", cfg, items, T0 + t)
 			if ok then
 				marks.fightAt = t
 				marks.fleetPower = result.power
@@ -632,6 +638,8 @@ function Ftue.distribution(opts: Options, seeds: number)
 		-- whose gates 2 and 3 both marked theirs.
 		seaEventsEarly = 0,
 		seaEventsMarked = 0,
+		-- Players for whom a sea's boss could open before 10:00 (must stay 0).
+		seaBossesEarly = 0,
 		players = 0,
 	}
 	-- Owner's invariant: the least "after / before" income ratio of each
@@ -661,6 +669,9 @@ function Ftue.distribution(opts: Options, seeds: number)
 			end
 			if result.marks.seaEventsMarked == 2 then
 				out.seaEventsMarked += 1
+			end
+			if result.marks.seaBossEarly ~= nil then
+				out.seaBossesEarly += 1
 			end
 			for key in income do
 				local event = result.marks[key]
@@ -821,6 +832,7 @@ function Ftue.run()
 	-- A sea's first-entry event (stage 3 plan, part 3, decision 2): gates
 	-- 2 and 3 mark theirs, none comes before 10:00.
 	local seaEventsOk = current.seaEventsEarly == 0 and current.seaEventsMarked == current.players
+	local seaBossesOk = current.seaBossesEarly == 0
 	-- Whatever the luck (the greedy run is one seed): the egg's upper bound
 	-- (every find in an empty slot, Budget.eggGain) against the SPEC §1
 	-- threshold c / G of the gate after it -- sea 2 with one boat; sea 3 on
@@ -961,6 +973,13 @@ function Ftue.run()
 			current.seaEventsMarked,
 			current.players,
 			verdict(seaEventsOk)
+		),
+		string.format(
+			"| Bosses of seas 2-7 open before %d:00 (players) | %d of %d | 0 | %s |",
+			config.ftue.quietEvents.untilSeconds // 60,
+			current.seaBossesEarly,
+			current.players,
+			verdict(seaBossesOk)
 		),
 		string.format(
 			"| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 %.2f%% vs %.1f%%; sea 3 %.2f%% vs %.1f%% (on the sloop, %.0f%% of the fleet's coins) | below | %s |",
@@ -1294,6 +1313,7 @@ function Ftue.run()
 		and incomeOk
 		and eggOk
 		and seaEventsOk
+		and seaBossesOk
 		and boundOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")

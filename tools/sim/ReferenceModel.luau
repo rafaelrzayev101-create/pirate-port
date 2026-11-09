@@ -64,10 +64,16 @@ local Items = require("../../src/shared/logic/Items")
 local EggShop = require("../../src/shared/logic/EggShop")
 local Eggs = require("../../src/shared/logic/Eggs")
 local Rewards = require("../../src/shared/logic/Rewards")
+local Boss = require("../../src/shared/logic/Boss")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
 
 local ReferenceModel = {}
+
+-- The scenario's gate 2 (3:01, reports/stage2_ftue.md): the reference's
+-- sea 1 runs longer without ftueBoost, so clocks the game sets from the
+-- first minutes (the sea-2 boss's 11:00) move by its lag behind this.
+ReferenceModel.SCENARIO_GATE2_SECONDS = 181
 
 export type CostFn = (level: number, seaIndex: number) -> number
 
@@ -86,6 +92,7 @@ export type Options = {
 	scenarioGate2Seconds: number?, -- the scenario's gate 2, for "fromQuiet"
 	giftRng: any?, -- the gift chest's generator (tests); default an LCG per trajectory
 	buyEggs: boolean?, -- the basic egg of the furthest sea in the purchase list; default true
+	bosses: boolean?, -- the bosses of seas 2-7 (commit E); default true
 	items: { [string]: any }?, -- item definitions (tests); default src/shared/data/items
 	eggs: { [string]: any }?, -- egg definitions (tests); default src/shared/data/eggs
 	maxMinutes: number?, -- a trajectory stops after this much play
@@ -257,6 +264,59 @@ function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boo
 	return changed, touched
 end
 
+-- An egg's expected rise of the fleet's power (the bosses, commit E): each
+-- pool item by the rarity shares at the player's luck, the golden drop as
+-- a gold copy, put where «Надеть» would rank it (Items.slotFor), its power
+-- over the item it would replace.
+function ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, now: number): number
+	local gain = 0
+	local luck = EggShop.luck(data, now, cfg, itemDefs)
+	local shares = Eggs.rarityProbabilities(cfg.eggs.chances[egg.tier], luck, cfg.eggs.rarityOrder)
+	local golden = cfg.eggs.goldenItemChance
+	for rarity, share in shares do
+		local list = egg.pool[rarity]
+		if list ~= nil and #list > 0 then
+			for _, itemId in list do
+				for _, case in { { "normal", 1 - golden }, { "gold", golden } } do
+					local variant, weight = case[1], case[2]
+					local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+					if shipId ~= nil and slotId ~= nil then
+						local current = data.ships[shipId].equipped[slotId]
+						local before = if current ~= nil and itemDefs[current.id] ~= nil
+							then Items.power(itemDefs[current.id], current.variant, cfg)
+							else 0
+						local after = Items.power(itemDefs[itemId], variant, cfg)
+						gain += share / #list * weight * math.max(0, after - before)
+					end
+				end
+			end
+		end
+	end
+	return gain
+end
+
+-- Whether a find in the hold that waits for a ship at sea (`waiting`, the
+-- ids «Надеть» ranks for a slot) would raise the fleet's power once worn.
+function ReferenceModel.waitingRaisesPower(data, waiting: { [string]: boolean }, cfg, itemDefs): boolean
+	for itemId in waiting do
+		for _, variant in Items.VARIANTS do
+			if Items.count(data, itemId, variant) > 0 then
+				local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+				if shipId ~= nil and slotId ~= nil then
+					local current = data.ships[shipId].equipped[slotId]
+					local before = if current ~= nil and itemDefs[current.id] ~= nil
+						then Items.power(itemDefs[current.id], current.variant, cfg)
+						else 0
+					if Items.power(itemDefs[itemId], variant, cfg) > before then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- An egg's expected rise of the fleet's income, relative to `income()`
 -- (SPEC_SYSTEMS §1: "for an egg, the expected gain"): each pool item by
 -- the rarity shares at the player's luck (uniform inside a rarity, the
@@ -322,6 +382,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local itemDefs = opts.items or itemsData
 	local eggDefs = opts.eggs or eggsData
 	local buyEggs = opts.buyEggs ~= false
+	local fightBosses = opts.bosses ~= false
 	local data = ProfileSchema.template()
 	data.upgrades = upgrades
 	data.seaUnlocked = 1
@@ -380,6 +441,14 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- Hold copies «Надеть» or a merge would still take at a gate (the
 		-- model's own check: 0 when every find is handled).
 		missedAtGate = 0,
+		-- The bosses of seas 2-7 (commit E): their coins by the sea they
+		-- came in, the minute of each first win after its sea's gate,
+		-- whether each boss opened before the next gate, eggs bought for
+		-- the bosses by sea.
+		bossValue = {},
+		bossWinMinute = {},
+		bossOpenBeforeGate = {},
+		bossEggs = {},
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
@@ -599,6 +668,64 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		end
 	end
 
+	-- When a sea's boss opens, as the game's Boss.openAt, with the sea-2
+	-- boss's floor (11:00 of the scenario's clock) moved by the reference's
+	-- sea-1 lag behind the scenario's gate 2.
+	local function bossOpenAt(def): number?
+		return Boss.openAt(data, def, cfg, math.max(0, (gate2At or 0) - ReferenceModel.SCENARIO_GATE2_SECONDS))
+	end
+	local bossesBeaten: { [string]: boolean } = {}
+	-- The lowest open boss not beaten yet, or nil.
+	local function openBoss(): (string?, any)
+		local found, foundDef = nil, nil
+		for bossId, def in cfg.bosses do
+			if def.seaId ~= nil and not bossesBeaten[bossId] and (foundDef == nil or def.seaId < foundDef.seaId) then
+				local at = bossOpenAt(def)
+				if at ~= nil and t >= at then
+					found, foundDef = bossId, def
+				end
+			end
+		end
+		return found, foundDef
+	end
+	-- Every open boss the fleet is strong enough for: its first win (coins
+	-- V = 10 M of its sea and a rare find of it, worn). One day: no repeats.
+	local function fightBossesNow()
+		if not fightBosses then
+			return
+		end
+		while true do
+			local bossId, def = openBoss()
+			if bossId == nil then
+				return
+			end
+			if Boss.effectivePower(data, cfg, itemDefs) < Boss.requiredPower(def, cfg, itemDefs) then
+				return
+			end
+			bossesBeaten[bossId] = true
+			note(`boss {bossId}`)
+			local m = data.seaUnlocked
+			-- The game's chest (Boss.reward): its coins to the reference's
+			-- own count, its find granted and worn.
+			local value = 0
+			for _, part in Boss.reward(bossId, def, cfg).rewards do
+				if part.kind == "coins" then
+					value += part.amount
+				else
+					local _, granted = Rewards.grant(data, part, ctxAt(def.seaId))
+					for _, given in granted do
+						mergeAndEquip(given.itemId)
+					end
+				end
+			end
+			coins += value
+			result.bossValue[m] = (result.bossValue[m] or 0) + value
+			result.income[m] = (result.income[m] or 0) + value
+			local entered = data.stats.seaEnteredAt[Boss.enteredKey(def.seaId)]
+			result.bossWinMinute[def.seaId] = (t - entered) / 60
+		end
+	end
+
 	local function checkGate()
 		while data.seaUnlocked <= opts.lastSea do
 			local m = data.seaUnlocked
@@ -629,8 +756,15 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 					end
 				end
 			end
+			-- Whether sea m's boss had opened by its next gate.
+			local seaBoss = cfg.seas[m].bossId and cfg.bosses[cfg.seas[m].bossId]
+			if seaBoss ~= nil then
+				local opens = bossOpenAt(seaBoss)
+				result.bossOpenBeforeGate[m] = opens ~= nil and opens <= t
+			end
 			local boostBefore = saleBoost()
 			data.seaUnlocked = m + 1
+			data.stats.seaEnteredAt[Boss.enteredKey(m + 1)] = t
 			SeaEvents.markReady(data, m + 1, cfg)
 			grantSeaEvent()
 			local after = income()
@@ -667,6 +801,19 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			eggCache = { version = equipVersion, eggId = egg.id, luck = luck, rel = rel }
 		end
 		return eggCache.rel
+	end
+	local powerCache = { version = -1, eggId = "", luck = 0, gain = 0 }
+	local function eggPower(egg): number
+		local luck = EggShop.luck(data, t, cfg, itemDefs)
+		if powerCache.version ~= equipVersion or powerCache.eggId ~= egg.id or powerCache.luck ~= luck then
+			powerCache = {
+				version = equipVersion,
+				eggId = egg.id,
+				luck = luck,
+				gain = ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, t),
+			}
+		end
+		return powerCache.gain
 	end
 	local function spent(m: number, kind: string, cost: number)
 		local entry = result.spend[m]
@@ -735,6 +882,36 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 							best = { kind = "egg", cost = price, gain = gain, arg = egg }
 						end
 					end
+					-- An egg for an open boss (commit E): one purchase of the N
+					-- eggs that reach its requirement, paid back by its coins;
+					-- bought one egg at a time while that purchase passes.
+					-- Not while a find in the hold that raises the power waits
+					-- for a ship at sea: the power is counted from what is worn,
+					-- and each egg would look as short as the last.
+					local bossId, def = openBoss()
+					if
+						fightBosses
+						and bossId ~= nil
+						and coins >= price
+						and not ReferenceModel.waitingRaisesPower(data, waiting, cfg, itemDefs)
+					then
+						local need = Boss.requiredPower(def, cfg, itemDefs)
+						local power = Boss.effectivePower(data, cfg, itemDefs)
+						local per = eggPower(egg)
+						if power < need and per > 0 then
+							local n = math.ceil((need - power) / per)
+							local paid = 0
+							for _, part in Boss.reward(bossId, def, cfg).rewards do
+								if part.kind == "coins" then
+									paid += part.amount
+								end
+							end
+							local gain = oldTime - (remaining + n * price - paid) / (inc + n * d)
+							if gain > 0 and (best == nil or gain > best.gain) then
+								best = { kind = "bossEgg", cost = price, gain = gain, arg = egg }
+							end
+						end
+					end
 				end
 			end
 			local target = Ships.classForSea(m, cfg)
@@ -763,11 +940,15 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			elseif best.kind == "speed" then
 				best.arg.speed += 1
 				spent(m, "levels", best.cost)
-			elseif best.kind == "egg" then
+			elseif best.kind == "egg" or best.kind == "bossEgg" then
 				note(`egg {best.arg.id}`)
 				spent(m, "eggs", best.cost)
 				result.eggsBought[m] = (result.eggsBought[m] or 0) + 1
+				if best.kind == "bossEgg" then
+					result.bossEggs[m] = (result.bossEggs[m] or 0) + 1
+				end
 				openEggs(best.arg.id, 1)
+				fightBossesNow()
 			else
 				best.arg.class = target
 				equipVersion += 1
@@ -851,12 +1032,14 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			data.stats.playSeconds = t
 			grantGift()
 			sellDue()
+			fightBossesNow()
 			checkGate()
 			tryPurchases(nil)
 		elseif saleAt <= nextAt then
 			t = math.max(t, saleAt)
 			data.stats.playSeconds = t
 			sellDue()
+			fightBossesNow()
 			checkGate()
 			tryPurchases(nil)
 		else
@@ -905,6 +1088,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			equipHold()
 			grantSeaEvent()
 			sellDue()
+			fightBossesNow()
 			checkGate()
 			tryPurchases(ship)
 			depart(ship)
@@ -963,6 +1147,10 @@ function ReferenceModel.run(opts: Options): {
 			income = result.income,
 			eggsOpened = result.eggsOpened,
 			eggsOpenedBySea = result.eggsOpenedBySea,
+			bossValue = result.bossValue,
+			bossWinMinute = result.bossWinMinute,
+			bossOpenBeforeGate = result.bossOpenBeforeGate,
+			bossEggs = result.bossEggs,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,
 			spend = result.spend,

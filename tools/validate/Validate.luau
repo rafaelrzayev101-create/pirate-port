@@ -11,6 +11,7 @@ local icons = require("../../src/shared/data/icons")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local Voyage = require("../../src/shared/logic/Voyage")
 local Budget = require("../../src/shared/logic/Budget")
+local Boss = require("../../src/shared/logic/Boss")
 
 local Validate = {}
 
@@ -564,6 +565,80 @@ function Validate.run(): { string }
 			elseif type(reward.durationMinutes) ~= "number" or reward.durationMinutes <= 0 or reward.departures then
 				problem(`{where}: boost needs durationMinutes`)
 			end
+		end
+	end
+
+	-- Bosses (GAME_DESIGN §6; owner's answer 7): every sea 2 up to the
+	-- launch's last has one boss of its own, named, with a chest title; the
+	-- battle lasts 3-5 s; the requirement is a whole number above 0; no
+	-- boss can open in the first ten minutes; the first win's find exists
+	-- in the sea's basic egg pool.
+	local rules = config.bossRules
+	if type(rules) ~= "table" or type(rules.openAfterSeaTimes) ~= "number" or rules.openAfterSeaTimes <= 0 then
+		problem("bossRules.openAfterSeaTimes must be a number above 0")
+	elseif not isRarity(rules.firstWinRarity) then
+		problem("bossRules.firstWinRarity must be a rarity")
+	elseif type(rules.repeatIncomeMinutes) ~= "number" or rules.repeatIncomeMinutes <= 0 then
+		problem("bossRules.repeatIncomeMinutes must be a number above 0")
+	else
+		-- A goal bar's short name is for a real boss: a mistyped key would
+		-- fall back to the long name, 12 px on a phone (commit E).
+		for bossId, name in strings.bosses.goalNames or {} do
+			if config.bosses[bossId] == nil then
+				problem(`strings.bosses.goalNames.{bossId}: not a boss in config.bosses`)
+			elseif type(name) ~= "string" or name == "" then
+				problem(`strings.bosses.goalNames.{bossId}: must be a name`)
+			end
+		end
+		local bossSea = {}
+		for bossId, def in config.bosses do
+			local where = `bosses.{bossId}`
+			if strings.bosses.names[bossId] == nil then
+				problem(`{where}: no name in strings.bosses.names`)
+			end
+			if strings.chests.names[`{bossId}_chest`] == nil then
+				problem(`{where}: no chest title strings.chests.names.{bossId}_chest`)
+			end
+			for _, field in { "hp", "volleys" } do
+				local value = def[field]
+				if type(value) ~= "number" or value < 1 or value % 1 ~= 0 then
+					problem(`{where}: {field} must be a whole number >= 1`)
+				end
+			end
+			if type(def.battleSeconds) ~= "number" or def.battleSeconds < 3 or def.battleSeconds > 5 then
+				problem(`{where}: battleSeconds must be 3-5 (owner's answer 7)`)
+			end
+			if def.seaId ~= nil then
+				bossSea[bossId] = def.seaId
+				local sea = config.seas[def.seaId]
+				if sea == nil or sea.bossId ~= bossId then
+					problem(`{where}: seas[{tostring(def.seaId)}].bossId is not {bossId}`)
+				else
+					local need = Boss.requiredPower(def, config, items)
+					if need <= 0 or need % 1 ~= 0 then
+						problem(`{where}: requirement {need} must be a whole number above 0`)
+					end
+					local minutes = config.seas[def.seaId + 1] and config.seas[def.seaId + 1].gateTimeMinutesRef
+					local earliest = math.max(def.notBeforeSeconds or 0, rules.openAfterSeaTimes * (minutes or 0) * 60)
+					if earliest < config.ftue.quietEvents.untilSeconds then
+						problem(`{where}: could open at {earliest} s of play, inside the first ten minutes`)
+					end
+					local egg = eggs[`egg_s{def.seaId}_basic`]
+					local pool = egg and egg.pool[rules.firstWinRarity]
+					if pool == nil or #pool == 0 then
+						problem(`{where}: the sea's basic egg has no {rules.firstWinRarity} find for the first win`)
+					end
+				end
+			end
+		end
+		for seaId = 2, math.min(config.launchLastSea, #config.seas) do
+			local bossId = config.seas[seaId].bossId
+			if bossId == nil or bossSea[bossId] ~= seaId then
+				problem(`seas[{seaId}]: no boss of its own (bossId)`)
+			end
+		end
+		if strings.chests.names.boss_repeat_chest == nil then
+			problem("no chest title strings.chests.names.boss_repeat_chest")
 		end
 	end
 

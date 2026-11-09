@@ -27,12 +27,12 @@ end
 
 t:test("the crab opens at 5:00 of play, only after the second dock", function()
 	local data = atFiveMinutes()
-	Testkit.expectTrue(Boss.shouldOpen(data, CRAB))
+	Testkit.expectTrue(Boss.shouldOpen(data, CRAB, config))
 	data.stats.playSeconds = CRAB.availableAtSeconds - 1
-	Testkit.expectTrue(not Boss.shouldOpen(data, CRAB))
+	Testkit.expectTrue(not Boss.shouldOpen(data, CRAB, config))
 	local noDock = atFiveMinutes()
 	noDock.docks = 1
-	Testkit.expectTrue(not Boss.shouldOpen(noDock, CRAB))
+	Testkit.expectTrue(not Boss.shouldOpen(noDock, CRAB, config))
 end)
 
 t:test("the free egg's rare find of sea 1 beats the crab: 5, a cannon 10 (owner's answer 4)", function()
@@ -44,7 +44,7 @@ t:test("the free egg's rare find of sea 1 beats the crab: 5, a cannon 10 (owner'
 	local data = atFiveMinutes()
 	data.ships.ship_1.equipped.mast_1 = { id = "mast_spruce_carved", variant = "normal" }
 	data.bosses.old_crab = "available"
-	local ok, result = Boss.fight(data, "old_crab", config, items)
+	local ok, result = Boss.fight(data, "old_crab", config, items, 1_800_000_000)
 	Testkit.expectTrue(ok, tostring(result))
 end)
 
@@ -58,14 +58,14 @@ end)
 
 t:test("fighting a locked boss is invalid; too little power is a refusal that changes nothing", function()
 	local locked = withRareFind(atFiveMinutes())
-	local ok, reason, invalid = Boss.fight(locked, "old_crab", config, items)
+	local ok, reason, invalid = Boss.fight(locked, "old_crab", config, items, 1_800_000_000)
 	Testkit.expectEqual(ok, false)
 	Testkit.expectEqual(reason, "boss_not_available")
 	Testkit.expectTrue(invalid == true)
 
 	local weak = atFiveMinutes()
 	weak.bosses.old_crab = "available"
-	local ok2, reason2, invalid2 = Boss.fight(weak, "old_crab", config, items)
+	local ok2, reason2, invalid2 = Boss.fight(weak, "old_crab", config, items, 1_800_000_000)
 	Testkit.expectEqual(ok2, false)
 	Testkit.expectEqual(reason2, "not_enough_power")
 	Testkit.expectTrue(not invalid2)
@@ -75,7 +75,7 @@ end)
 t:test("a won fight: defeated once, volleys add up to hp, the chest is 2 boards and 833 coins", function()
 	local data = withRareFind(atFiveMinutes())
 	data.bosses.old_crab = "available"
-	local ok, result = Boss.fight(data, "old_crab", config, items)
+	local ok, result = Boss.fight(data, "old_crab", config, items, 1_800_000_000)
 	Testkit.expectTrue(ok, tostring(result))
 	Testkit.expectEqual(data.bosses.old_crab, "defeated")
 	local total = 0
@@ -95,14 +95,14 @@ t:test("a won fight: defeated once, volleys add up to hp, the chest is 2 boards 
 	Testkit.expectEqual(data.coins, 833)
 	Testkit.expectEqual(data.inventory.plank_pine.normal, 2)
 	Testkit.expectEqual(data.shipyard.boardsBought, 0, "chest boards are not purchases")
-	local again = Boss.fight(data, "old_crab", config, items)
+	local again = Boss.fight(data, "old_crab", config, items, 1_800_000_000)
 	Testkit.expectEqual(again, false)
 	Testkit.expectEqual(Rewards.grant(data, result.reward, ctx), false, "the chest is keyed")
 end)
 
 t:test("unknown bosses are invalid", function()
 	local data = atFiveMinutes()
-	local ok, _, invalid = Boss.fight(data, "kraken", config, items)
+	local ok, _, invalid = Boss.fight(data, "kraken", config, items, 1_800_000_000)
 	Testkit.expectEqual(ok, false)
 	Testkit.expectTrue(invalid == true)
 end)

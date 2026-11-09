@@ -270,4 +270,26 @@ t:test("before sea 7 the chain still ends with the gate or the guarantee", funct
 	Testkit.expectEqual(goalOf(data).id, "gate")
 end)
 
+-- Commit E: a sea's open boss is the goal once the fleet can beat it; out
+-- of reach, the gate stays the goal (the boss's bar shows the shortfall).
+t:test("a sea's open boss: the goal only once the fleet is strong enough", function()
+	local data = seaThree(10)
+	data.ships.ship_1.class = "sloop"
+	data.ships.ship_2.class = "sloop"
+	data.bosses.old_crab = "defeated"
+	data.bosses.monkey_king = "available"
+	local short = goalOf(data)
+	Testkit.expectTrue(short.id ~= "boss_sea", `short of power: {short.id}`)
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s3_common", variant = "normal" } -- 100 >= 80
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "boss_sea")
+	Testkit.expectEqual(goal.bossId, "monkey_king")
+	Testkit.expectEqual(goal.action.kind, "fight")
+	Testkit.expectEqual(goal.action.args[1], "monkey_king")
+	Testkit.expectEqual(goal.arrow, "BossSpot")
+	-- Beaten: back to the gate or the guarantee.
+	data.bosses.monkey_king = "defeated"
+	Testkit.expectEqual(goalOf(data).id, short.id)
+end)
+
 return t

@@ -657,4 +657,20 @@ t:test("the validator catches a broken gift table", function()
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+t:test("the validator catches a goal bar's short name for no boss (commit E)", function()
+	local strings = require("../src/shared/data/strings")
+	local names = strings.bosses.goalNames
+	names.kraken = "Кракен"
+	local problems = Validate.run()
+	names.kraken = nil
+	local found = false
+	for _, message in problems do
+		if string.find(message, "goalNames.kraken", 1, true) then
+			found = true
+		end
+	end
+	Testkit.expectTrue(found, "no problem for strings.bosses.goalNames.kraken")
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t

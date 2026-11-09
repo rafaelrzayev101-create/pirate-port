@@ -28,6 +28,8 @@ function Gates.unlock(data, seaId: number, cfg): (boolean, any, boolean?)
 	end
 	data.coins -= price
 	data.seaUnlocked = seaId
+	-- The sea's boss opens from here (Boss.openAt).
+	data.stats.seaEnteredAt[`s{seaId}`] = data.stats.playSeconds
 	SeaEvents.markReady(data, seaId, cfg)
 	return true, { seaId = seaId, price = price }
 end

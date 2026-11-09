@@ -155,8 +155,9 @@ config.disprovenFlatCost = {
 -- Section 6: gate costs x10 and resource value x5 from sea to sea, which
 -- makes time-to-gate double every sea for any base income rate. Sea 1 has
 -- no entry gate (starting sea). gateTimeMinutesRef is the doc's own
--- reference numbers, used only to sanity-check the simulation, not as an
--- input to Voyage.timeToGateSeconds.
+-- reference numbers: the simulations' targets and, as T(n) on sea n + 1,
+-- the clock of sea n's boss (Boss.openAt, commit E); not an input to
+-- Voyage.timeToGateSeconds.
 --
 -- SPEC_SYSTEMS §1/§2: baseValue(n) = 5^(n-1) is this sea's own resource
 -- value on an empty market (Voyage.resourceValueMultiplier computes the
@@ -186,6 +187,7 @@ config.seas = {
 	},
 	{
 		name = "BananaIsles",
+		bossId = "monkey_king",
 		firstEntryEvent = "monkey_find",
 		resourceId = "banana",
 		marketScope = "server",
@@ -196,6 +198,7 @@ config.seas = {
 	},
 	{
 		name = "CoralReef",
+		bossId = "giant_moray",
 		firstEntryEvent = "giant_oyster",
 		resourceId = "pearl",
 		marketScope = "server",
@@ -206,6 +209,7 @@ config.seas = {
 	},
 	{
 		name = "SpiceIslands",
+		bossId = "trading_flagship",
 		firstEntryEvent = "caravan",
 		resourceId = "pepper",
 		marketScope = "server",
@@ -216,6 +220,7 @@ config.seas = {
 	},
 	{
 		name = "IronCliffs",
+		bossId = "coastal_fortress",
 		firstEntryEvent = "cave_chest",
 		resourceId = "iron",
 		marketScope = "server",
@@ -226,6 +231,7 @@ config.seas = {
 	},
 	{
 		name = "EmeraldShore",
+		bossId = "galleon_admiral",
 		firstEntryEvent = "golden_galleon",
 		resourceId = "emerald",
 		marketScope = "server",
@@ -236,6 +242,7 @@ config.seas = {
 	},
 	{
 		name = "FrozenSea",
+		bossId = "ice_leviathan",
 		firstEntryEvent = "northern_lights",
 		resourceId = "fur",
 		marketScope = "server",
@@ -391,8 +398,9 @@ config.ftue = {
 -- with the events of seas 6-7, commit B; seas 3-9 again with the
 -- reference wearing items and buying eggs, commit D -- the flagship and
 -- the class of sea 9 at the bisection's floor 0.5, their seas inside the
--- +/-20% all the same, as the finds of seas 6-7 stay worn after a rebuild:
--- seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- +/-20% all the same, as the finds of seas 6-7 stay worn after a rebuild;
+-- fitted without the bosses of seas 2-7, which cap a sea near T(n) and
+-- would sink k below a paying rebuild, commit E: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
@@ -477,6 +485,34 @@ config.bosses = {
 		battleSeconds = 4,
 		chest = { coinsSea = 2, coinsSeaMinutes = 0.5, items = { plank_pine = 2 } },
 	},
+	-- The bosses of seas 2-7 (GAME_DESIGN §6; owner's answer 7, stage 3
+	-- plan): like the crab -- an auto-battle of battleSeconds, no losing.
+	-- The requirement is the fleet power of the sea's class with every
+	-- slot holding the sea's weakest common find that fits it
+	-- (Boss.requiredPower): a sure path without luck. Each opens
+	-- bossRules.openAfterSeaTimes x T(n) of play after its sea's gate, and
+	-- not before notBeforeSeconds (sea 2: 11:00, after the first ten
+	-- minutes' waiting events). hp and volleys are the battle's look only.
+	monkey_king = { seaId = 2, notBeforeSeconds = 660, hp = 400, volleys = 8, battleSeconds = 4 },
+	giant_moray = { seaId = 3, hp = 600, volleys = 8, battleSeconds = 4 },
+	trading_flagship = { seaId = 4, hp = 900, volleys = 9, battleSeconds = 4 },
+	coastal_fortress = { seaId = 5, hp = 1200, volleys = 10, battleSeconds = 5 },
+	galleon_admiral = { seaId = 6, hp = 1600, volleys = 10, battleSeconds = 5 },
+	ice_leviathan = { seaId = 7, hp = 2000, volleys = 10, battleSeconds = 5 },
+}
+
+-- The bosses' rules (owner's answer 7): the first win is a scripted chest
+-- of coins V = voyage.offVoyageChestMinutes M of the boss's sea and one
+-- find of firstWinRarity from the sea's basic egg pool; then one win a
+-- UTC day, a small chest of repeatIncomeMinutes M. openAfterSeaTimes: the
+-- boss opens T(n) of play after the gate into sea n (stage 3 plan,
+-- interpretation 5; owner question 12 -- at T(n)/2 the bosses of seas 2-3
+-- and the oyster together paid more than gate 4 and sea 3 ran 35-44%
+-- short whatever k).
+config.bossRules = {
+	openAfterSeaTimes = 1,
+	firstWinRarity = "rare",
+	repeatIncomeMinutes = 1,
 }
 
 -- Shipyard goods (SPEC_SYSTEMS §9 Shipyard_Buy). The first boards cost

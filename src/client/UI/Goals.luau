@@ -82,6 +82,9 @@ local function goalText(goal, data): string
 		return string.format(texts.dock_building, clock(goal.secondsLeft or 0))
 	elseif goal.id == "rebuild" then
 		return string.format(texts.rebuild, Strings.shipClassesInto[goal.classId] or "")
+	elseif goal.id == "boss_sea" then
+		local names = Strings.bosses
+		return string.format(texts.boss_sea, names.goalNames[goal.bossId] or names.names[goal.bossId] or "")
 	elseif goal.id == "level" then
 		local name = Strings.shipClassesLower[goal.classId] or Strings.shipClasses[goal.classId] or ""
 		return string.format(texts[if goal.track == "speed" then "level_speed" else "level_cargo"], name)
@@ -109,7 +112,7 @@ function Goals.refresh()
 		text = goalText(goal, data),
 		progress = goal.progress,
 		valueText = if goal.current ~= nil and goal.target ~= nil
-			then `{NumberFormat.short(goal.current)} / {NumberFormat.short(goal.target)}`
+			then `{NumberFormat.short(goal.current)} / {NumberFormat.shortUp(goal.target)}`
 			else nil,
 		actionText = if action ~= nil then Strings.goals.actions[action.kind] else nil,
 		actionKind = if action ~= nil then action.kind else nil,

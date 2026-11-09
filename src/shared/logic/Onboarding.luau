@@ -8,10 +8,12 @@
 --
 -- goal() picks the one thing the goal bar shows (exactly one goal and one
 -- hint at a time): the scripted step while the first minutes last, then a
--- ready merge, the rebuild into the sea's class (or saving for it), then
--- the nearest of gate and egg guarantee -- or, once the last sea of the
--- launch is open (its gate is closed), the cheapest level.
+-- ready merge, the rebuild into the sea's class (or saving for it), a
+-- sea's open boss, then the nearest of gate and egg guarantee -- or, once
+-- the last sea of the launch is open (its gate is closed), the cheapest
+-- level.
 
+local Boss = require("./Boss")
 local Gates = require("./Gates")
 local Items = require("./Items")
 local Shipyard = require("./Shipyard")
@@ -124,6 +126,7 @@ export type Goal = {
 	action: { kind: string, args: { any } }?,
 	arrow: string?, -- plot anchor the hint arrow points at
 	classId: string?, -- rebuild goals: the class on sale; level: the class
+	bossId: string?, -- boss_sea: the boss
 	track: string?, -- level: "cargo" or "speed"
 	waiting: boolean?, -- save_for_rebuild with the coins: the ship is away
 }
@@ -217,6 +220,34 @@ local function levelGoal(data, cfg): Goal?
 		target = price,
 		action = if data.coins >= price then { kind = "open_shop", args = {} } else nil,
 		arrow = if data.coins >= price then "Shipyard" else nil,
+	}
+end
+
+-- A sea's boss, open and not yet beaten (owner's answer 7): the lowest
+-- sea's, once the fleet is strong enough for it. A boss out of reach is
+-- no next step: the gate stays the goal, and the boss's own bar by the
+-- pier shows the shortfall.
+local function bossGoal(data, cfg, itemDefs): Goal?
+	local found, foundSea = nil, math.huge
+	for bossId, def in cfg.bosses do
+		if def.seaId ~= nil and def.seaId < foundSea and Boss.status(data, bossId) == "available" then
+			found, foundSea = bossId, def.seaId
+		end
+	end
+	if found == nil then
+		return nil
+	end
+	local need = Boss.requiredPower(cfg.bosses[found], cfg, itemDefs)
+	local power = Boss.effectivePower(data, cfg, itemDefs)
+	if power < need then
+		return nil
+	end
+	return {
+		id = "boss_sea",
+		bossId = found,
+		progress = 1,
+		action = { kind = "fight", args = { found } },
+		arrow = "BossSpot",
 	}
 end
 
@@ -343,6 +374,10 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 	local rebuild = rebuildGoal(data, cfg, itemDefs, now)
 	if rebuild ~= nil then
 		return rebuild
+	end
+	local boss = bossGoal(data, cfg, itemDefs)
+	if boss ~= nil then
+		return boss
 	end
 	if data.seaUnlocked >= cfg.launchLastSea then
 		return levelGoal(data, cfg)

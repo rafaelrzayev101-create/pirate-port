@@ -115,6 +115,8 @@ strings.refused = {
 	already_claimed = "Уже получено",
 	not_enough_power = "Мало силы флота — надень находки",
 	already_defeated = "Этот босс уже побеждён",
+	-- A sea's boss, beaten today already (one win a UTC day).
+	boss_rested = "Босс отдыхает — снова завтра",
 	not_enough_copies = "Для слияния не хватает копий",
 	-- Item_Sell: the copies left the hold (a quick second press).
 	not_in_hold = "Этих копий в трюме уже нет",
@@ -270,6 +272,14 @@ strings.chests = {
 		gold_chest = "Золотой сундук!",
 		cursed_chest = "Проклятый сундук!",
 		old_crab_chest = "Сундук Старого краба!",
+		-- The first win over a sea's boss, and a repeat's small chest.
+		monkey_king_chest = "Сундук Короля обезьян!",
+		giant_moray_chest = "Сундук Мурены-великана!",
+		trading_flagship_chest = "Сундук торгового флагмана!",
+		coastal_fortress_chest = "Сундук Береговой крепости!",
+		galleon_admiral_chest = "Сундук Адмирала галеонов!",
+		ice_leviathan_chest = "Сундук Ледяного левиафана!",
+		boss_repeat_chest = "Малый сундук босса",
 		-- First-entry events of the seas (SPEC_SYSTEMS §6.4).
 		monkey_find = "Подарок обезьяны!",
 		giant_oyster = "Жемчужина устрицы!",
@@ -315,12 +325,34 @@ strings.dock = {
 }
 
 strings.bosses = {
-	names = { old_crab = "Старый краб" },
+	-- GAME_DESIGN §6: the crab of sea 1 and the bosses of seas 2-7.
+	names = {
+		old_crab = "Старый краб",
+		monkey_king = "Король обезьян",
+		giant_moray = "Мурена-великан",
+		trading_flagship = "Флагман торговой компании",
+		coastal_fortress = "Береговая крепость",
+		galleon_admiral = "Адмирал галеонов",
+		ice_leviathan = "Ледяной левиафан",
+	},
+	-- Shorter forms for the goal bar, where «Победи: Флагман торговой
+	-- компании» wraps to 12 px beside «В бой» on a phone (commit E,
+	-- tools/play/boss_texts.lua); the others fit as they are.
+	goalNames = {
+		trading_flagship = "Торговый флагман",
+	},
 	fight = "В бой",
 	power = "Сила флота %s / %s",
 	shortfall = "Не хватает %s силы — надень находки",
+	-- A sea's boss: the path to power is the sea's eggs and merges (no Robux).
+	shortfallSea = "Не хватает %s силы — яйца моря и слияния",
 	appeared = "В бухте всплыл Старый краб!",
 	won = "Старый краб повержен!",
+	-- The bosses of seas 2-7 (names above).
+	appearedSea = "Появился босс: %s",
+	wonSea = "Победа: %s!",
+	-- A repeat win (once a UTC day).
+	wonAgain = "Победа: %s! Снова — завтра",
 }
 
 strings.merge = {
@@ -346,6 +378,8 @@ strings.goals = {
 	gate = "Ворота: %s",
 	dock_building = "Строится второй причал · %s",
 	boss = "Победи Старого краба",
+	-- A sea's boss, open and not yet beaten (stage 3, commit E).
+	boss_sea = "Победи: %s",
 	merge = "Слей 3 одинаковых в золотой",
 	pity = "Гарантия легендарного",
 	-- After the launch's last sea (its gate is closed): the cheapest level.

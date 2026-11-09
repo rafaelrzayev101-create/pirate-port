@@ -689,7 +689,7 @@ local function runSequence(seed: number)
 			Gates.completeDock2(data, config)
 		end
 		for bossId, def in config.bosses do
-			if Boss.status(data, bossId) == "locked" and Boss.shouldOpen(data, def) then
+			if Boss.status(data, bossId) == "locked" and Boss.shouldOpen(data, def, config) then
 				data.bosses[bossId] = "available"
 			end
 		end
@@ -987,7 +987,7 @@ local function runSequence(seed: number)
 			elseif name == "Ship_Upgrade" then
 				Shipyard.upgrade(data, a1, a2, config)
 			elseif name == "Boss_Fight" then
-				local ok, result = Boss.fight(data, a1, config, items)
+				local ok, result = Boss.fight(data, a1, config, items, now)
 				if ok then
 					grant(result.reward)
 				end
@@ -1168,6 +1168,59 @@ t:test("random play to sea 7: each first-entry event once, the aurora's departur
 	Testkit.expectTrue(reachedLast > 0, "no run reached sea 7")
 	Testkit.expectTrue(auroraGrants > 0, "no aurora was granted")
 	Testkit.expectTrue(boostedSends > 0, "the aurora never covered a departure")
+end)
+
+-- Commit E: random fights at a sea's boss with rejoins and clocks moving
+-- by hours or days, back too (servers' clocks differ) -- the first win
+-- pays once, a repeat only on a UTC day after the last win and at most
+-- once a day, the win days never go back, and the crab never repeats.
+t:test("random boss fights: the first win once, repeats at most once a UTC day", function()
+	math.randomseed(17)
+	local wins, repeats = 0, 0
+	for _ = 1, 40 do
+		local data = ProfileSchema.template()
+		data.seaUnlocked = 3
+		data.stats.playSeconds = 5000
+		data.bosses.monkey_king = "available"
+		data.bosses.old_crab = "defeated"
+		data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s3_common", variant = "normal" }
+		local now = 1_800_000_000
+		local firstWins, paidDays, lastDay = 0, {}, -1
+		for _ = 1, 40 do
+			now += math.random(-1, 3) * 3600 * math.random(1, 12)
+			if math.random() < 0.2 then
+				local _, rejoined = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+				data = rejoined
+			end
+			local bossId = pick({ "monkey_king", "monkey_king", "old_crab", "giant_moray" })
+			local lastWin = data.bossDays.monkey_king
+			local ok, result = Boss.fight(data, bossId, config, items, now)
+			if ok then
+				Testkit.expectTrue(bossId == "monkey_king", `a fight at {bossId} won`)
+				local day = Boss.dayOf(now)
+				if result.repeatWin then
+					repeats += 1
+					Testkit.expectTrue(lastWin ~= nil and day > lastWin, "a repeat on or before the last win's day")
+					Testkit.expectEqual(paidDays[day], nil, "two repeats in one UTC day")
+				else
+					firstWins += 1
+				end
+				paidDays[day] = true
+				Rewards.grant(
+					data,
+					result.reward,
+					{ rng = rng, cfg = config, eggs = eggs, items = items, now = now, seaId = 2 }
+				)
+			end
+			local day = data.bossDays.monkey_king or -1
+			Testkit.expectTrue(day >= lastDay, "the win day went back")
+			lastDay = day
+			Testkit.expectEqual(data.bossDays.old_crab, nil, "the crab repeated")
+		end
+		Testkit.expectTrue(firstWins <= 1, `{firstWins} first wins`)
+		wins += firstWins
+	end
+	Testkit.expectTrue(wins > 0 and repeats > 0, "no first win or no repeat")
 end)
 
 return t

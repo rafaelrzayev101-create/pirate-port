@@ -459,3 +459,47 @@ with the new percents (valueBase common 0.0081):
 | Инвентарь: every text fits at 14 px (2 labels) | all | PASS |
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Commit E: the bosses of seas 2-7
+
+2026-11-09, Studio through MCP.
+
+`python3 tools/play/run_boss_check.py` on the Studio profile (sea 3 open,
+migrated from v6 at 32 705 s of play):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the sea-2 boss opens | monkey_king available at 33 057 s of play (T(2) = 6 min after the migration) | PASS |
+| the boss's bar and name | «Король обезьян», «Сила флота 715 / 80» | PASS |
+| the fleet is strong enough | power 715 >= 80 | PASS |
+| «В бой» (user_mouse_input) wins: the first chest, once | monkey_king_chest, coins 16 665 and cannon_s2_rare; boss defeated, chest key claimed | PASS |
+| a second fight the same day rests (no strike) | refused: boss_rested | PASS |
+
+The bar's text height can't be read off camera (TextBounds 1 px for a
+billboard out of view); the script now reads the layout height (32 px
+name, 26 px bar), and how it reads in the 3D world is in the owner's
+batch. A beaten boss rests until the next UTC day, so the run can't be
+repeated the same day.
+
+`python3 tools/play/run_boss_texts.py` (window 666x374): the goal «Победи:
+<босс>» beside «В бой» at three widths, every boss's chest title, the
+toasts at this window's and the phone's toast zone. TextScaled wraps a
+long line, so the check finds the font size as TextScaled does (the
+first run read TextBounds.Y and passed «Победи: Флагман торговой
+компании» at 24 px -- two lines of 12):
+
+| Check | Font size, px | OK |
+| --- | --- | --- |
+| goal bar, phone 667 with «В бой» (154 px): «Победи: Флагман торговой компании» (first run) | 12, 2 lines | FAIL |
+| goal bar, phone 667: «Победи: Торговый флагман» (short form `Strings.bosses.goalNames`) | 14 | PASS |
+| goal bar, phone 667: Береговая крепость / Адмирал галеонов / Ледяной левиафан / Мурена-великан / Король обезьян | 14 / 15 / 14 / 16 / 16 | PASS |
+| goal bar, 1437 and 1272 wide: every boss | 24 | PASS |
+| chest titles: «Малый сундук босса» and the six bosses' chests | 27 .. 40, 1 line | PASS |
+| chest line «+52M монет» (the largest, sea 7) | 57 | PASS |
+| toasts (appeared, won, won again, shortfall «163K», rested), this window 316 px and phone 345 px | 24 or 26, at most 2 lines | PASS |
+
+`python3 tools/play/run_goal_lines.py` again with the same font-size
+measure: every goal line of commits 3 and A is one line, at 14 px or
+more (the phone's «Улучши скорость · флагман» 14) -- the earlier results
+hold. `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 2
+external).

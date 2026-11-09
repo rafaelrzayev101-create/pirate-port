@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-09 04:35:22 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-09 06:13:41 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -158,14 +158,17 @@ comes with a gate or a return, one per trigger (SeaEvents).
 
 r = 84 units/min per ship at level 0, c0 = 10 (owner). k of each
 class (seeds 444, tools/sim/CalibrateReference.luau): boat 1.00, sloop 1.08, brig 1.17, frigate 1.34, galleon 1.00, ship_of_the_line 0.74, flagship 0.50, future_9 0.50, future_10 0.50; the
-class of sea 10 takes sea 9's k. The verdict is on seeds 222.
+class of sea 10 takes sea 9's k. k is fitted without the bosses of seas 2-7: a sea's
+boss opens T(n) after its gate and pays 10 M(n), so a trajectory slower than T(n) gets
+it before its gate -- a cap near T(n) a bisection with the bosses would sink k under
+(commit E). The verdict is on seeds 222, with the bosses.
 Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x1.00 (>= 1) -- PASS. Counted without the first-entry events' boosts (the caravan would hide a broken route at gate 4); with them: x1.00 (info).
-Sea 1 of the model (no levels until gate 2, no ftueBoost): median 10.3 min; the time to sea 7 with the scenario's sea 1 (3.02 min) instead: 187.9 min (info).
-Run (b) at r = 86 (the stage 1 closest fit), same k and seeds: sea 2 -> 3 -0.5% mean / +1.8% median, sea 3 -> 4 -2.6% mean / +2.3% median (info).
-First-entry events (info): the caravan's coins over the coins boost, median 3.1% (p10 .. p90 1.8 .. 3.6%) of G(5); the northern lights' expected extra value on the fleet's next 3 departures, median 1.6% (p10 .. p90 0.6 .. 2.6%) of G(8) -- those departures bring a mutation with it in 13.2% of cases, without it 6.7% (+6.4 pp). Run (b) without the events at the same k: seas 3-7 14.2 / 27.8 / 55.1 / 114.0 / 194.3 min (with them 12.4 / 23.9 / 48.7 / 97.8 / 185.3); to sea 7 228.5 min (with them 195.3).
-Level purchases cut time by 30.0%-71.7% vs run (a) over seas 2-9.
-p10 .. p90 width in points of the target, (b) vs stage 1: 2: 42.3 (stage 1 38.3), 3: 57.6 (stage 1 51.7), 4: 55.6 (stage 1 49.6), 5: 55.3 (stage 1 59.0), 6: 67.4 (stage 1 65.8), 7: 74.0 (stage 1 52.1), 8: 67.8 (stage 1 59.7), 9: 63.0 (stage 1 38.5).
-Wider than stage 1: seas 2, 3, 4, 6, 7, 8, 9 -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share; what is left in (d) is the finds' luck (the eggs' section).
+Sea 1 of the model (no levels until gate 2, no ftueBoost): median 10.3 min; the time to sea 7 with the scenario's sea 1 (3.02 min) instead: 171.6 min (info).
+Run (b) at r = 86 (the stage 1 closest fit), same k and seeds: sea 2 -> 3 -0.5% mean / +1.8% median, sea 3 -> 4 -18.9% mean / -14.3% median (info).
+First-entry events (info): the caravan's coins over the coins boost, median 2.8% (p10 .. p90 1.2 .. 3.6%) of G(5); the northern lights' expected extra value on the fleet's next 3 departures, median 1.6% (p10 .. p90 0.6 .. 2.6%) of G(8) -- those departures bring a mutation with it in 13.2% of cases, without it 6.7% (+6.4 pp). Run (b) without the events at the same k: seas 3-7 12.1 / 22.8 / 47.0 / 111.3 / 196.4 min (with them 10.2 / 20.5 / 42.3 / 95.1 / 186.8); to sea 7 205.5 min (with them 179.0).
+Level purchases cut time by 32.6%-70.9% vs run (a) over seas 2-9.
+p10 .. p90 width in points of the target, (b) vs stage 1: 2: 42.3 (stage 1 38.3), 3: 47.3 (stage 1 51.7), 4: 45.4 (stage 1 49.6), 5: 37.1 (stage 1 59.0), 6: 51.3 (stage 1 65.8), 7: 65.6 (stage 1 52.1), 8: 66.3 (stage 1 59.7), 9: 56.1 (stage 1 38.5).
+Wider than stage 1: seas 2, 7, 8, 9 -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share; what is left in (d) is the finds' luck (the eggs' section).
 The reference wears items and buys the furthest sea's basic egg (commit D): chest, gift and bought eggs open, their finds are merged and worn, never sold; the chest share counts the chests' coins only.
 
 ### (a) No level purchases (rebuilds still bought)
@@ -173,15 +176,15 @@ The reference wears items and buys the furthest sea's basic egg (commit D): ches
 | Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | First-entry event share | All ships rebuilt | First rebuild, min | OK (median) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 -> 2 | 3 | 9.7 | +223.3% | 10.0 | +233.3% | 6.3 .. 11.7 | 0.0 | 0.0 | 84 | 12.1% | 0.0% | 0% | -- | info |
-| 2 -> 3 | 6 | 9.5 | +58.5% | 9.8 | +62.5% | 6.8 .. 11.4 | 0.0 | 0.0 | 171 | 12.2% | 0.0% | 0% | -- | info |
-| 3 -> 4 | 12 | 17.0 | +42.0% | 18.0 | +50.0% | 10.8 .. 22.0 | 0.0 | 0.0 | 183 | 13.1% | 4.5% | 100% | 0.0 | info |
-| 4 -> 5 | 24 | 39.6 | +64.9% | 40.7 | +69.8% | 29.1 .. 49.0 | 0.0 | 0.0 | 173 | 9.9% | 0.9% | 100% | 2.0 | info |
-| 5 -> 6 | 48 | 66.8 | +39.2% | 70.8 | +47.5% | 51.0 .. 82.9 | 0.0 | 0.0 | 203 | 13.1% | 4.6% | 100% | 0.2 | info |
-| 6 -> 7 | 96 | 167.8 | +74.8% | 183.0 | +90.6% | 113.0 .. 211.0 | 0.0 | 0.0 | 152 | 9.8% | 9.9% | 100% | 4.2 | info |
-| 7 -> 8 | 192 | 482.8 | +151.5% | 494.0 | +157.3% | 333.4 .. 611.0 | 0.0 | 0.0 | 106 | 13.2% | 0.0% | 100% | 46.9 | info |
-| 8 -> 9 | 384 | 1260.9 | +228.4% | 1300.1 | +238.6% | 944.4 .. 1523.0 | 0.0 | 0.0 | 82 | 12.9% | 0.0% | 100% | 108.2 | info |
-| 9 -> 10 | 768 | 2416.8 | +214.7% | 2484.6 | +223.5% | 1803.7 .. 2940.7 | 0.0 | 0.0 | 85 | 13.7% | 0.0% | 100% | 254.9 | info |
-Cumulative time to sea 7: mean 310.4 min, median 316.5 (p10 .. p90 255.6 .. 364.0) (target ~189 min) (info)
+| 2 -> 3 | 6 | 9.0 | +50.7% | 9.0 | +50.0% | 6.8 .. 11.2 | 0.0 | 0.0 | 170 | 10.6% | 0.0% | 0% | -- | info |
+| 3 -> 4 | 12 | 15.8 | +31.5% | 16.8 | +39.6% | 10.0 .. 20.0 | 0.0 | 0.0 | 184 | 12.4% | 4.6% | 100% | 0.0 | info |
+| 4 -> 5 | 24 | 37.8 | +57.6% | 39.0 | +62.5% | 27.0 .. 46.9 | 0.0 | 0.0 | 175 | 10.3% | 0.9% | 100% | 2.0 | info |
+| 5 -> 6 | 48 | 65.2 | +35.8% | 68.0 | +41.7% | 48.0 .. 79.3 | 0.0 | 0.0 | 209 | 13.7% | 4.6% | 100% | 0.0 | info |
+| 6 -> 7 | 96 | 158.9 | +65.6% | 164.5 | +71.3% | 104.4 .. 202.2 | 0.0 | 0.0 | 152 | 11.1% | 9.9% | 100% | 3.6 | info |
+| 7 -> 8 | 192 | 456.5 | +137.8% | 471.4 | +145.5% | 314.9 .. 581.0 | 0.0 | 0.0 | 110 | 15.4% | 0.0% | 99% | 43.5 | info |
+| 8 -> 9 | 384 | 1169.5 | +204.6% | 1200.0 | +212.5% | 879.0 .. 1423.6 | 0.0 | 0.0 | 86 | 13.0% | 0.0% | 100% | 107.1 | info |
+| 9 -> 10 | 768 | 2208.0 | +187.5% | 2247.1 | +192.6% | 1677.0 .. 2628.4 | 0.0 | 0.0 | 93 | 13.7% | 0.0% | 100% | 227.8 | info |
+Cumulative time to sea 7: mean 296.5 min, median 304.2 (p10 .. p90 237.3 .. 348.7) (target ~189 min) (info)
 
 ### (b) The game: levels per class, rebuilds, routes (checked)
 
@@ -189,14 +192,14 @@ Cumulative time to sea 7: mean 310.4 min, median 316.5 (p10 .. p90 255.6 .. 364.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 -> 2 | 3 | 9.6 | +221.4% | 10.3 | +244.4% | 5.7 .. 11.7 | 0.0 | 0.0 | 84 | 12.2% | 0.0% | 0% | -- | info |
 | 2 -> 3 | 6 | 6.1 | +1.6% | 6.2 | +3.5% | 4.7 .. 7.2 | 7.0 | 10.9 | 364 | 11.6% | 0.0% | 0% | -- | PASS |
-| 3 -> 4 | 12 | 11.9 | -0.9% | 12.4 | +3.2% | 7.8 .. 14.8 | 7.0 | 10.8 | 364 | 10.2% | 3.4% | 100% | 0.0 | PASS |
-| 4 -> 5 | 24 | 23.5 | -2.0% | 23.9 | -0.3% | 16.2 .. 29.6 | 7.2 | 10.9 | 389 | 12.7% | 2.1% | 100% | 0.9 | PASS |
-| 5 -> 6 | 48 | 46.8 | -2.5% | 48.7 | +1.4% | 32.2 .. 58.8 | 7.6 | 10.8 | 432 | 11.8% | 3.2% | 100% | 0.0 | PASS |
-| 6 -> 7 | 96 | 97.0 | +1.0% | 97.8 | +1.9% | 64.4 .. 129.1 | 7.7 | 10.8 | 458 | 15.3% | 5.9% | 98% | 3.9 | PASS |
-| 7 -> 8 | 192 | 187.3 | -2.4% | 185.3 | -3.5% | 113.1 .. 255.1 | 7.7 | 10.7 | 453 | 15.5% | 0.0% | 100% | 15.5 | PASS |
-| 8 -> 9 | 384 | 364.3 | -5.1% | 363.8 | -5.3% | 224.2 .. 484.5 | 7.8 | 10.9 | 458 | 14.4% | 0.0% | 100% | 22.1 | PASS |
-| 9 -> 10 | 768 | 683.3 | -11.0% | 678.4 | -11.7% | 451.1 .. 934.7 | 8.0 | 11.0 | 483 | 15.6% | 0.0% | 100% | 43.6 | PASS |
-Cumulative time to sea 7: mean 194.9 min, median 195.3 (p10 .. p90 161.4 .. 227.1) (target ~189 min) -- by the median: PASS
+| 3 -> 4 | 12 | 10.0 | -17.0% | 10.2 | -14.8% | 6.7 .. 12.4 | 7.2 | 10.8 | 391 | 9.0% | 3.2% | 100% | 0.0 | PASS |
+| 4 -> 5 | 24 | 20.0 | -16.9% | 20.5 | -14.7% | 14.5 .. 25.3 | 7.2 | 10.8 | 436 | 12.0% | 1.8% | 100% | 0.6 | PASS |
+| 5 -> 6 | 48 | 40.4 | -15.8% | 42.3 | -12.0% | 30.9 .. 48.7 | 7.7 | 10.9 | 487 | 11.7% | 3.2% | 100% | 0.0 | PASS |
+| 6 -> 7 | 96 | 90.4 | -5.8% | 95.1 | -1.0% | 63.3 .. 112.5 | 7.7 | 10.8 | 474 | 13.4% | 6.0% | 100% | 2.5 | PASS |
+| 7 -> 8 | 192 | 188.7 | -1.7% | 186.8 | -2.7% | 126.4 .. 252.4 | 7.8 | 10.8 | 457 | 13.8% | 0.0% | 100% | 15.7 | PASS |
+| 8 -> 9 | 384 | 340.5 | -11.3% | 335.8 | -12.6% | 210.5 .. 465.2 | 7.8 | 10.9 | 461 | 16.0% | 0.0% | 100% | 20.8 | PASS |
+| 9 -> 10 | 768 | 675.6 | -12.0% | 672.4 | -12.4% | 468.4 .. 899.5 | 8.0 | 11.0 | 496 | 15.7% | 0.0% | 100% | 43.9 | PASS |
+Cumulative time to sea 7: mean 176.5 min, median 179.0 (p10 .. p90 147.3 .. 203.7) (target ~189 min) -- by the median: PASS
 
 ### (c) Disproven flat cost, one level table (comparison only)
 
@@ -204,14 +207,14 @@ Cumulative time to sea 7: mean 194.9 min, median 195.3 (p10 .. p90 161.4 .. 227.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 -> 2 | 3 | 9.6 | +218.9% | 10.0 | +233.3% | 6.3 .. 11.7 | 0.0 | 0.0 | 84 | 12.2% | 0.0% | 0% | -- | info |
 | 2 -> 3 | 6 | 5.9 | -2.1% | 6.1 | +2.5% | 4.1 .. 7.1 | 6.9 | 10.9 | 360 | 12.6% | 0.0% | 0% | -- | info |
-| 3 -> 4 | 12 | 4.7 | -60.6% | 5.0 | -58.3% | 3.1 .. 6.2 | 23.0 | 23.6 | 841 | 14.2% | 3.4% | 96% | 0.0 | info |
-| 4 -> 5 | 24 | 3.4 | -85.7% | 3.5 | -85.3% | 2.2 .. 4.1 | 38.7 | 36.9 | 1806 | 7.6% | 35.5% | 100% | 0.2 | info |
-| 5 -> 6 | 48 | 5.1 | -89.4% | 5.4 | -88.8% | 3.4 .. 6.2 | 55.7 | 51.4 | 5035 | 8.2% | 3.1% | 100% | 0.0 | info |
-| 6 -> 7 | 96 | 6.7 | -93.0% | 6.9 | -92.8% | 4.3 .. 8.7 | 72.5 | 66.6 | 9656 | 10.5% | 6.0% | 100% | 0.0 | info |
-| 7 -> 8 | 192 | 10.8 | -94.4% | 10.5 | -94.5% | 5.5 .. 16.4 | 88.0 | 80.9 | 13605 | 12.3% | 0.0% | 94% | 1.2 | info |
-| 8 -> 9 | 384 | 20.6 | -94.6% | 19.6 | -94.9% | 6.2 .. 38.2 | 104.5 | 97.4 | 21291 | 24.7% | 0.0% | 92% | 5.2 | info |
-| 9 -> 10 | 768 | 34.4 | -95.5% | 30.1 | -96.1% | 9.6 .. 66.0 | 121.5 | 113.0 | 43023 | 45.4% | 0.0% | 94% | 7.9 | info |
-Cumulative time to sea 7: mean 35.4 min, median 36.0 (p10 .. p90 29.9 .. 39.9) (target ~189 min) (info)
+| 3 -> 4 | 12 | 4.3 | -64.4% | 4.4 | -63.0% | 3.1 .. 5.4 | 22.8 | 23.6 | 860 | 11.2% | 3.4% | 97% | 0.0 | info |
+| 4 -> 5 | 24 | 3.3 | -86.3% | 3.4 | -85.9% | 2.0 .. 4.4 | 38.6 | 36.8 | 1804 | 7.0% | 36.5% | 100% | 0.3 | info |
+| 5 -> 6 | 48 | 4.8 | -90.1% | 5.0 | -89.6% | 2.8 .. 6.1 | 55.3 | 50.9 | 4816 | 11.1% | 3.2% | 100% | 0.0 | info |
+| 6 -> 7 | 96 | 6.6 | -93.1% | 7.0 | -92.7% | 4.3 .. 8.5 | 72.5 | 66.7 | 9531 | 10.2% | 6.5% | 100% | 0.0 | info |
+| 7 -> 8 | 192 | 10.6 | -94.5% | 10.3 | -94.6% | 5.4 .. 16.0 | 88.0 | 80.8 | 14047 | 15.4% | 0.0% | 95% | 0.9 | info |
+| 8 -> 9 | 384 | 19.9 | -94.8% | 19.2 | -95.0% | 7.1 .. 36.6 | 104.6 | 97.5 | 23807 | 23.3% | 0.0% | 91% | 4.5 | info |
+| 9 -> 10 | 768 | 35.0 | -95.4% | 29.9 | -96.1% | 9.0 .. 67.6 | 121.6 | 113.1 | 46254 | 40.8% | 0.0% | 96% | 8.4 | info |
+Cumulative time to sea 7: mean 34.4 min, median 34.9 (p10 .. p90 29.6 .. 38.8) (target ~189 min) (info)
 
 ### (d) Run (b) without voyage events (the events' share of the spread)
 
@@ -219,14 +222,14 @@ Cumulative time to sea 7: mean 35.4 min, median 36.0 (p10 .. p90 29.9 .. 39.9) (
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 -> 2 | 3 | 12.3 | +311.1% | 12.3 | +311.1% | 12.3 .. 12.3 | 0.0 | 0.0 | 84 | 0.0% | 0.0% | 0% | -- | info |
 | 2 -> 3 | 6 | 7.5 | +24.3% | 7.6 | +27.3% | 7.2 .. 7.6 | 7.1 | 11.0 | 378 | 0.0% | 0.0% | 0% | -- | info |
-| 3 -> 4 | 12 | 15.6 | +29.9% | 16.0 | +33.3% | 14.9 .. 16.0 | 7.1 | 11.0 | 352 | 0.0% | 3.5% | 100% | 0.0 | info |
-| 4 -> 5 | 24 | 32.0 | +33.3% | 31.7 | +32.0% | 28.5 .. 36.4 | 7.6 | 11.0 | 376 | 0.0% | 2.2% | 100% | 1.0 | info |
-| 5 -> 6 | 48 | 61.3 | +27.8% | 62.0 | +29.1% | 54.6 .. 67.6 | 7.9 | 11.0 | 432 | 0.0% | 3.2% | 100% | 0.0 | info |
-| 6 -> 7 | 96 | 127.7 | +33.1% | 129.5 | +34.9% | 95.1 .. 156.7 | 8.0 | 11.0 | 451 | 0.0% | 6.0% | 100% | 16.6 | info |
-| 7 -> 8 | 192 | 251.6 | +31.1% | 251.1 | +30.8% | 185.7 .. 329.2 | 8.0 | 11.0 | 453 | 0.0% | 0.0% | 100% | 30.1 | info |
-| 8 -> 9 | 384 | 474.6 | +23.6% | 480.2 | +25.1% | 336.8 .. 598.1 | 8.0 | 11.0 | 456 | 0.0% | 0.0% | 100% | 26.3 | info |
-| 9 -> 10 | 768 | 955.3 | +24.4% | 971.0 | +26.4% | 682.0 .. 1215.2 | 8.0 | 11.0 | 473 | 0.0% | 0.0% | 100% | 57.7 | info |
-Cumulative time to sea 7: mean 256.4 min, median 258.7 (p10 .. p90 219.4 .. 289.8) (target ~189 min) (info)
+| 3 -> 4 | 12 | 12.3 | +2.7% | 12.4 | +3.5% | 11.5 .. 12.8 | 7.4 | 11.0 | 399 | 0.0% | 2.6% | 100% | 0.0 | info |
+| 4 -> 5 | 24 | 24.5 | +2.0% | 24.8 | +3.4% | 22.5 .. 26.2 | 7.5 | 11.0 | 464 | 0.0% | 1.3% | 100% | 0.0 | info |
+| 5 -> 6 | 48 | 48.8 | +1.7% | 49.0 | +2.2% | 44.3 .. 54.4 | 7.9 | 11.0 | 492 | 0.0% | 3.3% | 100% | 0.0 | info |
+| 6 -> 7 | 96 | 114.0 | +18.8% | 115.0 | +19.8% | 87.4 .. 138.3 | 7.9 | 11.0 | 477 | 0.0% | 6.1% | 100% | 6.9 | info |
+| 7 -> 8 | 192 | 245.9 | +28.1% | 237.5 | +23.7% | 193.9 .. 312.5 | 8.0 | 11.0 | 439 | 0.0% | 0.0% | 100% | 30.2 | info |
+| 8 -> 9 | 384 | 464.6 | +21.0% | 479.0 | +24.7% | 336.9 .. 572.5 | 8.0 | 11.0 | 464 | 0.0% | 0.0% | 100% | 26.0 | info |
+| 9 -> 10 | 768 | 934.8 | +21.7% | 961.1 | +25.1% | 686.0 .. 1162.3 | 8.0 | 11.0 | 477 | 0.0% | 0.0% | 100% | 57.4 | info |
+Cumulative time to sea 7: mean 219.4 min, median 221.2 (p10 .. p90 192.1 .. 246.5) (target ~189 min) (info)
 
 ### The reference buys eggs (commit D, info)
 
@@ -235,30 +238,45 @@ SPEC_SYSTEMS §1: an egg is bought when it brings the gate nearer, by its expect
 | Sea | Eggs bought, median | Eggs opened (bought, chests, gifts), median (p10 .. p90) | Coins on eggs / (levels + classes + eggs), median | Eggs the main purchase | Worn items' share of income at the gate, median |
 | --- | --- | --- | --- | --- | --- |
 | 2 | 0 | 1 (0 .. 2) | 0% | 0 of 200 | 3% |
-| 3 | 0 | 1 (0 .. 2) | 0% | 0 of 200 | 3% |
-| 4 | 0 | 0 (0 .. 3) | 0% | 0 of 200 | 4% |
-| 5 | 14 | 15 (2 .. 32) | 19% | 1 of 200 | 17% |
-| 6 | 87 | 87 (55 .. 122) | 42% | 29 of 200 | 55% |
-| 7 | 34 | 35 (0 .. 201) | 13% | 12 of 200 | 63% |
-| 8 | 0 | 1 (0 .. 3) | 0% | 0 of 200 | 65% |
-| 9 | 0 | 2 (0 .. 3) | 0% | 0 of 200 | 65% |
+| 3 | 1 | 2 (0 .. 4) | 7% | 0 of 200 | 9% |
+| 4 | 1 | 2 (1 .. 6) | 3% | 0 of 200 | 14% |
+| 5 | 8 | 8 (2 .. 23) | 12% | 0 of 200 | 20% |
+| 6 | 79 | 80 (48 .. 125) | 40% | 30 of 200 | 53% |
+| 7 | 42 | 44 (0 .. 199) | 15% | 10 of 200 | 65% |
+| 8 | 0 | 1 (0 .. 2) | 0% | 0 of 200 | 66% |
+| 9 | 0 | 2 (0 .. 4) | 0% | 0 of 200 | 67% |
 
-Over the launch's seas 2-7, eggs take a median 17% of the coins spent on purchases.
+Over the launch's seas 2-7, eggs take a median 18% of the coins spent on purchases.
 Model check: hold copies «Надеть» or a merge would still take at a gate, over all 200 trajectories: 0 -- PASS.
-p10 .. p90 width by sea, min, run (b) / run (d) without voyage events -- the rest of (d) is the finds' luck: 2: 3 / 0; 3: 7 / 1; 4: 13 / 8; 5: 27 / 13; 6: 65 / 62; 7: 142 / 144; 8: 260 / 261; 9: 484 / 533.
+p10 .. p90 width by sea, min, run (b) / run (d) without voyage events -- the rest of (d) is the finds' luck: 2: 3 / 0; 3: 6 / 1; 4: 11 / 4; 5: 18 / 10; 6: 49 / 51; 7: 126 / 119; 8: 255 / 236; 9: 431 / 476.
+
+### The bosses of seas 2-7 (commit E, info)
+
+A sea's boss opens 1 x T(n) of play after its gate (sea 2: not before 11:00 of the scenario's clock); the requirement is its class in the sea's weakest commons; the first win pays 10 M of its sea and a rare find. The reference fights as soon as its fleet is strong enough; an egg for a boss is the purchase of the eggs that reach the requirement, paid back by the boss's coins, not while a find that raises the power waits for a ship at sea. One day: no repeats.
+
+| Sea | Requirement | Bosses' share of the sea's income, median (p10 .. p90) | First win, min after the sea's gate, median (p10 .. p90) | Opened before the next gate | Eggs bought for it, median (p10 .. p90, max) | Won |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 80 | 0% (0 .. 0%) | 8.5 (8.0 .. 9.6) | 0 of 200 | 0 (0 .. 0, 0) | 200 of 200 |
+| 3 | 450 | 11% (10 .. 40%) | 13.6 (12.2 .. 16.0) | 34 of 200 | 1 (0 .. 3, 11) | 200 of 200 |
+| 4 | 4K | 6% (0 .. 23%) | 25.7 (24.2 .. 31.0) | 42 of 200 | 1 (0 .. 5, 14) | 200 of 200 |
+| 5 | 22.5K | 3% (2 .. 14%) | 48.7 (48.1 .. 50.6) | 38 of 200 | 2 (0 .. 4, 18) | 200 of 200 |
+| 6 | 163K | 1% (1 .. 7%) | 96.6 (96.1 .. 98.6) | 96 of 200 | 0 (0 .. 0, 3) | 200 of 200 |
+| 7 | 1M | 1% (0 .. 4%) | 192.7 (192.1 .. 462.2) | 91 of 200 | 0 (0 .. 0, 20) | 189 of 200 |
+
+With the bosses opening at T(n)/2 (question 12's variant (а)), same k: 3: -44%; 4: -26%; 5: -19%; 6: -8%; 7: -2% by the median.
 
 ### §11 sim 8: the class of every sea is needed
 
 | Variant | Sea | Median, min (variant) | Median, min (reference) | Not faster | OK |
 | --- | --- | --- | --- | --- | --- |
-| never rebuilds (50 trajectories, stopped at 3000 min of play; "never": most did not get there) | 3-9 | 3: 33.9 vs 12.4; 4: 233.0 vs 23.9; 5: 1023.8 vs 48.7; 6: never vs 97.8; 7: never vs 185.3; 8: never vs 363.8; 9: never vs 678.4 | (after "vs") | yes | PASS |
-| skips the sloop (sea 3) | 3 | 32.6 | 12.4 | yes | PASS |
-| skips the brig (sea 4) | 4 | 63.8 | 23.9 | yes | PASS |
-| skips the frigate (sea 5) | 5 | 120.1 | 48.7 | yes | PASS |
-| skips the galleon (sea 6) | 6 | 169.1 | 97.8 | yes | PASS |
-| skips the ship_of_the_line (sea 7) | 7 | 314.5 | 185.3 | yes | PASS |
-| skips the flagship (sea 8) | 8 | 705.1 | 363.8 | yes | PASS |
-| skips the future_9 (sea 9) | 9 | 1806.9 | 678.4 | yes | PASS |
+| never rebuilds (50 trajectories, stopped at 3000 min of play; "never": most did not get there) | 3-9 | 3: 12.2 vs 10.2; 4: 179.9 vs 20.5; 5: 1253.5 vs 42.3; 6: never vs 95.1; 7: never vs 186.8; 8: never vs 335.8; 9: never vs 672.4 | (after "vs") | yes | PASS |
+| skips the sloop (sea 3) | 3 | 12.2 | 10.2 | yes | PASS |
+| skips the brig (sea 4) | 4 | 36.7 | 20.5 | yes | PASS |
+| skips the frigate (sea 5) | 5 | 87.4 | 42.3 | yes | PASS |
+| skips the galleon (sea 6) | 6 | 145.9 | 95.1 | yes | PASS |
+| skips the ship_of_the_line (sea 7) | 7 | 304.0 | 186.8 | yes | PASS |
+| skips the flagship (sea 8) | 8 | 674.9 | 335.8 | yes | PASS |
+| skips the future_9 (sea 9) | 9 | 1696.0 | 672.4 | yes | PASS |
 
 ### §11 sim 7: the reference with gifts for play time (info)
 
@@ -268,16 +286,16 @@ SPEC_ENGAGEMENT §3.1, one day: 12 gifts in the first 120 minutes of play, each 
 | --- | --- | --- | --- |
 | 1 -> 2 (info) | 10.3 (5.7 .. 11.7) | 2.0 (2.0 .. 2.0) | 10.3 (5.7 .. 11.7) |
 | 2 -> 3 | 6.2 (4.7 .. 7.2) | 6.1 (3.8 .. 7.0) | 6.2 (4.7 .. 7.2) |
-| 3 -> 4 | 12.4 (7.8 .. 14.8) | 8.1 (5.7 .. 10.9) | 9.1 (6.5 .. 10.2) |
-| 4 -> 5 | 23.9 (16.2 .. 29.6) | 18.3 (13.0 .. 21.1) | 18.0 (12.7 .. 20.3) |
-| 5 -> 6 | 48.7 (32.2 .. 58.8) | 43.5 (30.7 .. 48.6) | 41.8 (26.0 .. 53.0) |
-| 6 -> 7 | 97.8 (64.4 .. 129.1) | 55.2 (40.0 .. 102.0) | 57.7 (40.0 .. 82.8) |
+| 3 -> 4 | 10.2 (6.7 .. 12.4) | 6.8 (5.0 .. 9.7) | 8.5 (5.5 .. 9.9) |
+| 4 -> 5 | 20.5 (14.5 .. 25.3) | 15.3 (11.3 .. 18.9) | 17.4 (11.0 .. 19.5) |
+| 5 -> 6 | 42.3 (30.9 .. 48.7) | 40.7 (26.6 .. 48.6) | 34.0 (22.2 .. 45.0) |
+| 6 -> 7 | 95.1 (63.3 .. 112.5) | 51.7 (36.5 .. 72.4) | 59.7 (44.3 .. 79.1) |
 
-Seas 2-6 (gate 2 to gate 7), paired on seeds 222: with gifts 56.3 min faster (p10 .. p90 -4.4 .. 93.4), 200 pairs; gifts from 10:00 55.8 min faster (p10 .. p90 6.6 .. 92.9), 200 pairs. Sea 1 is info: the reference lasts 10.3 min there without ftueBoost against the scenario's 3:01, and gift 1 (3 M(1) = 999.9) almost pays gate 2.
-Time to sea 7 (info): 195.3 min without gifts, 126.0 with them, 137.6 with gifts from 10:00 (medians).
-Gifts' coins as a share of a sea's income, median (their eggs, items and luck bring no coins: their finds are worn): 1: 87.7% (200 trajectories); 2: 0.0% (190 trajectories); 3: 35.6% (199 trajectories); 4: 35.8% (199 trajectories); 5: 28.3% (200 trajectories); 6: 23.1% (200 trajectories); 7: 2.4% (40 trajectories).
-The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in sea 6: 174, sea 7: 26): median 61.8 M of its sea (p10 .. p90 0.0 .. 152.5 M); in sea 6, median 68% of G(7) (p10 .. p90 0 .. 162%; a boost's coins after gate 7 included); 78% of all gifts' coins (median of trajectories).
-The paired difference also carries voyage-event noise (gifts change the timing, so the draws diverge); the gifts' own spread, without voyage events (against run (d)): 75.9 min faster (p10 .. p90 30.7 .. 138.2), 200 pairs.
+Seas 2-6 (gate 2 to gate 7), paired on seeds 222: with gifts 50.3 min faster (p10 .. p90 13.1 .. 78.4), 200 pairs; gifts from 10:00 44.9 min faster (p10 .. p90 11.9 .. 73.3), 200 pairs. Sea 1 is info: the reference lasts 10.3 min there without ftueBoost against the scenario's 3:01, and gift 1 (3 M(1) = 999.9) almost pays gate 2.
+Time to sea 7 (info): 179.0 min without gifts, 120.0 with them, 136.0 with gifts from 10:00 (medians).
+Gifts' coins as a share of a sea's income, median (their eggs, items and luck bring no coins: their finds are worn): 1: 87.7% (200 trajectories); 2: 0.0% (190 trajectories); 3: 35.1% (198 trajectories); 4: 34.3% (200 trajectories); 5: 0.0% (200 trajectories); 6: 20.8% (198 trajectories); 7: 3.5% (87 trajectories).
+The gold chest of gift 12 (its coins x2 boost counted as the sales' extra coins; came in sea 6: 129, sea 7: 71): median 61.8 M of its sea (p10 .. p90 0.0 .. 152.5 M); in sea 6, median 69% of G(7) (p10 .. p90 0 .. 162%; a boost's coins after gate 7 included); 69% of all gifts' coins (median of trajectories).
+The paired difference also carries voyage-event noise (gifts change the timing, so the draws diverge); the gifts' own spread, without voyage events (against run (d)): 60.3 min faster (p10 .. p90 11.3 .. 104.6), 200 pairs.
 
 ## Market: crowding and resource switching (SPEC_SYSTEMS §11 sim 4)
 

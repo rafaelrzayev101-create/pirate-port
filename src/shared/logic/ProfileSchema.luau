@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 6
+ProfileSchema.VERSION = 7
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -46,6 +46,7 @@ export type Profile = {
 	boosts: { [string]: { mult: number, expiresAt: number?, departuresLeft: number? } },
 	shipyard: { boardsBought: number },
 	bosses: { [string]: "available" | "defeated" },
+	bossDays: { [string]: number },
 	rewards: { [string]: "ready" | "claimed" },
 	daily: { [string]: any },
 	season: { [string]: any },
@@ -65,6 +66,7 @@ export type Profile = {
 		sales: number,
 		playSeconds: number,
 		lastLeftAt: number, -- os.time() of the last leave; 0 = never left yet
+		seaEnteredAt: { [string]: number }, -- play seconds at each gate, "s<n>"
 	},
 }
 
@@ -115,6 +117,9 @@ function ProfileSchema.template(): Profile
 		-- regardless of slot state (SPEC_SYSTEMS §9).
 		shipyard = { boardsBought = 0 },
 		bosses = {},
+		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
+		-- day (owner's answer 7).
+		bossDays = {},
 		-- Scripted one-off rewards: absent -> "ready" -> "claimed".
 		rewards = {},
 		daily = { dayKey = 0, playSeconds = 0, claimedGifts = {}, loginStreak = 0, lastLoginDay = 0, quests = {} },
@@ -130,7 +135,17 @@ function ProfileSchema.template(): Profile
 			sfxVolume = 0.8,
 			autoSell = { common = false, uncommon = false },
 		},
-		stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0, lastLeftAt = 0 },
+		-- seaEnteredAt: play seconds at each gate ("s<n>"), when its sea's
+		-- boss opens from (Boss.openAt).
+		stats = {
+			eggsOpened = 0,
+			voyages = 0,
+			merges = 0,
+			sales = 0,
+			playSeconds = 0,
+			lastLeftAt = 0,
+			seaEnteredAt = {},
+		},
 	}
 end
 
@@ -192,6 +207,18 @@ ProfileSchema.MIGRATIONS = {
 	[5] = function(data: { [string]: any })
 		data.boosts = data.boosts or {}
 		data.boosts.aurora = { mult = 1, departuresLeft = 0 }
+	end,
+	-- v7 (stage 3, commit E): the bosses of seas 2-7. Each open sea past
+	-- the first counts as entered now, so its boss opens T(n) of play from
+	-- here; no win days yet.
+	[6] = function(data: { [string]: any })
+		data.stats = data.stats or {}
+		data.stats.seaEnteredAt = data.stats.seaEnteredAt or {}
+		for seaId = 2, data.seaUnlocked or 1 do
+			local key = `s{seaId}`
+			data.stats.seaEnteredAt[key] = data.stats.seaEnteredAt[key] or (data.stats.playSeconds or 0)
+		end
+		data.bossDays = data.bossDays or {}
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

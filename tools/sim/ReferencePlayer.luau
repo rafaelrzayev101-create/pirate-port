@@ -15,14 +15,18 @@
 --       share from events;
 --   §11 sim 8: "never rebuilds" and "skips the class of sea n" (n = 3-9),
 --       each no faster than (b) by the median.
--- k of each class is calibrated on seeds 444 (CalibrateReference.luau); the
--- verdict is on these seeds (222).
+-- k of each class is calibrated on seeds 444 without the bosses of seas
+-- 2-7 (CalibrateReference.luau, commit E); the verdict is on these seeds
+-- (222), with them.
 
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
 local Voyage = require("../../src/shared/logic/Voyage")
 local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Economy = require("../../src/shared/logic/Economy")
+local Boss = require("../../src/shared/logic/Boss")
+local NumberFormat = require("../../src/shared/logic/NumberFormat")
+local itemDefs = require("../../src/shared/data/items")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
@@ -262,6 +266,85 @@ local function eggLines(reference, noEvents, lastSea: number): { string }
 	return lines
 end
 
+-- The bosses of seas 2-7 (commit E; owner's answer 7, question 12), for
+-- information: their coins' share of each sea's income, the minute of the
+-- first win after its sea's gate, how often the boss opened before the
+-- next gate, the eggs bought for a boss's power; and run (b) with the
+-- bosses opening at T(n)/2 instead of T(n) (owner question 12's numbers).
+local function bossLines(reference, half): { string }
+	local lines = {
+		"### The bosses of seas 2-7 (commit E, info)",
+		"",
+		`A sea's boss opens {config.bossRules.openAfterSeaTimes} x T(n) of play after its gate (sea 2: not before 11:00 of the scenario's clock); the requirement is its class in the sea's weakest commons; the first win pays 10 M of its sea and a rare find. The reference fights as soon as its fleet is strong enough; an egg for a boss is the purchase of the eggs that reach the requirement, paid back by the boss's coins, not while a find that raises the power waits for a ship at sea. One day: no repeats.`,
+		"",
+		"| Sea | Requirement | Bosses' share of the sea's income, median (p10 .. p90) | First win, min after the sea's gate, median (p10 .. p90) | Opened before the next gate | Eggs bought for it, median (p10 .. p90, max) | Won |",
+		"| --- | --- | --- | --- | --- | --- | --- |",
+	}
+	for seaIndex = 2, config.launchLastSea do
+		local bossId = config.seas[seaIndex].bossId
+		local def = bossId and config.bosses[bossId]
+		if def ~= nil then
+			local shares, minutes, eggsFor = {}, {}, {}
+			local opened, won, counted = 0, 0, 0
+			for _, trajectory in reference.trajectories do
+				if trajectory.seaMinutes[seaIndex] ~= nil then
+					counted += 1
+					local income = trajectory.income[seaIndex] or 0
+					table.insert(shares, if income > 0 then (trajectory.bossValue[seaIndex] or 0) / income * 100 else 0)
+					opened += if trajectory.bossOpenBeforeGate[seaIndex] then 1 else 0
+					table.insert(eggsFor, trajectory.bossEggs[seaIndex] or 0)
+				end
+				local minute = trajectory.bossWinMinute[seaIndex]
+				if minute ~= nil then
+					won += 1
+					table.insert(minutes, minute)
+				end
+			end
+			local spread = if #minutes > 0 then ReferenceModel.spreadOf(minutes) else nil
+			local share = if #shares > 0 then ReferenceModel.spreadOf(shares) else nil
+			local eggSpread = if #eggsFor > 0 then ReferenceModel.spreadOf(eggsFor) else nil
+			local most = 0
+			for _, n in eggsFor do
+				most = math.max(most, n)
+			end
+			table.insert(
+				lines,
+				string.format(
+					"| %d | %s | %s | %s | %d of %d | %s | %d of %d |",
+					seaIndex,
+					NumberFormat.shortUp(Boss.requiredPower(def, config, itemDefs)),
+					if share then string.format("%.0f%% (%.0f .. %.0f%%)", share.median, share.p10, share.p90) else "--",
+					if spread then string.format("%.1f (%.1f .. %.1f)", spread.median, spread.p10, spread.p90) else "--",
+					opened,
+					counted,
+					if eggSpread
+						then string.format(
+							"%.0f (%.0f .. %.0f, %d)",
+							eggSpread.median,
+							eggSpread.p10,
+							eggSpread.p90,
+							most
+						)
+						else "--",
+					won,
+					#reference.trajectories
+				)
+			)
+		end
+	end
+	local medians = {}
+	for seaIndex = 3, config.launchLastSea do
+		table.insert(medians, string.format("%d: %+.0f%%", seaIndex, rowOf(half, seaIndex).medianDelta * 100))
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`With the bosses opening at T(n)/2 (question 12's variant (а)), same k: {table.concat(medians, "; ")} by the median.`
+	)
+	table.insert(lines, "")
+	return lines
+end
+
 local function sim7Lines(options, reference, noEvents): { string }
 	local LAST = 7
 	local gifts = ReferenceModel.run(options({ timeGifts = true, lastSea = LAST }))
@@ -461,6 +544,12 @@ function ReferencePlayer.run()
 	-- The seas' first-entry events (stage 3 plan, part 3, decision 2), for
 	-- information: run (b) without them at the same k (to sea 7).
 	local noSeaEvents = ReferenceModel.run(options({ seaEvents = false, lastSea = 7 }))
+	-- The bosses opening at T(n)/2 (owner question 12), at the same k.
+	local halfCfg = table.clone(config)
+	halfCfg.bossRules = table.clone(config.bossRules)
+	halfCfg.bossRules.openAfterSeaTimes = 0.5
+	local bossesAtHalf =
+		ReferenceModel.run(options({ cfg = halfCfg, costFn = gameCost(halfCfg), lastSea = config.launchLastSea }))
 
 	-- §11 sim 8: no variant is faster than the reference by the median.
 	local sim8Lines = {
@@ -601,7 +690,10 @@ function ReferencePlayer.run()
 		"",
 		`r = {config.economy.shipUnitsPerMinute} units/min per ship at level 0, c0 = {config.costCurve.c0} (owner). k of each`,
 		`class (seeds 444, tools/sim/CalibrateReference.luau): {table.concat(kLine, ", ")}; the`,
-		"class of sea 10 takes sea 9's k. The verdict is on seeds 222.",
+		"class of sea 10 takes sea 9's k. k is fitted without the bosses of seas 2-7: a sea's",
+		"boss opens T(n) after its gate and pays 10 M(n), so a trajectory slower than T(n) gets",
+		"it before its gate -- a cap near T(n) a bisection with the bosses would sink k under",
+		"(commit E). The verdict is on seeds 222, with the bosses.",
 		string.format(
 			"Owner's invariant: income in coins a minute right after each gate over right before, least over every gate and trajectory: x%.2f (>= 1) -- %s. Counted without the first-entry events' boosts (the caravan would hide a broken route at gate 4); with them: x%.2f (info).",
 			reference.minIncomeRatio,
@@ -663,6 +755,9 @@ function ReferencePlayer.run()
 		end
 	end
 	for _, line in eggLines(reference, noEvents, LAST_SEA_TO_SIMULATE) do
+		table.insert(lines, line)
+	end
+	for _, line in bossLines(reference, bossesAtHalf) do
 		table.insert(lines, line)
 	end
 	for _, line in sim8Lines do

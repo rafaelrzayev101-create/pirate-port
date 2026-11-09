@@ -68,6 +68,15 @@ Theme.dev = {
 -- Colours of 3D things the client builds (the Old Crab, cannon blasts).
 Theme.world = {
 	crabShell = Color3.fromRGB(214, 92, 52),
+	-- The bosses of seas 2-7 (BossView): body colour and size in studs.
+	bosses = {
+		monkey_king = { color = Color3.fromRGB(150, 100, 55), size = 9 },
+		giant_moray = { color = Color3.fromRGB(70, 120, 90), size = 10 },
+		trading_flagship = { color = Color3.fromRGB(120, 90, 160), size = 11 },
+		coastal_fortress = { color = Color3.fromRGB(130, 130, 125), size = 12 },
+		galleon_admiral = { color = Color3.fromRGB(220, 180, 60), size = 13 },
+		ice_leviathan = { color = Color3.fromRGB(150, 210, 235), size = 14 },
+	},
 	eye = Color3.fromRGB(255, 255, 255),
 	pupil = Color3.fromRGB(0, 0, 0),
 	blast = Color3.fromRGB(255, 200, 90),

@@ -6,14 +6,33 @@
 -- bar lays them out (GoalBar: frame 0.5 of the screen width, 0.46 on a
 -- touch screen; the text is the frame less 24 px, less 128 more with an
 -- action button) for the Studio window sizes of the plan and the phone,
--- sets the longest texts and reads the rendered height. The clones are
--- removed again; nothing in the game changes.
+-- sets the longest texts and finds the font size as TextScaled does (the
+-- largest whose wrapped text fits; a wrapped line would read as one tall
+-- line in TextBounds.Y -- commit E). The clones are removed again; nothing
+-- in the game changes.
 --   python3 tools/play/run_goal_lines.py
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
 local gui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 
+local TextService = game:GetService("TextService")
+
 local MIN_TEXT = 14
+
+-- The size TextScaled gives the label's text, and its line count.
+local function scaledSize(label: TextLabel): (number, number)
+	local width, height = label.AbsoluteSize.X, label.AbsoluteSize.Y
+	local size = 1
+	for s = 100, 1, -1 do
+		local bounds = TextService:GetTextSize(label.Text, s, label.Font, Vector2.new(width, 1e5))
+		if bounds.Y <= height + 0.5 and bounds.X <= width + 0.5 then
+			size = s
+			break
+		end
+	end
+	local bounds = TextService:GetTextSize(label.Text, size, label.Font, Vector2.new(width, 1e5))
+	return size, math.max(1, math.floor(bounds.Y / size + 0.5))
+end
 local bar = gui:FindFirstChild("GoalBar", true)
 if bar == nil then
 	return "FAIL: no goal bar"
@@ -51,7 +70,8 @@ local widths = {
 	{ name = "phone 667x375", frame = 0.46 * 667 },
 }
 
-local lines = { "| Window | Text | Label width, px | Line height, px | OK |", "| --- | --- | --- | --- | --- |" }
+local lines =
+	{ "| Window | Text | Label width, px | Font size, px | Lines | OK |", "| --- | --- | --- | --- | --- | --- |" }
 local failures = 0
 local clones = {}
 for _, window in widths do
@@ -73,8 +93,8 @@ end
 task.wait(0.3)
 for _, entry in clones do
 	do
-		local height = entry.clone.TextBounds.Y
-		local ok = height >= MIN_TEXT
+		local height, count = scaledSize(entry.clone)
+		local ok = height >= MIN_TEXT and count == 1
 		-- The phone width too (DECISIONS 2026-11-08: phone measurements
 		-- through MCP); a width substitution, not the device emulator.
 		if not ok then
@@ -83,11 +103,12 @@ for _, entry in clones do
 		table.insert(
 			lines,
 			string.format(
-				"| %s | %s | %d | %.0f | %s |",
+				"| %s | %s | %d | %d | %d | %s |",
 				entry.window,
 				entry.clone.Text,
 				entry.width,
 				height,
+				count,
 				if ok then "PASS" else "FAIL"
 			)
 		)

@@ -8,14 +8,14 @@ local SUFFIXES = { "K", "M", "B", "T", "Qa" }
 -- Below 1000 the number is shown whole (rounded down). Above it, the value
 -- is shown with up to three significant digits, rounded DOWN so a player
 -- never sees more than they have ("999.9K" stays "999K", not "1M").
-function NumberFormat.short(value: number): string
+local function shortRounded(value: number, up: boolean): string
 	if value ~= value then
 		return "0"
 	end
 	local sign = if value < 0 then "-" else ""
 	local magnitude = math.abs(value)
 	if magnitude < 1000 then
-		return sign .. tostring(math.floor(magnitude))
+		return sign .. tostring(if up then math.ceil(magnitude - 1e-9) else math.floor(magnitude))
 	end
 	local tier = 0
 	while magnitude >= 1000 and tier < #SUFFIXES do
@@ -24,13 +24,25 @@ function NumberFormat.short(value: number): string
 	end
 	local decimals = if magnitude >= 100 then 0 elseif magnitude >= 10 then 1 else 2
 	local scale = 10 ^ decimals
-	local truncated = math.floor(magnitude * scale + 1e-9) / scale
+	local truncated = if up
+		then math.ceil(magnitude * scale - 1e-9) / scale
+		else math.floor(magnitude * scale + 1e-9) / scale
 	local text = string.format(`%.{decimals}f`, truncated)
 	if string.find(text, "%.") then
 		text = string.gsub(text, "0+$", "")
 		text = string.gsub(text, "%.$", "")
 	end
 	return sign .. text .. SUFFIXES[tier]
+end
+
+function NumberFormat.short(value: number): string
+	return shortRounded(value, false)
+end
+
+-- The same, rounded UP: for a requirement or a price the player must
+-- reach, so "162K / 163K" shows a shortfall that "162K / 162K" would hide.
+function NumberFormat.shortUp(value: number): string
+	return shortRounded(value, true)
 end
 
 -- Whole seconds as "M:SS" (play time in Studio output, timers).

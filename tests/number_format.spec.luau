@@ -53,4 +53,17 @@ t:test("percent: whole from 10, one decimal from 1, two below, a decimal comma",
 	Testkit.expectEqual(NumberFormat.percent(0.003), "0,3")
 end)
 
+t:test("shortUp rounds up at the shown precision, so a shortfall shows", function()
+	local up = NumberFormat.shortUp
+	Testkit.expectEqual(up(162500), "163K")
+	Testkit.expectEqual(short(162400), "162K")
+	Testkit.expectEqual(up(162000), "162K")
+	Testkit.expectEqual(up(999), "999")
+	Testkit.expectEqual(up(80), "80")
+	Testkit.expectEqual(up(80.2), "81")
+	Testkit.expectEqual(up(1000000), "1M")
+	Testkit.expectEqual(up(22500), "22.5K")
+	Testkit.expectEqual(up(1e9), "1B")
+end)
+
 return t

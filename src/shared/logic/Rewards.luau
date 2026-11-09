@@ -73,6 +73,13 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 			granted,
 			{ kind = "item", itemId = reward.itemId, variant = variant, count = count, isNew = isNew }
 		)
+	elseif kind == "poolItem" then
+		-- A find of exactly `rarity` from the sea's basic egg pool (a boss's
+		-- first win).
+		local egg = ctx.eggs[Rewards.eggIdFor(ctx.seaId or 1, "basic", ctx.eggs)]
+		local itemId = EggShop.pick(egg, reward.rarity, ctx.rng)
+		local isNew = Items.add(data, itemId, "normal")
+		table.insert(granted, { kind = "item", itemId = itemId, variant = "normal", count = 1, isNew = isNew })
 	elseif kind == "randomItem" then
 		local rarity = Rewards.rollRarityAtLeast(reward.minRarity, ctx.rng, ctx.cfg)
 		local egg = ctx.eggs[Rewards.eggIdFor(ctx.seaId or 1, "basic", ctx.eggs)]

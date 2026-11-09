@@ -7,6 +7,14 @@
 -- Sea 2 is the boat's (k = 1 for good) and is not fitted. The class of sea
 -- 10 takes sea 9's k (validate). r = 84 and c0 = 10 stay (owner).
 --
+-- Without the bosses of seas 2-7 (commit E): a sea's boss opens T(n)
+-- after its gate and pays 10 M(n), about 10 / T(n) of the next gate, so a
+-- trajectory slower than T(n) gets it before its gate. That caps a sea's
+-- median near T(n) whatever k is, and a bisection onto T(n) with them
+-- sinks k until the rebuild stops paying (the sloop at 0.87: §11 sim 8
+-- failed). k is the ships' lever, fitted without the bosses; the report
+-- checks the +/-20% with them.
+--
 -- Usage: lune run tools/sim/CalibrateReference.luau [trials] [fromSea]
 -- Prints the k of each class and the median of its sea at it; changes
 -- nothing on disk (the numbers go into config.shipClasses by hand).
@@ -41,6 +49,7 @@ local function medianOf(seaIndex: number): number
 		trials = TRIALS,
 		lastSea = seaIndex,
 		cfg = cfg,
+		bosses = false,
 	})
 	return run.rows[seaIndex].medianMinutes
 end

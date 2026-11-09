@@ -412,9 +412,10 @@ t:test("items with no effect: no egg is worth buying, the trajectory is the run 
 		copy.power = math.max(copy.power, 1)
 		plain[id] = copy
 	end
+	-- Without the bosses: an egg for a boss's power is worth it (commit E).
 	local withEggs, withoutEggs = {}, {}
-	giftRun({ items = plain, lastSea = 5 }, withEggs)
-	giftRun({ items = plain, lastSea = 5, buyEggs = false }, withoutEggs)
+	giftRun({ items = plain, lastSea = 5, bosses = false }, withEggs)
+	giftRun({ items = plain, lastSea = 5, buyEggs = false, bosses = false }, withoutEggs)
 	Testkit.expectEqual(table.concat(withEggs, "\n"), table.concat(withoutEggs, "\n"))
 end)
 
@@ -536,5 +537,93 @@ t:test("at every gate no hold copy is left that «Надеть» or a merge woul
 		Testkit.expectEqual(trajectory.missedAtGate, 0, `trajectory {index}`)
 	end
 end)
+
+-- Commit E: the reference fights the bosses of seas 2-7.
+local items = require("../src/shared/data/items")
+
+t:test("an egg's expected power: one cannon of power 100 into an empty seat, s x (0.98 x 100 + 0.02 x 300)", function()
+	local data = oneBoat()
+	data.seaUnlocked = 3
+	local egg = { id = "egg_t", seaId = 3, tier = "basic", pool = { common = { "cannon_s3_common" } } }
+	Testkit.expectEqual(items.cannon_s3_common.power, 100)
+	local gold = ItemsLogic.power(items.cannon_s3_common, "gold", config)
+	Testkit.expectEqual(gold, 300)
+	-- The basic egg's common share at luck 1.
+	local share = config.eggs.chances.basic.common
+	local gain = ReferenceModel.eggPowerGain(data, egg, config, items, 0)
+	Testkit.expectClose(gain, share * (0.98 * 100 + 0.02 * 300), 1e-9)
+	-- Over a worn one of power 100: only the gold copy adds, 300 - 100.
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s3_common", variant = "normal" }
+	data.ships.ship_1.equipped.cannon_2 = { id = "cannon_s3_common", variant = "normal" }
+	Testkit.expectClose(ReferenceModel.eggPowerGain(data, egg, config, items, 0), share * 0.02 * 200, 1e-9)
+end)
+
+t:test("a find that would raise the power and waits for the ship at sea holds back the eggs for a boss", function()
+	local data = oneBoat()
+	data.seaUnlocked = 3
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s2_common", variant = "normal" }
+	data.ships.ship_1.equipped.cannon_2 = { id = "cannon_s2_common", variant = "normal" }
+	ItemsLogic.add(data, "cannon_s3_common", "normal")
+	local waiting = { cannon_s3_common = true }
+	Testkit.expectTrue(ReferenceModel.waitingRaisesPower(data, waiting, config, items))
+	-- A weaker one waiting raises nothing.
+	local weaker = oneBoat()
+	weaker.seaUnlocked = 3
+	weaker.ships.ship_1.equipped.cannon_1 = { id = "cannon_s3_common", variant = "normal" }
+	weaker.ships.ship_1.equipped.cannon_2 = { id = "cannon_s3_common", variant = "normal" }
+	ItemsLogic.add(weaker, "cannon_s2_common", "normal")
+	Testkit.expectEqual(ReferenceModel.waitingRaisesPower(weaker, { cannon_s2_common = true }, config, items), false)
+	Testkit.expectEqual(ReferenceModel.waitingRaisesPower(data, {}, config, items), false)
+end)
+
+local function bossRun(trials: number, lastSea: number)
+	return ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 222,
+		trials = trials,
+		lastSea = lastSea,
+		cfg = config,
+	})
+end
+
+t:test("eggs for a boss stay a handful: no burst of purchases while finds wait for a dock (seas 3-7)", function()
+	-- Seed 270 bought 167 eggs for the sea-7 boss at one moment while its
+	-- finds waited for the ships at sea (review of commit E); 20 at most
+	-- over seeds 222 now.
+	local run = ReferenceModel.run({
+		costFn = function(level, seaIndex)
+			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = 269,
+		trials = 1,
+		lastSea = 7,
+		cfg = config,
+	})
+	for _, trajectory in run.trajectories do
+		for seaIndex, count in trajectory.bossEggs do
+			Testkit.expectTrue(count <= 30, `{count} eggs for the boss in sea {seaIndex}`)
+		end
+	end
+end)
+
+t:test(
+	"the sea-2 boss opens 7:59 after the reference's gate 2 (11:00 less the scenario's 3:01), every boss won to sea 4",
+	function()
+		local run = bossRun(5, 4)
+		for _, trajectory in run.trajectories do
+			local minute = trajectory.bossWinMinute[2]
+			Testkit.expectTrue(minute ~= nil, "the sea-2 boss not won")
+			Testkit.expectTrue(minute >= (660 - 181) / 60 - 1e-9, `won {minute} min after gate 2`)
+			Testkit.expectTrue(trajectory.bossWinMinute[3] ~= nil, "the sea-3 boss not won")
+			Testkit.expectTrue(trajectory.bossValue[3] ~= nil, "no boss coins in sea 3")
+		end
+	end
+)
 
 return t
