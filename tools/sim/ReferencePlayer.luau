@@ -299,7 +299,7 @@ end
 -- first win after its sea's gate, how often the boss opened before the
 -- next gate, the eggs bought for a boss's power; and run (b) with the
 -- bosses opening at T(n)/2 instead of T(n) (owner question 12's numbers).
-local function bossLines(reference, half): { string }
+local function bossLines(reference, half, bare): { string }
 	local lines = {
 		"### The bosses of seas 2-7 (commit E, info)",
 		"",
@@ -359,6 +359,69 @@ local function bossLines(reference, half): { string }
 				)
 			)
 		end
+	end
+	-- The boarders (commit 5.2): within one trajectory, the first wins the
+	-- bare fleet power alone would have missed; and the same seeds without
+	-- their damage in the check -- the first win earlier, later or the same
+	-- (the trajectories part once the boss eggs differ).
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		"Boarders (seas 5+, commit 5.2): the effective power is the fleet power x (1 + their boss damage). Decided by them: at the first win the bare fleet power fell short. And the same seeds, as far, with the bare fleet power in the check:"
+	)
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		"| Sea | Decided by the boarders | First win with them, median (p10 .. p90) | Without, median (p10 .. p90) | Earlier / later / same |"
+	)
+	table.insert(lines, "| --- | --- | --- | --- | --- |")
+	for seaIndex = 5, config.launchLastSea do
+		local with, without, decided, won = {}, {}, 0, 0
+		local earlier, later, same = 0, 0, 0
+		for index, trajectory in reference.trajectories do
+			local a = trajectory.bossWinMinute[seaIndex]
+			local b = bare.trajectories[index].bossWinMinute[seaIndex]
+			if a ~= nil then
+				table.insert(with, a)
+				won += 1
+				if trajectory.bossWonByDamage[seaIndex] then
+					decided += 1
+				end
+			end
+			if b ~= nil then
+				table.insert(without, b)
+			end
+			if a ~= nil and b ~= nil then
+				if a < b - 1e-9 then
+					earlier += 1
+				elseif a > b + 1e-9 then
+					later += 1
+				else
+					same += 1
+				end
+			end
+		end
+		local function spreadText(list: { number }): string
+			if #list == 0 then
+				return "--"
+			end
+			local spread = ReferenceModel.spreadOf(list)
+			return string.format("%.1f (%.1f .. %.1f)", spread.median, spread.p10, spread.p90)
+		end
+		table.insert(
+			lines,
+			string.format(
+				"| %d | %d of %d | %s | %s | %d / %d / %d |",
+				seaIndex,
+				decided,
+				won,
+				spreadText(with),
+				spreadText(without),
+				earlier,
+				later,
+				same
+			)
+		)
 	end
 	local medians = {}
 	for seaIndex = 3, config.launchLastSea do
@@ -707,6 +770,10 @@ function ReferencePlayer.run()
 	halfCfg.bossRules.openAfterSeaTimes = 0.5
 	local bossesAtHalf =
 		ReferenceModel.run(options({ cfg = halfCfg, costFn = gameCost(halfCfg), lastSea = config.launchLastSea }))
+	-- Without the boarders' boss damage in the check (commit 5.2), on the
+	-- same seeds and as far: a shorter run would leave the bosses opening
+	-- after its last gate unbeaten.
+	local bareBosses = ReferenceModel.run(options({ bossDamage = false }))
 
 	-- §11 sim 8: no variant is faster than the reference by the median.
 	local sim8Lines = {
@@ -914,7 +981,7 @@ function ReferencePlayer.run()
 	for _, line in eggLines(reference, noEvents, LAST_SEA_TO_SIMULATE) do
 		table.insert(lines, line)
 	end
-	for _, line in bossLines(reference, bossesAtHalf) do
+	for _, line in bossLines(reference, bossesAtHalf, bareBosses) do
 		table.insert(lines, line)
 	end
 	for _, line in rainbowLines(reference) do

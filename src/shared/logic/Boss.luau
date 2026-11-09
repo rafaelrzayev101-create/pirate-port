@@ -64,11 +64,46 @@ function Boss.shouldOpen(data, def, cfg): boolean
 	return true
 end
 
--- The fleet's power in a boss's check: the power of everything worn on
--- every ship (Items.fleetPower). The captains' skills against bosses will
--- multiply it here (owner's answer 7; the tavern, stage 3 part 5).
+-- The boarders' boss damage (stage 3 plan, part 5, commit 5.2): the sum of
+-- the bossDamage effects worn on every ship, at their merge tiers.
+function Boss.damageShare(data, cfg, itemDefs): number
+	local total = 0
+	for _, ship in data.ships do
+		for _, equipped in ship.equipped do
+			local def = itemDefs[equipped.id]
+			if def ~= nil and def.effect == "bossDamage" then
+				total += Ships.variantValue(def, equipped.variant, cfg)
+			end
+		end
+	end
+	return total
+end
+
+-- The captains' multipliers against bosses (perk bossDamageMult, e.g.
+-- Anne Bonny x2; the tavern, part 5): they multiply, never add to the
+-- boarders' share. 1 until captains come.
+function Boss.damageMultiplier(data, itemDefs): number
+	local product = 1
+	for _, ship in data.ships do
+		for _, equipped in ship.equipped do
+			local def = itemDefs[equipped.id]
+			local mult = def and def.perks and def.perks.bossDamageMult
+			if type(mult) == "number" then
+				product *= mult
+			end
+		end
+	end
+	return product
+end
+
+-- The fleet's power in a boss's check (owner's answer 7): the power of
+-- everything worn on every ship (Items.fleetPower) x (1 + the boarders'
+-- damage) x the captains' multipliers. Not rounded: the check compares it
+-- as it is; the bar shows it rounded down, the requirement up.
 function Boss.effectivePower(data, cfg, itemDefs): number
 	return Items.fleetPower(data, itemDefs, cfg)
+		* (1 + Boss.damageShare(data, cfg, itemDefs))
+		* Boss.damageMultiplier(data, itemDefs)
 end
 
 -- The fleet power a fight needs. A sea's boss: every slot of the sea's

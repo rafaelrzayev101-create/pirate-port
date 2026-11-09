@@ -103,6 +103,7 @@ local EFFECT = {
 	sailor = "cargo",
 	navigator = "speed",
 	cook = "luck",
+	boarder = "bossDamage",
 }
 
 -- Names: the common one, and the rest after a rarity adjective of the
@@ -193,24 +194,44 @@ local ROLE_NAME = {
 	navigator = { "Штурман", "штурман" },
 	cook = { "Кок", "кок" },
 	gunner = { "Канонир", "канонир" },
+	boarder = { "Абордажник", "абордажник" },
 }
--- Each sea's two crew roles and the sea's word in crew names.
+-- Each sea's crew roles and the sea's word in crew names: two income or
+-- power roles, and from sea 5 the boarder (boss damage, stage 3 plan,
+-- part 5, commit 5.2).
 local SEAS = {
 	[2] = { roles = { "sailor", "gunner" }, tag = "островов" },
 	[3] = { roles = { "navigator", "cook" }, tag = "рифа" },
 	[4] = { roles = { "sailor", "gunner" }, tag = "пряностей" },
-	[5] = { roles = { "navigator", "cook" }, tag = "скал" },
-	[6] = { roles = { "sailor", "navigator" }, tag = "берега" },
-	[7] = { roles = { "cook", "gunner" }, tag = "льдов" },
-	[8] = { roles = { "sailor", "navigator" }, future = true },
-	[9] = { roles = { "cook", "gunner" }, future = true },
-	[10] = { roles = { "sailor", "navigator" }, future = true },
+	[5] = { roles = { "navigator", "cook", "boarder" }, tag = "скал" },
+	[6] = { roles = { "sailor", "navigator", "boarder" }, tag = "берега" },
+	[7] = { roles = { "cook", "gunner", "boarder" }, tag = "льдов" },
+	[8] = { roles = { "sailor", "navigator", "boarder" }, future = true },
+	[9] = { roles = { "cook", "gunner", "boarder" }, future = true },
+	[10] = { roles = { "sailor", "navigator", "boarder" }, future = true },
 }
 
 local function ruleItem(id: string, kind: string, role: string?, rarity: string, seaId: number, name: string?)
 	local key = if role ~= nil then role else kind
 	local weight = budget.valueWeight[key]
 	local hasEffect = weight ~= nil and weight > 0
+	-- A boarder's boss damage: the power ladder (the same formula as
+	-- logic/Budget.value, which tools/validate checks the items against).
+	if key == "boarder" then
+		items[id] = {
+			id = id,
+			kind = kind,
+			name = name,
+			rarity = rarity,
+			seaId = seaId,
+			role = role,
+			effect = EFFECT.boarder,
+			value = budget.bossDamageShare * budget.powerBase[rarity] / budget.powerBase.common,
+			power = rulePower(key, rarity, seaId),
+			future = if SEAS[seaId].future then true else nil,
+		}
+		return
+	end
 	items[id] = {
 		id = id,
 		kind = kind,

@@ -196,7 +196,8 @@ local function showPowerBar()
 	barFill.Size = UDim2.fromScale(math.clamp(power / need, 0, 1), 1)
 	barFill.BackgroundColor3 = if power >= need then Theme.green else Theme.red
 	-- The requirement rounded up: a shortfall never reads as "162K / 162K".
-	barText.Text = string.format(Strings.bosses.power, NumberFormat.short(power), NumberFormat.shortUp(need))
+	local label = if shownId == CRAB_ID then Strings.bosses.power else Strings.bosses.powerSea
+	barText.Text = string.format(label, NumberFormat.short(power), NumberFormat.shortUp(need))
 end
 
 -- The boss to show now, or nil: the crab while it waits, else the lowest

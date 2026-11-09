@@ -26,9 +26,14 @@ function Budget.keyOf(kind: string, role: string?): string
 	return if kind == "crew" and role ~= nil then role else kind
 end
 
--- The effect value on the rule, or nil when the kind has no effect.
+-- The effect value on the rule, or nil when the kind has no effect. A
+-- boarder's boss damage is a share of the effective power on the power
+-- ladder (budget.bossDamageShare), not an income percent.
 function Budget.value(key: string, rarity: string, seaId: number, cfg): number?
 	local budget = cfg.budget
+	if key == "boarder" then
+		return budget.bossDamageShare * budget.powerBase[rarity] / budget.powerBase.common
+	end
 	local weight = budget.valueWeight[key]
 	if weight == nil or weight == 0 then
 		return nil

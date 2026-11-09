@@ -93,6 +93,7 @@ export type Options = {
 	giftRng: any?, -- the gift chest's generator (tests); default an LCG per trajectory
 	buyEggs: boolean?, -- the basic egg of the furthest sea in the purchase list; default true
 	bosses: boolean?, -- the bosses of seas 2-7 (commit E); default true
+	bossDamage: boolean?, -- the boarders' boss damage in the check (commit 5.2); default true
 	items: { [string]: any }?, -- item definitions (tests); default src/shared/data/items
 	eggs: { [string]: any }?, -- egg definitions (tests); default src/shared/data/eggs
 	maxMinutes: number?, -- a trajectory stops after this much play
@@ -272,12 +273,17 @@ end
 -- pool item by the rarity shares at the player's luck, the golden drop as
 -- a gold copy, put where «Надеть» would rank it (Items.slotFor), its power
 -- over the item it would replace.
-function ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, now: number): number
+function ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, now: number, noDamage: boolean?): number
 	local gain = 0
 	local luck = EggShop.luck(data, now, cfg, itemDefs)
+	-- In effective power (commit 5.2): a find's power under the boarders'
+	-- share, and a boarder's damage over the fleet's power.
+	local fleet = Items.fleetPower(data, itemDefs, cfg)
+	local share = if noDamage then 0 else Boss.damageShare(data, cfg, itemDefs)
+	local mult = if noDamage then 1 else Boss.damageMultiplier(data, itemDefs)
 	local shares = Eggs.rarityProbabilities(cfg.eggs.chances[egg.tier], luck, cfg.eggs.rarityOrder)
 	local golden = cfg.eggs.goldenItemChance
-	for rarity, share in shares do
+	for rarity, rarityShare in shares do
 		local list = egg.pool[rarity]
 		if list ~= nil and #list > 0 then
 			for _, itemId in list do
@@ -290,13 +296,29 @@ function ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, now: number): num
 							then Items.power(itemDefs[current.id], current.variant, cfg)
 							else 0
 						local after = Items.power(itemDefs[itemId], variant, cfg)
-						gain += share / #list * weight * math.max(0, after - before)
+						local damage = 0
+						if not noDamage and itemDefs[itemId].effect == "bossDamage" then
+							local was = if current ~= nil
+									and itemDefs[current.id] ~= nil
+									and itemDefs[current.id].effect == "bossDamage"
+								then Ships.variantValue(itemDefs[current.id], current.variant, cfg)
+								else 0
+							damage = Ships.variantValue(itemDefs[itemId], variant, cfg) - was
+						end
+						local rise = ((after - before) * (1 + share) + (fleet + after - before) * damage) * mult
+						gain += rarityShare / #list * weight * math.max(0, rise)
 					end
 				end
 			end
 		end
 	end
 	return gain
+end
+
+-- Whether the boarders' damage decides a fight (commit 5.2): the effective
+-- power meets the requirement, the bare fleet power alone falls short.
+function ReferenceModel.decidedByDamage(data, need: number, cfg, itemDefs): boolean
+	return Boss.effectivePower(data, cfg, itemDefs) >= need and Items.fleetPower(data, itemDefs, cfg) < need
 end
 
 -- Whether a find in the hold that waits for a ship at sea (`waiting`, the
@@ -480,6 +502,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- the bosses by sea.
 		bossValue = {},
 		bossWinMinute = {},
+		-- Seas whose boss's first win the boarders' damage decided (the
+		-- bare fleet power fell short then; commit 5.2).
+		bossWonByDamage = {},
 		bossOpenBeforeGate = {},
 		bossEggs = {},
 		-- The warehouse (commit F): the largest fleet return of one
@@ -731,6 +756,12 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local function bossOpenAt(def): number?
 		return Boss.openAt(data, def, cfg, math.max(0, (gate2At or 0) - ReferenceModel.SCENARIO_GATE2_SECONDS))
 	end
+	-- Without the boarders' boss damage (the report's comparison, commit
+	-- 5.2): the check counts the bare fleet power.
+	local noDamage = opts.bossDamage == false
+	local function effective(): number
+		return if noDamage then Items.fleetPower(data, itemDefs, cfg) else Boss.effectivePower(data, cfg, itemDefs)
+	end
 	local bossesBeaten: { [string]: boolean } = {}
 	local eggBurst = { at = -1, count = 0 }
 	-- The lowest open boss not beaten yet, or nil.
@@ -757,8 +788,12 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			if bossId == nil then
 				return
 			end
-			if Boss.effectivePower(data, cfg, itemDefs) < Boss.requiredPower(def, cfg, itemDefs) then
+			local need = Boss.requiredPower(def, cfg, itemDefs)
+			if effective() < need then
 				return
+			end
+			if ReferenceModel.decidedByDamage(data, need, cfg, itemDefs) then
+				result.bossWonByDamage[def.seaId] = true
 			end
 			bossesBeaten[bossId] = true
 			note(`boss {bossId}`)
@@ -868,7 +903,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				version = equipVersion,
 				eggId = egg.id,
 				luck = luck,
-				gain = ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, t),
+				gain = ReferenceModel.eggPowerGain(data, egg, cfg, itemDefs, t, noDamage),
 			}
 		end
 		return powerCache.gain
@@ -958,7 +993,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 						and not ReferenceModel.waitingRaisesPower(data, waiting, cfg, itemDefs)
 					then
 						local need = Boss.requiredPower(def, cfg, itemDefs)
-						local power = Boss.effectivePower(data, cfg, itemDefs)
+						local power = effective()
 						local per = eggPower(egg)
 						if power < need and per > 0 then
 							local n = math.ceil((need - power) / per)
@@ -1220,6 +1255,7 @@ function ReferenceModel.run(opts: Options): {
 			eggsOpenedBySea = result.eggsOpenedBySea,
 			bossValue = result.bossValue,
 			bossWinMinute = result.bossWinMinute,
+			bossWonByDamage = result.bossWonByDamage,
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
 			fleetReturn = result.fleetReturn,

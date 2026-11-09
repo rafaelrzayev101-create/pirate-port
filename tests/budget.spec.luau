@@ -25,7 +25,8 @@ t:test("with slow speed levels the cargo level is the best one: the bound falls 
 	local egg = eggs.egg_s2_basic
 	local bound = Budget.levelGainPerCoin(2, cfg) * Budget.eggPrice(egg, cfg)
 	Testkit.expectClose(bound, 2 * (2 ^ (1 / 25) - 1) * 556 / 100, 1e-12)
-	Testkit.expectTrue(Budget.checkRatio(eggs.egg_s7_basic, items, cfg) > 3, "sea 7's egg over that bound")
+	-- 2.68 (3.1 before boarders diluted the pool with no income, commit 5.2).
+	Testkit.expectTrue(Budget.checkRatio(eggs.egg_s7_basic, items, cfg) > 2.5, "sea 7's egg over that bound")
 end)
 
 t:test("the bound of sea 7's basic egg: 2 x 0.1 x 1 735 938 / 10^7 = 0.0347", function()
@@ -79,7 +80,9 @@ t:test("the temporary numbers keep every egg on sale within the owner's check, t
 			worst = math.max(worst, ratio)
 		end
 	end
-	Testkit.expectTrue(worst > 0.85 and worst <= 0.92, `the tightest egg at {worst} of the bound`)
+	-- Sea 7's basic egg: about 90% until boarders (no income) took a share
+	-- of seas 5-7's pools (commit 5.2), 75% now.
+	Testkit.expectTrue(worst > 0.7 and worst <= 0.92, `the tightest egg at {worst} of the bound`)
 end)
 
 t:test("the rule: a sea-3 rare sail and a sea-4 gunner", function()

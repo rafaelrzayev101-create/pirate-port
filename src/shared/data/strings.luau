@@ -187,6 +187,9 @@ strings.items = {
 	sailBoost = "+%s%% к скорости парусов корабля",
 	speed = "+%s%% к скорости",
 	luck = "+%s%% к удаче в яйцах",
+	-- A boarder (stage 3 plan, part 5, commit 5.2): a share of the effective
+	-- power against bosses.
+	bossDamage = "+%s%% к урону по боссам",
 	-- Under a mast on a ship whose sails give no speed (stage 3 plan, part
 	-- 2, decision 2): its boost acts only on sails with speed.
 	mastIdle = "без паруса со скоростью не действует",
@@ -345,6 +348,9 @@ strings.bosses = {
 	},
 	fight = "В бой",
 	power = "Сила флота %s / %s",
+	-- A sea's boss: the effective power, with the boarders' damage (stage 3
+	-- plan, part 5, commit 5.2) -- not the hold's bare "Сила флота".
+	powerSea = "Сила в бою %s / %s",
 	shortfall = "Не хватает %s силы — надень находки",
 	-- A sea's boss: the path to power is the sea's eggs and merges (no Robux).
 	shortfallSea = "Не хватает %s силы — яйца моря и слияния",

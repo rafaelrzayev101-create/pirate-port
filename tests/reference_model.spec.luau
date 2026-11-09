@@ -691,4 +691,74 @@ t:test("a find that would raise the income and waits for the ship at sea holds b
 	)
 end)
 
+-- Commit 5.2: an egg's expected power counts the boarders' damage.
+t:test("an egg of one common boarder into an empty crew seat: power under the share, damage over the fleet", function()
+	local data = oneBoat()
+	data.seaUnlocked = 5
+	data.ships.ship_1.class = "frigate"
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s5_common", variant = "normal" } -- 2 500
+	local egg = { id = "egg_t", seaId = 5, tier = "basic", pool = { common = { "crew_boarder_s5_common" } } }
+	local share = config.eggs.chances.basic.common
+	local fleet = 2500
+	local normal = 1250 + (fleet + 1250) * 0.01
+	local gold = 3750 + (fleet + 3750) * 0.03
+	local expected = share * (0.98 * normal + 0.02 * gold)
+	Testkit.expectClose(ReferenceModel.eggPowerGain(data, egg, config, items, 0), expected, 1e-9)
+	-- Without the damage (the report's comparison): the power alone.
+	Testkit.expectClose(
+		ReferenceModel.eggPowerGain(data, egg, config, items, 0, true),
+		share * (0.98 * 1250 + 0.02 * 3750),
+		1e-9
+	)
+end)
+
+t:test("a rare boarder over a worn common one: power under the share, damage over the old one", function()
+	local data = oneBoat()
+	data.seaUnlocked = 5
+	data.ships.ship_1.class = "frigate"
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s5_common", variant = "normal" } -- 2 500
+	for n = 1, 6 do
+		data.ships.ship_1.equipped[`crew_{n}`] = { id = "crew_boarder_s5_common", variant = "normal" } -- 1 250, +1%
+	end
+	local fleet, share = 10000, 0.06
+	local egg = { id = "egg_t", seaId = 5, tier = "basic", pool = { rare = { "crew_boarder_s5_rare" } } }
+	local rare = config.eggs.chances.basic.rare
+	-- Normal: power 3 125 over 1 250, damage 0.025 over 0.01.
+	local normal = (3125 - 1250) * (1 + share) + (fleet + 3125 - 1250) * (0.025 - 0.01)
+	-- Gold: power 9 375 over 1 250, damage 0.075 over 0.01.
+	local gold = (9375 - 1250) * (1 + share) + (fleet + 9375 - 1250) * (0.075 - 0.01)
+	Testkit.expectClose(
+		ReferenceModel.eggPowerGain(data, egg, config, items, 0),
+		rare * (0.98 * normal + 0.02 * gold),
+		1e-9
+	)
+	-- A cannon into an empty seat: its power under the boarders' share.
+	local cannon = { id = "egg_c", seaId = 5, tier = "basic", pool = { common = { "cannon_s5_common" } } }
+	local common = config.eggs.chances.basic.common
+	Testkit.expectClose(
+		ReferenceModel.eggPowerGain(data, cannon, config, items, 0),
+		common * (0.98 * 2500 * (1 + share) + 0.02 * 7500 * (1 + share)),
+		1e-9
+	)
+end)
+
+t:test("the boarders decide a fight only when the bare fleet power falls short of it", function()
+	local data = oneBoat()
+	data.seaUnlocked = 5
+	data.ships.ship_1.class = "frigate"
+	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s5_common", variant = "normal" } -- 2 500
+	data.ships.ship_1.equipped.crew_1 = { id = "crew_boarder_s5_mythic", variant = "normal" } -- 12 500, +10%
+	-- 15 000 bare, 16 500 effective.
+	Testkit.expectTrue(ReferenceModel.decidedByDamage(data, 16000, config, items))
+	Testkit.expectEqual(ReferenceModel.decidedByDamage(data, 15000, config, items), false, "bare power enough")
+	Testkit.expectEqual(ReferenceModel.decidedByDamage(data, 17000, config, items), false, "not even with them")
+	-- In a run: a decided win is a won one.
+	local run = bossRun(20, 7)
+	for _, trajectory in run.trajectories do
+		for seaIndex in trajectory.bossWonByDamage do
+			Testkit.expectTrue(trajectory.bossWinMinute[seaIndex] ~= nil, `decided but unbeaten sea {seaIndex}`)
+		end
+	end
+end)
+
 return t

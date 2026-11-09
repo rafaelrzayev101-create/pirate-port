@@ -770,4 +770,22 @@ t:test("the validator catches two engine slots on a class (commit 5.1)", functio
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+t:test("the validator catches a boarder whose rainbow copy makes the effective power x5 (commit 5.2)", function()
+	local items = require("../src/shared/data/items")
+	local def = items.crew_boarder_s5_mythic
+	local saved = def.value
+	def.value = 0.2 -- x20 rainbow: +400%, x5
+	local ok, problems = pcall(Validate.run)
+	def.value = saved
+	assert(ok, problems)
+	local found = false
+	for _, message in problems do
+		if string.find(message, "crew_boarder_s5_mythic: its rainbow copy makes the effective power x5", 1, true) then
+			found = true
+		end
+	end
+	Testkit.expectTrue(found, "no problem for a x5 boarder")
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 return t

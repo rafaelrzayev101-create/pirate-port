@@ -29,7 +29,7 @@ local KINDS = {
 -- The effect each kind (and crew role) may have, stage 3 plan, part 2,
 -- decision 2. Cannons and gunners have none: fleet power only.
 local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost", engine = "speed" }
-local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false }
+local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false, boarder = "bossDamage" }
 
 local function isRarity(value: any): boolean
 	return table.find(RARITIES, value) ~= nil
@@ -107,7 +107,7 @@ function Validate.run(): { string }
 		local allowed
 		if def.kind == "crew" then
 			if EFFECT_OF_ROLE[def.role] == nil then
-				problem(`{where}: crew role {tostring(def.role)} is not sailor, navigator, cook or gunner`)
+				problem(`{where}: crew role {tostring(def.role)} is not sailor, navigator, cook, gunner or boarder`)
 			end
 			allowed = EFFECT_OF_ROLE[def.role] or nil
 		else
@@ -118,6 +118,15 @@ function Validate.run(): { string }
 		end
 		if def.effect ~= nil and def.effect ~= allowed then
 			problem(`{where}: a {def.kind} cannot have the {tostring(def.effect)} effect`)
+		end
+		-- Boss damage (stage 3 plan, part 5, commit 5.2): no single find of
+		-- any tier makes the effective power x5 -- a sea's step (owner's
+		-- answer 4: one lucky find doesn't replace a sea).
+		if def.effect == "bossDamage" and type(def.value) == "number" then
+			local strongest = def.value * config.merge.powerMultiplier[#config.merge.powerMultiplier]
+			if 1 + strongest >= 5 then
+				problem(`{where}: its rainbow copy makes the effective power x{1 + strongest}, a sea's x5 or more`)
+			end
 		end
 	end
 

@@ -29,7 +29,7 @@ export type RNGLike = {
 export type ItemDef = {
 	id: string,
 	power: number, -- fleet power
-	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck")?,
+	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck" | "bossDamage")?,
 	value: number?, -- the effect's size
 	[string]: any,
 }
