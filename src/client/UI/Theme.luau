@@ -109,6 +109,9 @@ Theme.menuButtonHeight = 64
 Theme.menuButtonHeightTouch = 48 -- still above the 44 px minimum
 Theme.menuButtonPadding = 10
 Theme.menuGap = 10
+-- The smallest gap, when the column would not fit above a phone's jump
+-- button (Layout.menuGap).
+Theme.menuGapMin = 4
 Theme.coinPanelHeight = 56
 -- The left column (coins, warehouse) is this wide.
 Theme.coinPanelWidth = 210

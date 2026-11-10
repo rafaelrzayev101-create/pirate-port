@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -13,6 +14,7 @@ local NumberFormat = require(ReplicatedStorage:WaitForChild("Shared").logic.Numb
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
+local Layout = require(script.Parent.Layout)
 
 local make = Build.make
 
@@ -74,6 +76,10 @@ local function button(props: { [string]: any }): TextButton
 end
 Hud.button = button
 
+-- The Studio warning of a column too tall, once a session (the column is
+-- refitted on every screen size change).
+local warnedMenuFit = false
+
 local function menuButtonHeight(): number
 	return if touch then Theme.menuButtonHeightTouch else Theme.menuButtonHeight
 end
@@ -81,7 +87,10 @@ end
 -- Every menu button gets the width of the longest label at one fixed text
 -- size, so "Инвентарь" is as readable as "Верфь" (no TextScaled shrinking).
 -- On touch devices the column stands just above the jump button instead of
--- at mid-height, so it never covers it.
+-- at mid-height, so it never covers it; on a short phone its gap shrinks
+-- so the column stays inside the safe area (Layout.menuGap). The column is
+-- sized for every button, hidden ones too, and fills from the top: a
+-- button hidden at the end («Питомцы» before the first pet) moves no other.
 local function fitMenuColumn()
 	local height = menuButtonHeight()
 	local width = 72
@@ -90,14 +99,27 @@ local function fitMenuColumn()
 		width = math.max(width, math.ceil(size.X) + 2 * Theme.menuButtonPadding)
 	end
 	local count = #menuButtons
-	menuColumn.Size = UDim2.fromOffset(width, math.max(0, count * height + (count - 1) * Theme.menuGap))
+	local screen = (Hud.gui :: ScreenGui).AbsoluteSize
+	local jump = Theme.touchJump
+	local jumpTop = if math.min(screen.X, screen.Y) <= jump.smallScreenMax then jump.smallTop else jump.bigTop
+	local room = if touch then screen.Y - (jumpTop + Theme.gap) - Theme.edgeMargin else screen.Y - 2 * Theme.edgeMargin
+	local gap = Layout.menuGap(count, height, room, Theme.menuGap, Theme.menuGapMin)
+	if gap == nil then
+		gap = Theme.menuGapMin
+		if RunService:IsStudio() and not warnedMenuFit then
+			warnedMenuFit = true
+			warn(`[Hud] {count} menu buttons don't fit {room} px even with a {gap} px gap`)
+		end
+	end
+	local list = menuColumn:FindFirstChildOfClass("UIListLayout")
+	if list ~= nil then
+		list.Padding = UDim.new(0, gap)
+	end
+	menuColumn.Size = UDim2.fromOffset(width, math.max(0, count * height + (count - 1) * gap))
 	for _, menuButton in menuButtons do
 		menuButton.Size = UDim2.fromOffset(width, height)
 	end
 	if touch then
-		local screen = (Hud.gui :: ScreenGui).AbsoluteSize
-		local jump = Theme.touchJump
-		local jumpTop = if math.min(screen.X, screen.Y) <= jump.smallScreenMax then jump.smallTop else jump.bigTop
 		menuColumn.AnchorPoint = Vector2.new(1, 1)
 		menuColumn.Position = UDim2.new(1, -Theme.edgeMargin, 1, -(jumpTop + Theme.gap))
 	else
@@ -334,7 +356,7 @@ function Hud.init()
 	}, {
 		make("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, Theme.menuGap),
 		}),

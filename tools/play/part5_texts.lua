@@ -83,7 +83,14 @@ else
 		end
 	end
 	local shopLineSea = Strings.eggs.shopLineSea or "Детали корабля и экипаж"
-	local expected = if seaId ~= nil and seaId >= 2 then shopLineSea else Strings.eggs.shopLine
+	-- Seas 3+ (commit 5.3): pets too.
+	local config = require(ReplicatedStorage.Shared.data.config)
+	local shopLinePets = Strings.eggs.shopLinePets or "Детали, экипаж и питомцы"
+	local expected = if seaId == nil
+		then nil
+		elseif seaId >= config.pets.slotsFromSea[1] then shopLinePets
+		elseif seaId >= 2 then shopLineSea
+		else Strings.eggs.shopLine
 	local liveOk = seaId ~= nil and sample.Text == expected
 	if not liveOk then
 		failures += 1
@@ -102,7 +109,7 @@ else
 	local width, height = math.floor(sample.AbsoluteSize.X), math.floor(sample.AbsoluteSize.Y)
 	row("live egg row", sample.Text, sample.Font, width, height, low, high)
 	-- The other seas' line, by substitution in the same box.
-	for _, text in { shopLineSea, Strings.eggs.shopLine } do
+	for _, text in { shopLinePets, shopLineSea, Strings.eggs.shopLine } do
 		if text ~= sample.Text then
 			row("egg row", text, sample.Font, width, height, low, high)
 		end

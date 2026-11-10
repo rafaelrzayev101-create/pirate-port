@@ -31,6 +31,24 @@ t:test("on a touch phone the toast zone stops before the menu column", function(
 	Testkit.expectEqual(Layout.toastZone(200, true, 100, SIZES).width, 0)
 end)
 
+-- The menu column on a touch phone: from the top margin down to the jump
+-- button (its top 90 px above the bottom, then a gap): 317 - 98 - 12.
+t:test("phone: four 48 px menu buttons fit above the jump button with a smaller gap; at 10 px they don't", function()
+	local room = PHONE_H - (90 + 8) - 12
+	Testkit.expectTrue(4 * 48 + 3 * 10 > room, "four at the full gap would fit")
+	local gap = Layout.menuGap(4, 48, room, 10, 4) :: number
+	Testkit.expectEqual(gap, 5)
+	Testkit.expectTrue(4 * 48 + 3 * gap <= room)
+	-- Studio's 667x375 emulator measured 316 px of safe area: 4 px.
+	Testkit.expectEqual(Layout.menuGap(4, 48, 316 - 98 - 12, 10, 4), 4)
+	-- Three keep the full gap; five don't fit even at 4 px (commit G).
+	Testkit.expectEqual(Layout.menuGap(3, 48, room, 10, 4), 10)
+	Testkit.expectEqual(Layout.menuGap(5, 48, room, 10, 4), nil)
+	-- PC: four 64 px buttons at the full gap.
+	Testkit.expectEqual(Layout.menuGap(4, 64, PC_H - 24, 10, 4), 10)
+	Testkit.expectEqual(Layout.menuGap(1, 48, 40, 10, 4), nil)
+end)
+
 t:test("phone: the find card fits the area, its buttons stay at least 44 px", function()
 	local area = ceremonyArea(PHONE_H)
 	local layout = Layout.ceremony(area, CEREMONY)

@@ -21,6 +21,21 @@ function Layout.toastZone(screenWidth: number, touch: boolean, menuWidth: number
 	return { left = left, width = math.max(0, screenWidth - left - right) }
 end
 
+-- The gap between the menu column's buttons (stage 3 commit 5.3's Play
+-- check): `count` buttons of `height` in `room` pixels, the gap shrunk from
+-- `gap` toward `minGap` when they don't fit with it. Nil when they don't
+-- fit even at `minGap`.
+function Layout.menuGap(count: number, height: number, room: number, gap: number, minGap: number): number?
+	if count <= 1 then
+		return if count * height <= room then gap else nil
+	end
+	local fit = math.floor((room - count * height) / (count - 1))
+	if fit < minGap then
+		return nil
+	end
+	return math.min(gap, fit)
+end
+
 export type CeremonySizes = {
 	cardHeight: number,
 	eggCrackHeight: number,

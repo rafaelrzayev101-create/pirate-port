@@ -36,6 +36,14 @@ local multi, checked = {}, 0
 for _, id in ids do
 	local def = items[id]
 	local expected = (if def.effect ~= nil then 1 else 0) + (if def.power > 0 then 1 else 0)
+	-- A legendary captain's skill: one more line (stage 3 commit 5.4); a
+	-- coin or luck pet's cap: one more (commit 5.3).
+	for _ in def.perks or {} do
+		expected += 1
+	end
+	if def.kind == "pet" and (def.role == "coins" or def.role == "luck") then
+		expected += 1
+	end
 	for _, variant in { "normal", "gold", "rainbow" } do
 		local text = ItemView.effect(id, variant)
 		local _, breaks = string.gsub(text, "\n", "")

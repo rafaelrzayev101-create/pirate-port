@@ -661,3 +661,56 @@ reach Studio. Neither touches these texts; `run_warehouse_lines.py`
 measured «меха: 94000 / 94000» at 23 px, and 93000 has the same digits.
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 5, commit 5.3: pets (the checks Rojo held back)
+
+2026-11-10, Studio through MCP (window 666x374, the 667x375 touch
+emulator: safe area 666x316), the Studio profile at sea 7. Rojo synced
+the working tree, so Studio ran 5.3 together with the uncommitted 5.4
+(captains and the tavern); these checks touch only what 5.3 added.
+
+`python3 tools/play/run_pets_check.py`: frees the open pet slots, brings
+the hold to one or two copies of pet_s3_rare (Item_Merge, Studio's Dev
+remote), presses «Питомцы» and «Надеть», merges the worn pet's tier and
+times an egg's ceremony without and with a mythic crab.
+
+The first run failed the menu column: on the touch phone the four
+buttons (4 x 48 + 3 x 10 = 222 px above the jump button, its top at 226)
+began at y = -4, past the safe area's top, and with «Питомцы» hidden the
+other three slid down 58 px (the column filled from its bottom). Fixed by
+`fix(hud): four menu buttons fit a phone`: the gap shrinks to fit
+(`Layout.menuGap`, here 4 px), the column fills from the top and is sized
+for every button, hidden ones too.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| «Питомцы» shown with a pet in the hold | true | PASS |
+| no two of 4 menu buttons overlap, none over the jump button | none (Shipyard 14, Eggs 66, Inventory 118, Pets 170; 100x48; jump at 226) | PASS |
+| inside the safe area | 666x316 | PASS |
+| every menu button 44 x 44 or more | all 100x48 | PASS |
+| «Питомцы» hidden moves no other button | none moved | PASS |
+| the «Питомцы» window: every text at 14 px | 15 labels | PASS |
+| its buttons 44 x 44 or more | all | PASS |
+| the hold's pet with «Надеть» | Hold_pet_s3_rare_normal | PASS |
+| «Надеть»: the pet worn | pet_1 normal | PASS |
+| its model follows the player | 1 model, 3.5 studs | PASS |
+| the merge took the worn pet: still worn, gold | pet_1 gold, event to gold | PASS |
+| its model rebuilt in gold | body (0.18, 0.69, 0.33) -> (1, 0.80, 0.25) | PASS |
+| the toast «… — уже с тобой!» | «Смышлёный попугай · золотая версия — уже с тобой!» | PASS |
+
+| Crab (open speed +100%) | Egg shown -> card shown, s |
+| --- | --- |
+| without | 1.27 |
+| with | 0.65 |
+
+`python3 tools/play/run_card_lines.py` (the check now counts a coin or
+luck pet's cap line, and a captain's skill line): 1527 cards (with 5.4's
+captains) have their lines, every text on the find card fits at 14 px,
+«Инвентарь» 117 labels at 14 px -- PASS. `python3
+tools/play/run_part5_texts.py`: the live egg row of sea 7 «Детали,
+экипаж и питомцы» 239x22 at 19 px, one line -- PASS.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+The session's earlier runs logged the check script's own error (fixed)
+and `Pet_Unequip ... wrong_slot` from the script freeing the closed third
+slot (now only the open ones). The warehouse lines wait for 5.4's table.
