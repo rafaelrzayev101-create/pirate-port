@@ -21,4 +21,6 @@ return {
 	Ship_Upgrade = { G.id, G.enum({ "cargo", "speed" }) }, -- shipId, track
 	Boss_Fight = { G.id }, -- bossId
 	Reward_Claim = { G.id, G.id }, -- kind, id
+	Pet_Equip = { G.id, G.id, G.variant }, -- slot, itemId, variant (commit 5.3)
+	Pet_Unequip = { G.id }, -- slot
 } :: { [string]: { RemoteGuard.Validator } }

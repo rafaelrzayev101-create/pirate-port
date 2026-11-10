@@ -15,6 +15,7 @@
 -- is an ordinary game one ("ship at sea", "warehouse full").
 
 local CostCurve = require("./CostCurve")
+local Pets = require("./Pets")
 local ProfileSchema = require("./ProfileSchema")
 local Slots = require("./Slots")
 local Voyage = require("./Voyage")
@@ -29,7 +30,7 @@ export type RNGLike = {
 export type ItemDef = {
 	id: string,
 	power: number, -- fleet power
-	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck" | "bossDamage")?,
+	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck" | "bossDamage" | "petCoins" | "openSpeed")?,
 	value: number?, -- the effect's size
 	[string]: any,
 }
@@ -156,7 +157,9 @@ function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: 
 		costCurve.milestoneInterval,
 		costCurve.milestoneFactor
 	)
-	return math.floor(base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier + 1e-9)
+	-- The pets' coins multiply every ship's cargo (commit 5.3; x1 with none).
+	local petMult = Pets.coinMult(data, itemDefs, cfg)
+	return math.floor(base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier * petMult + 1e-9)
 end
 
 -- The ship's speed from its items (stage 3 plan, part 2, decision 2):

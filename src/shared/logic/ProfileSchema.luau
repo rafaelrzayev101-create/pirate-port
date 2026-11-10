@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 7
+ProfileSchema.VERSION = 8
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -45,6 +45,7 @@ export type Profile = {
 	-- Timed boosts carry expiresAt; the aurora counts departures instead.
 	boosts: { [string]: { mult: number, expiresAt: number?, departuresLeft: number? } },
 	shipyard: { boardsBought: number, enginesBought: number },
+	pets: { equipped: { [string]: EquippedItem } },
 	bosses: { [string]: "available" | "defeated" },
 	bossDays: { [string]: number },
 	rewards: { [string]: "ready" | "claimed" },
@@ -117,6 +118,9 @@ function ProfileSchema.template(): Profile
 		-- hull and engine slots regardless of slot state (SPEC_SYSTEMS §9).
 		-- enginesBought (commit 5.6b) reaches older profiles by reconcile.
 		shipyard = { boardsBought = 0, enginesBought = 0 },
+		-- Pets worn by the player (commit 5.3): "pet_<n>" -> { id, variant };
+		-- slots open with gates 3, 6, 9 (config.pets.slotsFromSea).
+		pets = { equipped = {} },
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -220,6 +224,11 @@ ProfileSchema.MIGRATIONS = {
 			data.stats.seaEnteredAt[key] = data.stats.seaEnteredAt[key] or (data.stats.playSeconds or 0)
 		end
 		data.bossDays = data.bossDays or {}
+	end,
+	-- v8 (stage 3 plan, commit 5.3): the pets the player wears, by slot
+	-- ("pet_<n>" -> { id, variant }); none yet.
+	[7] = function(data: { [string]: any })
+		data.pets = data.pets or { equipped = {} }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

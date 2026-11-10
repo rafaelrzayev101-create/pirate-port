@@ -10,6 +10,7 @@ local Eggs = require("./Eggs")
 local Economy = require("./Economy")
 local Items = require("./Items")
 local Ships = require("./Ships")
+local Pets = require("./Pets")
 
 local EggShop = {}
 
@@ -42,7 +43,8 @@ function EggShop.luck(data, now: number, cfg, itemDefs: { [string]: Ships.ItemDe
 	for _, ship in data.ships do
 		cooks += Ships.effectSum(ship, "luck", itemDefs, cfg)
 	end
-	return math.min(luck * (1 + cooks), EggShop.MAX_LUCK)
+	-- The pets' luck (commit 5.3): one more factor, capped at x2 by itself.
+	return math.min(luck * (1 + cooks) * Pets.luckMult(data, itemDefs, cfg), EggShop.MAX_LUCK)
 end
 
 -- A uniform pick among the pool items of `rarity`.

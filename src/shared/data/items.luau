@@ -211,6 +211,36 @@ local SEAS = {
 	[10] = { roles = { "sailor", "navigator", "boarder" }, future = true },
 }
 
+-- Pets (stage 3 plan, commit 5.3): the GAME_DESIGN §4 ladder from sea 3 --
+-- parrot, monkey, crab, turtle, seahorse; seas 8-10 nameless (`future`;
+-- the kraken's cub is the secret pet of sea 10's event, with its update).
+local PET_NAME = {
+	[3] = { name = "Попугай", lower = "попугай", gender = "m" },
+	[4] = { name = "Обезьянка", lower = "обезьянка", gender = "f" },
+	[5] = { name = "Краб", lower = "краб", gender = "m" },
+	[6] = { name = "Черепаха", lower = "черепаха", gender = "f" },
+	[7] = { name = "Морской конёк", lower = "морской конёк", gender = "m" },
+}
+local PET_ADJECTIVE = {
+	m = {
+		"",
+		"Пёстрый",
+		"Смышлёный",
+		"Королевский",
+		"Легендарный",
+		"Мифический",
+	},
+	f = {
+		"",
+		"Пёстрая",
+		"Смышлёная",
+		"Королевская",
+		"Легендарная",
+		"Мифическая",
+	},
+}
+local PET_EFFECT = { coins = "petCoins", luck = "luck", openSpeed = "openSpeed" }
+
 local function ruleItem(id: string, kind: string, role: string?, rarity: string, seaId: number, name: string?)
 	local key = if role ~= nil then role else kind
 	local weight = budget.valueWeight[key]
@@ -279,6 +309,35 @@ for seaId, sea in SEAS do
 				elseif index == 1 then `{names[1]} {sea.tag}`
 				else `{ADJECTIVE.crew[index]} {names[2]} {sea.tag}`
 			ruleItem(`crew_{role}_s{seaId}_{rarity}`, "crew", role, rarity, seaId, name)
+		end
+	end
+	-- Pets (stage 3 plan, commit 5.3; owner's answer 13): one species a sea
+	-- from sea 3, six rarities, its bonus by config.pets.bySea.
+	local petRole = config.pets.bySea[seaId]
+	if petRole ~= nil then
+		local species = PET_NAME[seaId]
+		for index, rarity in RARITIES do
+			local name = if species == nil
+				then nil
+				elseif index == 1 then species.name
+				else PET_ADJECTIVE[species.gender][index] .. " " .. species.lower
+			-- The same formula as logic/Budget.value (validate checks it).
+			local value = if petRole == "coins"
+				then config.pets.coinCap * budget.valueBase[rarity] / budget.valueBase.mythic
+				elseif petRole == "luck" then config.pets.luckCap * budget.valueBase[rarity] / budget.valueBase.mythic
+				else budget.powerBase[rarity] / budget.powerBase.mythic
+			items[`pet_s{seaId}_{rarity}`] = {
+				id = `pet_s{seaId}_{rarity}`,
+				kind = "pet",
+				name = name,
+				rarity = rarity,
+				seaId = seaId,
+				role = petRole,
+				effect = PET_EFFECT[petRole],
+				value = value,
+				power = 0,
+				future = if SEAS[seaId].future then true else nil,
+			}
 		end
 	end
 	local secretRole = sea.roles[1]

@@ -36,6 +36,15 @@ function ItemView.effect(itemId: string, variant: string): string
 	if def.effect ~= nil then
 		local percent = NumberFormat.percent(Ships.variantValue(def, variant, config))
 		table.insert(lines, string.format(Strings.items[def.effect], percent))
+		-- A pet's coins and luck: the owner's cap on all pets together.
+		local cap = if def.kind ~= "pet"
+			then nil
+			elseif def.role == "coins" then config.pets.coinCap
+			elseif def.role == "luck" then config.pets.luckCap
+			else nil
+		if cap ~= nil then
+			table.insert(lines, string.format(Strings.items.petCap, NumberFormat.percent(cap)))
+		end
 	end
 	local power = Items.power(def, variant, config)
 	if power > 0 then

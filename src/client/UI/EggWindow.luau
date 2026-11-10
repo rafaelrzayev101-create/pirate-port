@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local Pets = require(Shared.logic.Pets)
 local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -36,6 +37,13 @@ local EGG_SIZE = Vector2.new(120, 152)
 local EGG_CRACK = Vector2.new(162, 200)
 local SKIP_HEIGHT = 56
 local CRACK_SECONDS = 0.4
+
+-- The pets' opening speed (commit 5.3; cosmetic): the ceremony's wobble
+-- and crack last 1 + it times shorter.
+local function ceremonySpeed(): number
+	local data = State.data
+	return 1 + (if data ~= nil then Pets.openSpeed(data, items, config) else 0)
+end
 
 local overlay: Frame
 local egg: Frame
@@ -115,7 +123,11 @@ local function reveal(event: { [string]: any })
 	local data = State.data
 	local shipId = nil
 	if data ~= nil and def ~= nil then
-		shipId = Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
+		-- A pet goes on the player (commit 5.3), anything else on a ship.
+		shipId = if def.kind ~= Pets.KIND
+			then Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
+			elseif Items.mergePlan(data, event.itemId, event.variant, config) ~= nil then nil
+			else Pets.bestSlot(data, event.itemId, event.variant, config, items)
 	end
 	equipButton.Visible = shipId ~= nil and event.autoSold ~= true
 	-- Auto-sold at the opening: the coins where "Надеть" would be.
@@ -155,25 +167,25 @@ local function play(event: { [string]: any })
 	skipButton.Visible = true
 
 	-- 1. Wobble.
+	local speed = ceremonySpeed()
 	for step = 1, 4 do
 		if skipRequested then
 			break
 		end
-		TweenService:Create(egg, TweenInfo.new(WOBBLE_SECONDS / 4), { Rotation = if step % 2 == 1 then 14 else -14 })
+		TweenService
+			:Create(egg, TweenInfo.new(WOBBLE_SECONDS / 4 / speed), { Rotation = if step % 2 == 1 then 14 else -14 })
 			:Play()
 		Juice.play("pop", 0.9 + step * 0.08)
-		waitUnlessSkipped(WOBBLE_SECONDS / 4)
+		waitUnlessSkipped(WOBBLE_SECONDS / 4 / speed)
 	end
 	-- 2. Crack: the egg swells and bursts in the rarity colour.
 	if not skipRequested then
-		TweenService
-			:Create(
-				egg,
-				TweenInfo.new(CRACK_SECONDS),
-				{ Size = UDim2.fromOffset(EGG_CRACK.X, EGG_CRACK.Y), Rotation = 0 }
-			)
-			:Play()
-		waitUnlessSkipped(CRACK_SECONDS)
+		TweenService:Create(
+			egg,
+			TweenInfo.new(CRACK_SECONDS / speed),
+			{ Size = UDim2.fromOffset(EGG_CRACK.X, EGG_CRACK.Y), Rotation = 0 }
+		):Play()
+		waitUnlessSkipped(CRACK_SECONDS / speed)
 	end
 	-- 3. Reveal.
 	reveal(event)
@@ -349,10 +361,18 @@ function EggWindow.init()
 		local event = current
 		local data = State.data
 		if event ~= nil and data ~= nil then
-			local shipId, slotId =
-				Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
-			if shipId ~= nil then
-				State.send("Ship_Equip", shipId, slotId, event.itemId, event.variant)
+			local def = items[event.itemId]
+			if def ~= nil and def.kind == Pets.KIND then
+				local petSlot = Pets.bestSlot(data, event.itemId, event.variant, config, items)
+				if petSlot ~= nil then
+					State.send("Pet_Equip", petSlot, event.itemId, event.variant)
+				end
+			else
+				local shipId, slotId =
+					Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
+				if shipId ~= nil then
+					State.send("Ship_Equip", shipId, slotId, event.itemId, event.variant)
+				end
 			end
 		end
 		finish()

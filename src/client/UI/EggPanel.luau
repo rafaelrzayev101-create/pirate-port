@@ -186,6 +186,7 @@ function EggPanel.refresh()
 			title = Strings.eggs.names[egg.id] or egg.id,
 			line = if not current
 				then Strings.eggs.forCollection
+				elseif egg.seaId >= config.pets.slotsFromSea[1] then Strings.eggs.shopLinePets
 				elseif egg.seaId >= 2 then Strings.eggs.shopLineSea
 				else Strings.eggs.shopLine,
 			pity = string.format(Strings.eggs.pity, pityLeft),

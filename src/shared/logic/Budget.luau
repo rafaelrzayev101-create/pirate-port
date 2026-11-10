@@ -21,8 +21,14 @@ export type ItemDef = {
 	value: number?,
 }
 
--- The budget key of an item: its crew role, else its kind.
+-- A pet's budget key by its bonus (stage 3 plan, commit 5.3).
+local PET_KEY = { coins = "petCoins", luck = "petLuck", openSpeed = "petOpen" }
+
+-- The budget key of an item: its crew role, a pet's bonus, else its kind.
 function Budget.keyOf(kind: string, role: string?): string
+	if kind == "pet" and role ~= nil then
+		return PET_KEY[role] or kind
+	end
 	return if kind == "crew" and role ~= nil then role else kind
 end
 
@@ -33,6 +39,15 @@ function Budget.value(key: string, rarity: string, seaId: number, cfg): number?
 	local budget = cfg.budget
 	if key == "boarder" then
 		return budget.bossDamageShare * budget.powerBase[rarity] / budget.powerBase.common
+	end
+	-- Pets (commit 5.3): a normal mythic reaches its bonus's cap, down by
+	-- the egg budget's step; open speed on the power ladder / 20.
+	if key == "petCoins" then
+		return cfg.pets.coinCap * budget.valueBase[rarity] / budget.valueBase.mythic
+	elseif key == "petLuck" then
+		return cfg.pets.luckCap * budget.valueBase[rarity] / budget.valueBase.mythic
+	elseif key == "petOpen" then
+		return budget.powerBase[rarity] / budget.powerBase.mythic
 	end
 	local weight = budget.valueWeight[key]
 	if weight == nil or weight == 0 then
@@ -51,14 +66,19 @@ end
 -- An item's share of a ship's income, as a fraction of its cargo a minute:
 -- cargo, sail speed and speed count their value (a voyage 1 + v times
 -- shorter is cargo x (1 + v)); a mast counts its boost over `sailUpper`,
--- the sails' speed on the ship; luck and fleet power bring no cargo.
-function Budget.contribution(def: ItemDef, sailUpper: number): number
+-- the sails' speed on the ship; a coin pet multiplies every ship's cargo,
+-- so its share of one ship's income is value x checkShips (commit 5.3);
+-- luck, open speed and fleet power bring no cargo.
+function Budget.contribution(def: ItemDef, sailUpper: number, cfg: any?): number
 	local effect = def.effect
 	local value = def.value or 0
 	if effect == "cargo" or effect == "sailSpeed" or effect == "speed" then
 		return value
 	elseif effect == "sailBoost" then
 		return value * sailUpper
+	elseif effect == "petCoins" then
+		assert(cfg ~= nil, "a coin pet's share needs cfg (checkShips)")
+		return value * cfg.budget.checkShips
 	end
 	return 0
 end
@@ -90,7 +110,7 @@ function Budget.eggGain(egg, itemDefs: { [string]: ItemDef }, cfg): number
 		if #list > 0 then
 			local sum = 0
 			for _, itemId in list do
-				sum += Budget.contribution(itemDefs[itemId], sailUpper)
+				sum += Budget.contribution(itemDefs[itemId], sailUpper, cfg)
 			end
 			total += chance * sum / #list
 		end

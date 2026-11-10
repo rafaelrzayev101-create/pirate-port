@@ -66,6 +66,7 @@ local Eggs = require("../../src/shared/logic/Eggs")
 local Rewards = require("../../src/shared/logic/Rewards")
 local Boss = require("../../src/shared/logic/Boss")
 local Shipyard = require("../../src/shared/logic/Shipyard")
+local Pets = require("../../src/shared/logic/Pets")
 local Slots = require("../../src/shared/logic/Slots")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
@@ -248,7 +249,27 @@ function ReferenceModel.mergeAndEquip(
 		end
 		for index = #Items.VARIANTS, 1, -1 do
 			local variant = Items.VARIANTS[index]
-			while Items.count(data, id, variant) > 0 do
+			-- A pet goes on the player by «Надеть» (Pets.bestSlot, commit 5.3).
+			local isPet = itemDefs[id] ~= nil and itemDefs[id].kind == Pets.KIND
+			while isPet and Items.count(data, id, variant) > 0 do
+				local petSlot = Pets.bestSlot(data, id, variant, cfg, itemDefs)
+				if petSlot == nil then
+					break
+				end
+				local ok, done = Pets.equip(data, petSlot, id, variant, cfg, itemDefs)
+				if not ok then
+					break
+				end
+				changed = true
+				local back = done.replaced
+				if back ~= nil and back.id == id then
+					again = true
+				elseif back ~= nil and not queued[back.id] then
+					table.insert(queue, back.id)
+					queued[back.id] = true
+				end
+			end
+			while not isPet and Items.count(data, id, variant) > 0 do
 				local shipId, slotId = Items.bestSlotAtDock(data, id, variant, cfg, itemDefs, now)
 				if shipId == nil or slotId == nil then
 					break
@@ -408,6 +429,23 @@ function ReferenceModel.eggGainRel(data, egg, cfg, itemDefs, shipIncome: (ship: 
 			for _, itemId in list do
 				for _, case in { { "normal", 1 - golden }, { "gold", golden } } do
 					local variant, weight = case[1], case[2]
+					-- A coin pet raises every ship's cargo (commit 5.3).
+					local def = itemDefs[itemId]
+					if def ~= nil and def.kind == Pets.KIND then
+						local petSlot = Pets.bestSlot(data, itemId, variant, cfg, itemDefs)
+						if petSlot ~= nil and def.role == "coins" then
+							local worn = data.pets.equipped
+							local before = worn[petSlot]
+							worn[petSlot] = { id = itemId, variant = variant }
+							local after = 0
+							for _, ship in data.ships do
+								after += shipIncome(ship)
+							end
+							worn[petSlot] = before
+							rel += share / #list * weight * (after - base) / base
+						end
+						continue
+					end
 					local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
 					if shipId ~= nil and slotId ~= nil then
 						local ship = data.ships[shipId]
@@ -529,6 +567,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- the departure that first has two worn; nil if never.
 		twoEnginesMinute = nil :: number?,
 		enginesBoughtAtShipyard = 0,
+		-- The worn pets' coins and luck bonuses at each gate (commit 5.3).
+		petsAtGate = {},
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
@@ -861,6 +901,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			if before > 0 then
 				result.itemShareAtGate[m] = 1 - Ships.fleetIncomePerMinute(data, cfg, {}, priceOf) / before
 			end
+			-- The worn pets' bonuses at the gate (commit 5.3).
+			result.petsAtGate[m] = {
+				coins = Pets.coinMult(data, itemDefs, cfg) - 1,
+				luck = Pets.luckMult(data, itemDefs, cfg) - 1,
+			}
 			for itemId, entry in data.inventory do
 				for _, variant in Items.VARIANTS do
 					if
@@ -868,6 +913,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 						and (
 							Items.mergePlan(data, itemId, variant, cfg) ~= nil
 							or Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs, t) ~= nil
+							or Pets.bestSlot(data, itemId, variant, cfg, itemDefs) ~= nil
 						)
 					then
 						result.missedAtGate += 1
@@ -1313,6 +1359,7 @@ function ReferenceModel.run(opts: Options): {
 			firstRainbowMinute = result.firstRainbowMinute,
 			twoEnginesMinute = result.twoEnginesMinute,
 			enginesBoughtAtShipyard = result.enginesBoughtAtShipyard,
+			petsAtGate = result.petsAtGate,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,
 			spend = result.spend,

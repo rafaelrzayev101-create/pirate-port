@@ -145,4 +145,33 @@ Theme.zIndex = { chest = 30, egg = 40, flash = 50, popups = 60, toast = 70 }
 -- Inner padding of HUD buttons (left/right and top/bottom).
 Theme.buttonPadding = { x = 8, y = 4 }
 
+-- Pets that follow their player (stage 3 plan, commit 5.3): a species'
+-- body colour by its sea (parrot, monkey, crab, turtle, seahorse), the
+-- nameless seas' grey, the gold finish and the eyes.
+Theme.pet = {
+	bySea = {
+		[3] = Color3.fromRGB(46, 176, 84),
+		[4] = Color3.fromRGB(150, 98, 56),
+		[5] = Color3.fromRGB(222, 86, 52),
+		[6] = Color3.fromRGB(70, 140, 90),
+		[7] = Color3.fromRGB(240, 196, 70),
+	},
+	other = Color3.fromRGB(150, 150, 160),
+	-- The species' second colour: beak, face and ears, claws, head, snout.
+	accentBySea = {
+		[3] = Color3.fromRGB(250, 160, 40),
+		[4] = Color3.fromRGB(226, 190, 150),
+		[5] = Color3.fromRGB(170, 50, 36),
+		[6] = Color3.fromRGB(140, 190, 120),
+		[7] = Color3.fromRGB(250, 140, 50),
+	},
+	gold = Color3.fromRGB(255, 205, 64),
+	eye = Color3.fromRGB(20, 20, 26),
+}
+
+-- A rainbow pet's colour at `phase` (0..1 goes round the hues once).
+function Theme.rainbowAt(phase: number): Color3
+	return Color3.fromHSV(phase % 1, 0.7, 1)
+end
+
 return Theme

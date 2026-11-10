@@ -30,6 +30,8 @@ local KINDS = {
 -- decision 2. Cannons and gunners have none: fleet power only.
 local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost", engine = "speed" }
 local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false, boarder = "bossDamage" }
+-- A pet's bonus (its role) and its effect (stage 3 plan, commit 5.3).
+local EFFECT_OF_PET = { coins = "petCoins", luck = "luck", openSpeed = "openSpeed" }
 
 local function isRarity(value: any): boolean
 	return table.find(RARITIES, value) ~= nil
@@ -110,6 +112,28 @@ function Validate.run(): { string }
 				problem(`{where}: crew role {tostring(def.role)} is not sailor, navigator, cook, gunner or boarder`)
 			end
 			allowed = EFFECT_OF_ROLE[def.role] or nil
+		elseif def.kind == "pet" then
+			-- Pets (commit 5.3): a bonus of the three, no fleet power, from
+			-- sea 3 on; a normal mythic reaches its bonus's cap (reading 3).
+			if EFFECT_OF_PET[def.role] == nil then
+				problem(`{where}: pet bonus {tostring(def.role)} is not coins, luck or openSpeed`)
+			end
+			allowed = EFFECT_OF_PET[def.role]
+			if def.power ~= 0 then
+				problem(`{where}: a pet has no fleet power`)
+			end
+			if type(def.seaId) == "number" and def.seaId < config.pets.slotsFromSea[1] then
+				problem(`{where}: a pet before sea {config.pets.slotsFromSea[1]}, where the first pet slot opens`)
+			end
+			if def.rarity == "mythic" and type(def.value) == "number" then
+				local cap = if def.role == "coins"
+					then config.pets.coinCap
+					elseif def.role == "luck" then config.pets.luckCap
+					else nil
+				if cap ~= nil and math.abs(def.value - cap) > 1e-12 then
+					problem(`{where}: a normal mythic pet gives {def.value}, not its bonus's cap {cap}`)
+				end
+			end
 		else
 			if def.role ~= nil then
 				problem(`{where}: only crew have a role`)
@@ -312,6 +336,24 @@ function Validate.run(): { string }
 					`eggs.{key}: income a coin {string.format("%.2f", ratio)}x the best first level's (owner's check)`
 				)
 			end
+		end
+	end
+
+	-- Pets (commit 5.3): slots open in rising seas, caps above 0, a bonus of
+	-- the three for every sea from the first slot's.
+	local lastFrom = 0
+	for index, fromSea in config.pets.slotsFromSea do
+		if type(fromSea) ~= "number" or fromSea <= lastFrom then
+			problem(`pets.slotsFromSea[{index}]: {tostring(fromSea)} must rise`)
+		end
+		lastFrom = if type(fromSea) == "number" then fromSea else lastFrom
+	end
+	if not (config.pets.coinCap > 0 and config.pets.luckCap > 0) then
+		problem("pets: the caps must be above 0")
+	end
+	for seaId = config.pets.slotsFromSea[1], #config.seas do
+		if EFFECT_OF_PET[config.pets.bySea[seaId]] == nil then
+			problem(`pets.bySea[{seaId}]: {tostring(config.pets.bySea[seaId])} is not coins, luck or openSpeed`)
 		end
 	end
 

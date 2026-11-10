@@ -36,7 +36,8 @@ local function merge(player: Player, itemId: string, variant: string)
 		end
 		return false, result, invalid
 	end
-	if result.shipId ~= nil then
+	-- A worn pet's merge (commit 5.3) changes no ship: PetService redraws it.
+	if result.shipId ~= nil and result.shipId ~= Items.PETS then
 		PlotService.syncPlot(player)
 	end
 	PlayerData.pushEvent(player, {

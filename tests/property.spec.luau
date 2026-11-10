@@ -68,6 +68,7 @@ local Slots = require("../src/shared/logic/Slots")
 local Market = require("../src/shared/logic/Market")
 local VoyageRewards = require("../src/shared/logic/VoyageRewards")
 local Departures = require("../src/shared/logic/Departures")
+local Pets = require("../src/shared/logic/Pets")
 local config = require("../src/shared/data/config")
 -- The game's items plus three speed items (no item in the data has a speed
 -- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
@@ -156,6 +157,10 @@ local ITEM_IDS = {
 	"mast_fast_test",
 	"crew_nav_test",
 	"crew_cook_test",
+	-- Pets (commit 5.3): merged and sold like any item, a worn one too.
+	"pet_s3_rare",
+	"pet_s3_rare",
+	"pet_s4_epic",
 }
 local SLOT_IDS =
 	{ "plank_1", "mast_1", "cannon_1", "cannon_2", "crew_1", "crew_2", "sail_1", "mast_9", "crew_01", "cannon_001" }
@@ -186,6 +191,8 @@ local REMOTES = {
 	"Item_AutoSell",
 	"Ship_Equip",
 	"Ship_Unequip",
+	"Pet_Equip",
+	"Pet_Unequip",
 	"Gate_Unlock",
 	"Shipyard_Buy",
 	"Ship_Upgrade",
@@ -231,6 +238,14 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)), maybe(pick(ITEM_IDS)), maybe(pick(VARIANTS)))
 	elseif name == "Ship_Unequip" then
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick(SLOT_IDS)))
+	elseif name == "Pet_Equip" then
+		args = table.pack(
+			maybe(pick({ "pet_1", "pet_2", "pet_01", "pet_0" })),
+			maybe(pick({ "pet_s3_rare", "pet_s3_rare", "pet_s4_epic", "crew_sailor", "nope_pet" })),
+			maybe(pick(VARIANTS))
+		)
+	elseif name == "Pet_Unequip" then
+		args = table.pack(maybe(pick({ "pet_1", "pet_2", "pet_1x" })))
 	elseif name == "Gate_Unlock" then
 		args = table.pack(maybe(math.random(1, 4)))
 	elseif name == "Shipyard_Buy" then
@@ -263,6 +278,10 @@ local function allCopies(data): number
 		for _ in ship.equipped do
 			total += 1
 		end
+	end
+	-- Worn pets (commit 5.3).
+	for _ in (data.pets and data.pets.equipped or {}) :: any do
+		total += 1
 	end
 	return total
 end
@@ -335,6 +354,8 @@ local rebuilds = 0
 local itemsSold, autoSold = 0, 0
 -- Items taken off a ship at its dock; swaps tried off a ship at sea.
 local unequips, swapsTried, forgedSlots = 0, 0, 0
+-- Pets put on or taken off, and merges that took a worn pet (commit 5.3).
+local petMoves, petWornMerges = 0, 0
 -- Steps that touched a ship back with its cargo and kept its voyage (5.6a).
 local readyKept = 0
 -- Replacements and «Снять» done on a ship back with its cargo (5.6a).
@@ -366,6 +387,9 @@ local function runSequence(seed: number)
 		Items.add(data, id, "normal", math.random(1, 4))
 	end
 	Items.add(data, "crew_cook_test", "normal", math.random(1, 4))
+	-- Pets of seas 3-4 (commit 5.3), to put on and take off once sea 3 opens.
+	Items.add(data, "pet_s3_rare", "normal", math.random(1, 4))
+	Items.add(data, "pet_s4_epic", "normal", math.random(0, 2))
 	local now = T0
 	-- The server's market (marketScope "server"): one per server, it stays
 	-- across these rejoins to the same server.
@@ -478,6 +502,19 @@ local function runSequence(seed: number)
 			`{where}: {boardEquivalents(data)} boards > bought {data.shipyard.boardsBought} + granted {boardsGranted}`
 		)
 		Testkit.expectTrue(data.shipyard.boardsBought <= Slots.fleetCount(data, "plank", config), `{where}: over cap`)
+		-- Pets (commit 5.3): no more worn than open slots, each in an open
+		-- slot, the owner's caps.
+		local worn = 0
+		for slotId in data.pets.equipped do
+			worn += 1
+			Testkit.expectTrue(
+				Pets.openSlot(data, slotId, config) ~= nil,
+				`{where}: a pet in {slotId}, not an open slot`
+			)
+		end
+		Testkit.expectTrue(worn <= Pets.slotCount(data.seaUnlocked, config), `{where}: {worn} pets worn`)
+		Testkit.expectTrue(Pets.coinMult(data, items, config) <= 1 + config.pets.coinCap + 1e-12, `{where}: pet coins`)
+		Testkit.expectTrue(Pets.luckMult(data, items, config) <= 1 + config.pets.luckCap + 1e-12, `{where}: pet luck`)
 		-- Every worn item sits in a real slot of its ship's class.
 		for shipId, ship in data.ships do
 			local real = {}
@@ -896,9 +933,12 @@ local function runSequence(seed: number)
 				end
 			elseif name == "Item_Merge" then
 				local copiesBefore = allCopies(data)
-				local ok = Items.merge(data, a1, a2, config, items)
+				local ok, merged = Items.merge(data, a1, a2, config, items)
 				if ok and table.find(SPEED_TEST_ITEMS, a1) ~= nil then
 					speedyMerges += 1
+				end
+				if ok and merged.shipId == Items.PETS then
+					petWornMerges += 1
 				end
 				-- A merge turns n copies into one.
 				local needed = if ok then config.merge.requirements[if a2 == "normal" then 1 else 2] else 1
@@ -983,6 +1023,18 @@ local function runSequence(seed: number)
 					Testkit.expectTrue(data.stats.playSeconds >= QUIET_UNTIL, `seed {seed}: unequipped before 10:00`)
 				end
 				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after unequip`)
+			elseif name == "Pet_Equip" then
+				local copiesBefore = allCopies(data)
+				if Pets.equip(data, a1, a2, a3, config, items) then
+					petMoves += 1
+				end
+				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after a pet on`)
+			elseif name == "Pet_Unequip" then
+				local copiesBefore = allCopies(data)
+				if Pets.unequip(data, a1, config) then
+					petMoves += 1
+				end
+				Testkit.expectEqual(allCopies(data), copiesBefore, `seed {seed} step {step}: copies after a pet off`)
 			elseif name == "Gate_Unlock" then
 				-- As ProgressService: a waiting first-entry event comes with
 				-- the gate once the first ten minutes are over.
@@ -1105,6 +1157,8 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(itemsSold > 0, "no sequence sold an item")
 	Testkit.expectTrue(autoSold > 0, "no sequence auto-sold a find")
 	Testkit.expectTrue(unequips > 0, "no sequence took an item off")
+	Testkit.expectTrue(petMoves > 0, "no sequence put a pet on or took one off")
+	Testkit.expectTrue(petWornMerges > 0, "no merge took a worn pet")
 	Testkit.expectTrue(readyKept > 0, "no sequence acted on a ship back with its cargo")
 	Testkit.expectTrue(readyRebuilds > 0, "no sequence rebuilt a ship back with its cargo")
 	Testkit.expectTrue(readyActs > 0, `no replacement or «Снять» on a ship back with its cargo ({readyActs})`)
@@ -1343,9 +1397,17 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 							else 0
 					end
 				end
-			elseif roll < 0.89 then
-				-- The shipyard's engine (commit 5.6b), garbage ids too.
-				local args = table.pack(maybe(pick({ "engine_s7_common", "plank_pine", "engine_s7_rare" })))
+			elseif roll < 0.92 then
+				-- The shipyard's engine (commit 5.6b), garbage ids too; the
+				-- engine three times out of five and a wider share of steps,
+				-- so sequences reach the engine limit (engineLimits) at any k.
+				local args = table.pack(maybe(pick({
+					"engine_s7_common",
+					"engine_s7_common",
+					"engine_s7_common",
+					"plank_pine",
+					"engine_s7_rare",
+				})))
 				if RemoteGuard.validate(RemoteSchemas.Shipyard_Buy, args) and config.shipyard.goods[args[1]] ~= nil then
 					data.coins += 2_000_000
 					local bought, why = Shipyard.buyGoods(data, args[1], config, items)
@@ -1354,7 +1416,7 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 						engineLimits += if why == "engine_limit" then 1 else 0
 					end
 				end
-			elseif roll < 0.93 then
+			elseif roll < 0.95 then
 				-- A near full warehouse: the next claims leave cargo on board.
 				local entry = Ships.warehouseEntry(data, "fur")
 				entry.units = math.max(0, capacity - math.random(0, 6000) - entry.goldUnits - entry.rainbowUnits)

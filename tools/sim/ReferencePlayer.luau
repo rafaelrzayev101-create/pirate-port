@@ -436,6 +436,56 @@ local function bossLines(reference, half, bare): { string }
 	return lines
 end
 
+-- Commit 5.3: the worn pets' bonuses at each gate from gate 4 -- coins
+-- (every ship's cargo; the share of the fleet's income is 1 - 1/(1 + it))
+-- and luck, median and p10-p90 -- and the trajectories at the owner's caps.
+local function petLines(reference): { string }
+	local lines = {
+		"### Pets (stage 3 commit 5.3)",
+		"",
+		"| Gate | Coins bonus, median (p10 .. p90) | Share of the fleet's income | Luck bonus, median (p10 .. p90) | At the coins cap | At the luck cap |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	for gate = 4, LAST_SEA_TO_SIMULATE + 1 do
+		local coins, luck, share = {}, {}, {}
+		local coinsCapped, luckCapped = 0, 0
+		for _, trajectory in reference.trajectories do
+			local pets = trajectory.petsAtGate and trajectory.petsAtGate[gate - 1]
+			if pets ~= nil then
+				table.insert(coins, pets.coins * 100)
+				table.insert(luck, pets.luck * 100)
+				table.insert(share, (1 - 1 / (1 + pets.coins)) * 100)
+				coinsCapped += if pets.coins >= config.pets.coinCap - 1e-9 then 1 else 0
+				luckCapped += if pets.luck >= config.pets.luckCap - 1e-9 then 1 else 0
+			end
+		end
+		if #coins > 0 then
+			local c, l, sh =
+				ReferenceModel.spreadOf(coins), ReferenceModel.spreadOf(luck), ReferenceModel.spreadOf(share)
+			table.insert(
+				lines,
+				string.format(
+					"| %d | +%.1f%% (%.1f .. %.1f) | %.1f%% | +%.1f%% (%.1f .. %.1f) | %d of %d | %d of %d |",
+					gate,
+					c.median,
+					c.p10,
+					c.p90,
+					sh.median,
+					l.median,
+					l.p10,
+					l.p90,
+					coinsCapped,
+					#coins,
+					luckCapped,
+					#coins
+				)
+			)
+		end
+	end
+	table.insert(lines, "")
+	return lines
+end
+
 -- Commit 5.6b: the shipyard's engine of sea 7, one a ship's engine slot --
 -- when the fleet has two engines worn (from the shipyard or eggs), minutes
 -- after gate 7, and how many the reference bought there.
@@ -1025,6 +1075,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in engineLines(reference) do
+		table.insert(lines, line)
+	end
+	for _, line in petLines(reference) do
 		table.insert(lines, line)
 	end
 	local warehouse, warehouseOk = warehouseLines(reference)

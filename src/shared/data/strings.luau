@@ -199,9 +199,32 @@ strings.items = {
 	-- A boarder (stage 3 plan, part 5, commit 5.2): a share of the effective
 	-- power against bosses.
 	bossDamage = "+%s%% к урону по боссам",
+	-- Pets (stage 3 plan, commit 5.3): every ship's cargo, the eggs' luck,
+	-- the opening's speed; the owner's cap on all pets together.
+	petCoins = "+%s%% монет со всего флота",
+	openSpeed = "+%s%% к скорости открытия яиц",
+	petCap = "предел всех питомцев %s%%",
 	-- Under a mast on a ship whose sails give no speed (stage 3 plan, part
 	-- 2, decision 2): its boost acts only on sails with speed.
 	mastIdle = "без паруса со скоростью не действует",
+}
+
+-- The pets window (stage 3 plan, commit 5.3).
+strings.pets = {
+	title = "Питомцы",
+	close = "Закрыть",
+	coins = "Монеты флота +%s%% (предел %s%%)",
+	luck = "Удача в яйцах +%s%% (предел %s%%)",
+	openSpeed = "Открытие яиц быстрее на %s%%",
+	slot = "Место %d",
+	empty = "Место %d · пусто",
+	locked = "Место %d · с ворот %d",
+	inHold = "В трюме",
+	none = "Питомцев в трюме нет",
+	equip = "Надеть",
+	unequip = "Снять",
+	equipped = "%s теперь с тобой",
+	unequipped = "%s в трюме",
 }
 
 strings.eggs = {
@@ -237,6 +260,8 @@ strings.eggs = {
 	-- screen, so one short line for every sea from 2 (tools/play/
 	-- part5_texts.lua).
 	shopLineSea = "Детали корабля и экипаж",
+	-- And pets from sea 3 (commit 5.3): 176 of the row's 239 px at 14 px.
+	shopLinePets = "Детали, экипаж и питомцы",
 	-- An egg of a past sea: for the catalog, at the furthest sea's price.
 	forCollection = "Для коллекции",
 	pity = "Легендарный гарантирован через %d",
@@ -378,6 +403,8 @@ strings.merge = {
 	button = "Слить %d→1",
 	done = "%s: %s!", -- title, the new tier's effect (ItemView.effect)
 	doneOnShip = "%s — уже на лодке!",
+	-- A worn pet's merge (stage 3 plan, commit 5.3): the new tier stays worn.
+	doneOnPlayer = "%s — уже с тобой!",
 }
 
 -- Goal bar texts by Onboarding goal id, and their action buttons.

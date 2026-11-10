@@ -9,8 +9,12 @@ local Market = require("./Market")
 local Numbers = require("./Numbers")
 local Slots = require("./Slots")
 local Ships = require("./Ships")
+local Pets = require("./Pets")
 
 local Items = {}
+
+-- The pseudo ship id of a worn pet in a merge plan (commit 5.3).
+Items.PETS = "pets"
 
 Items.VARIANTS = { "normal", "gold", "rainbow" }
 
@@ -82,6 +86,10 @@ function Items.autoSellDue(data, itemId: string, variant: string, isNew: boolean
 	local keep = cfg.merge.requirements[Ships.VARIANT_TIER.normal]
 	if Items.count(data, itemId, variant) <= keep then
 		return false
+	end
+	-- A pet is kept while «Надеть» has a pet slot for it (commit 5.3).
+	if def.kind == Pets.KIND then
+		return Pets.bestSlot(data, itemId, variant, cfg, itemDefs) == nil
 	end
 	return Items.slotFor(data, itemId, variant, cfg, itemDefs) == nil
 end
@@ -288,6 +296,11 @@ function Items.mergePlan(data, itemId: string, variant: string, cfg): (number?, 
 		if shipId ~= nil then
 			return held, shipId, slotId
 		end
+		-- A worn pet counts as the one worn copy (commit 5.3): "pets".
+		local petSlot = Pets.firstWorn(data, itemId, variant, cfg)
+		if petSlot ~= nil then
+			return held, Items.PETS, petSlot
+		end
 	end
 	return nil
 end
@@ -310,7 +323,12 @@ function Items.merge(data, itemId: string, variant: string, cfg, itemDefs)
 	local result = Items.VARIANTS[tier + 1]
 	Items.remove(data, itemId, variant, fromInventory)
 	local isNew
-	if shipId ~= nil then
+	if shipId == Items.PETS then
+		data.pets.equipped[slotId :: string] = { id = itemId, variant = result }
+		local catalog = data.catalog[itemId]
+		isNew = catalog == nil or not catalog[result]
+		Items.add(data, itemId, result, 0)
+	elseif shipId ~= nil then
 		data.ships[shipId].equipped[slotId :: string] = { id = itemId, variant = result }
 		local catalog = data.catalog[itemId]
 		isNew = catalog == nil or not catalog[result]

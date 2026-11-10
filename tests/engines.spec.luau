@@ -85,8 +85,9 @@ t:test("sea 7's basic egg with engines stays within the owner's check", function
 	local ratio = Budget.checkRatio(eggs.egg_s7_basic, items, config)
 	Testkit.expectTrue(ratio <= 1, `sea 7's basic egg at {ratio} of the bound`)
 	-- 0.863 with engines (0.892 before them), 0.755 once boarders hold an
-	-- eighth of sea 7's pool and bring no income (commit 5.2).
-	Testkit.expectClose(ratio, 0.755, 1e-3)
+	-- eighth of sea 7's pool and bring no income (commit 5.2), 0.671 with
+	-- the seahorses (luck, no income; commit 5.3).
+	Testkit.expectClose(ratio, 0.671, 1e-3)
 end)
 
 -- Commit 5.6: a ship with an engine leaves again once a claim unloads it.

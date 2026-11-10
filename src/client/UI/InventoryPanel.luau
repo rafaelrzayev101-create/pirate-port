@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
+local Pets = require(Shared.logic.Pets)
 local NumberFormat = require(Shared.logic.NumberFormat)
 local Slots = require(Shared.logic.Slots)
 local Ships = require(Shared.logic.Ships)
@@ -243,8 +244,29 @@ function InventoryPanel.refresh()
 			if count > 0 and items[itemId] ~= nil then
 				any = true
 				local buttons = {}
-				local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, config, items, State.gameNow())
-				if shipId ~= nil then
+				local isPet = items[itemId].kind == Pets.KIND
+				-- A pet goes on the player (commit 5.3), anything else on a ship.
+				local petSlot = if isPet and Items.mergePlan(data, itemId, variant, config) == nil
+					then Pets.bestSlot(data, itemId, variant, config, items)
+					else nil
+				local shipId, slotId = nil, nil
+				if not isPet then
+					shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, config, items, State.gameNow())
+				end
+				if petSlot ~= nil then
+					local equip =
+						Hud.button({ Name = "Equip", Text = Strings.inventory.equip, BackgroundColor3 = Theme.green })
+					local sent = false
+					equip.Activated:Connect(function()
+						if sent then
+							return
+						end
+						sent = true
+						Juice.play("click")
+						State.send("Pet_Equip", petSlot, itemId, variant)
+					end)
+					table.insert(buttons, equip)
+				elseif shipId ~= nil then
 					local equip =
 						Hud.button({ Name = "Equip", Text = Strings.inventory.equip, BackgroundColor3 = Theme.green })
 					equip.Activated:Connect(function()
@@ -254,6 +276,7 @@ function InventoryPanel.refresh()
 					table.insert(buttons, equip)
 				elseif
 					canSell(data, itemId)
+					and (not isPet or petSlot == nil)
 					and Items.bestSlot(data, itemId, variant, config, items) == nil
 					and Items.mergePlan(data, itemId, variant, config) == nil
 				then

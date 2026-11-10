@@ -49,8 +49,9 @@ function MergeView.init()
 		Juice.play("chord", if event.to == "rainbow" then 1.2 else 1)
 		Juice.flash(if event.to == "rainbow" then Theme.rarity.epic else Theme.gold, 0.45)
 		Juice.toast(
-			if event.shipId ~= nil
-				then string.format(Strings.merge.doneOnShip, title)
+			if event.shipId == Items.PETS
+				then string.format(Strings.merge.doneOnPlayer, title)
+				elseif event.shipId ~= nil then string.format(Strings.merge.doneOnShip, title)
 				-- The new tier's own effect and power lines, so a board says
 				-- "+75% груза" and a mast "+3 к силе флота", never "сила" for
 				-- a board, whose fleet power is 0.

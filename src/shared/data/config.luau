@@ -136,8 +136,15 @@ config.budget = {
 		gunner = 0,
 		engine = 1,
 		boarder = 0,
+		petCoins = 0,
+		petLuck = 0,
+		petOpen = 0,
 	},
 	valueGrowth = 1,
+	-- Pets (stage 3 plan, commit 5.3): their values come from config.pets
+	-- (Budget.value), not from a weight; no fleet power.
+	-- (petCoins / petLuck / petOpen are in valueWeight and powerWeight
+	-- below as 0 so every pool item has its budget key.)
 	-- Boarders (seas 5+, stage 3 plan, part 5, commit 5.2): boss damage,
 	-- a share of the effective power, not income -- bossDamageShare for a
 	-- common normal one, up the rarities like power (x powerBase / common:
@@ -158,8 +165,36 @@ config.budget = {
 		gunner = 2,
 		engine = 1,
 		boarder = 1,
+		petCoins = 0,
+		petLuck = 0,
+		petOpen = 0,
 	},
 	powerGrowth = 5,
+}
+
+-- Pets (stage 3 plan, answers 11-16, readings 1-5; owner's answer 13): one
+-- species a sea from sea 3 on the GAME_DESIGN §4 ladder, six rarities, in
+-- its sea's pool; bySea is each species' bonus (reading 2). Slots open
+-- with gates 3, 6, 9. The owner's caps: all pets together at most x1.5
+-- coins and x2 luck; open speed has none (cosmetic). A normal mythic pet
+-- alone reaches its bonus's cap, down the rarities by the egg budget's
+-- step (Budget.value: cap x valueBase[r] / valueBase.mythic: coins +0.3 /
+-- 0.9 / 2.4 / 6.6 / 18 / 50%, luck twice that); open speed is the power
+-- ladder / 20 (+10 / 15 / 25 / 40 / 65 / 100%).
+config.pets = {
+	slotsFromSea = { 3, 6, 9 },
+	coinCap = 0.5,
+	luckCap = 1,
+	bySea = {
+		[3] = "luck",
+		[4] = "coins",
+		[5] = "openSpeed",
+		[6] = "coins",
+		[7] = "luck",
+		[8] = "coins",
+		[9] = "luck",
+		[10] = "coins",
+	},
 }
 
 -- GAME_DESIGN §13: price of a ship's next cargo/speed level =
@@ -441,7 +476,8 @@ config.ftue = {
 -- engines of seas 7+ and no shop egg while a find that raises the income
 -- waits for a ship, stage 3 part 5 commit 5.1, on the floor 0.25; seas
 -- 5-9 again with the boarders of seas 5+, commit 5.2; seas 7-9 again with
--- the shipyard's engine, commit 5.6b: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- the shipyard's engine, commit 5.6b; seas 3-9 again with the pets of
+-- seas 3+, commit 5.3: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
@@ -465,31 +501,31 @@ config.shipClasses = {
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.17,
+		cargoFactor = 1.16,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.29,
+		cargoFactor = 1.33,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.08,
+		cargoFactor = 1.17,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.11,
+		cargoFactor = 1.17,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.60,
+		cargoFactor = 0.66,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 	future_9 = {
@@ -594,7 +630,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 1600, 5000, 20000, 45000, 93000, 93000, 93000, 93000 },
+	capacityBySea = { 200, 540, 1600, 5000, 15000, 44000, 94000, 94000, 94000, 94000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"
