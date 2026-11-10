@@ -86,20 +86,27 @@ function Items.autoSellDue(data, itemId: string, variant: string, isNew: boolean
 	return Items.slotFor(data, itemId, variant, cfg, itemDefs) == nil
 end
 
+-- Whether an item is a shipyard good "only from the shipyard" (no
+-- `inEggs`: the pine board) -- the engine of sea 7 is in sea 7's eggs too
+-- (commit 5.6b).
+function Items.shipyardOnly(itemId: string, cfg): boolean
+	for _, good in cfg.shipyard.goods do
+		if good.itemId == itemId and not good.inEggs then
+			return true
+		end
+	end
+	return false
+end
+
 -- Whether an item can be sold at all: the secret rarity has no price in
--- the documents, and shipyard goods (the pine board) can't be bought back
--- past the hull slots (stage 3 plan, part 4, decision 1).
+-- the documents, and goods only from the shipyard (the pine board) can't
+-- be bought back past the hull slots (stage 3 plan, part 4, decision 1).
 function Items.sellable(itemId: string, cfg, itemDefs): boolean
 	local def = itemDefs[itemId]
 	if def == nil or cfg.items.sellFrac[def.rarity] == nil then
 		return false
 	end
-	for _, good in cfg.shipyard.goods do
-		if good.itemId == itemId then
-			return false
-		end
-	end
-	return true
+	return not Items.shipyardOnly(itemId, cfg)
 end
 
 -- What one copy sells for (SPEC_SYSTEMS §5): by the item's own sea, no
@@ -336,10 +343,9 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 	-- a merge, equipping one now would send the next purchase to another
 	-- hull -- again two equipped copies, no merge -- so keep them in the
 	-- hold: the next purchase completes the merge instead.
-	local soldAtShipyard = false
-	for _, goods in cfg.shipyard.goods do
-		soldAtShipyard = soldAtShipyard or goods.itemId == itemId
-	end
+	-- Only goods "only from the shipyard": the engine's copies come from
+	-- sea 7's eggs too (commit 5.6b), no purchase is waited for.
+	local soldAtShipyard = Items.shipyardOnly(itemId, cfg)
 	local needed = cfg.merge.requirements[Ships.VARIANT_TIER.normal]
 	if soldAtShipyard and variant == "normal" and Items.count(data, itemId, variant) >= needed - 1 then
 		return nil, nil
@@ -362,7 +368,7 @@ function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDe
 	assert(type(now) == "number", "Items.bestSlotAtDock needs now")
 	local boardsCapped = false
 	for _, goods in cfg.shipyard.goods do
-		if goods.itemId == itemId then
+		if goods.itemId == itemId and not goods.inEggs then
 			boardsCapped = data.shipyard.boardsBought >= Slots.fleetCount(data, "plank", cfg)
 		end
 	end

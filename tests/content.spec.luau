@@ -788,4 +788,72 @@ t:test("the validator catches a boarder whose rainbow copy makes the effective p
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+-- Commit 5.6b: the shipyard's goods -- one of price and priceEggs, boards
+-- and engines only, a price in eggs never a better buy than the egg or the
+-- best first level.
+t:test("the validator catches broken shipyard goods", function()
+	local config = require("../src/shared/data/config")
+	local goods = config.shipyard.goods
+	local engine = goods.engine_s7_common
+	local cases = {
+		{
+			"an engine at a fifth of an egg",
+			{ "a better buy a coin than the basic egg", "a better buy a coin than the best first level" },
+			function()
+				engine.priceEggs = 0.2
+			end,
+			function()
+				engine.priceEggs = 1
+			end,
+		},
+		{
+			"both prices",
+			{ "exactly one of price and priceEggs" },
+			function()
+				engine.price = 1000
+			end,
+			function()
+				engine.price = nil
+			end,
+		},
+		{
+			"a good from eggs that no pool holds",
+			{ "inEggs, but not in its sea's egg pool" },
+			function()
+				goods.pine_eggs = { itemId = "plank_pine", price = 105, inEggs = true }
+			end,
+			function()
+				goods.pine_eggs = nil
+			end,
+		},
+		{
+			"a mast at the shipyard",
+			{ "the shipyard sells boards and engines" },
+			function()
+				goods.mast_test = { itemId = "mast_spruce", price = 10 }
+			end,
+			function()
+				goods.mast_test = nil
+			end,
+		},
+	}
+	for _, case in cases do
+		local label, needles, break_, undo = case[1], case[2], case[3], case[4]
+		local ok, err = pcall(function()
+			break_()
+			local messages = Validate.run()
+			for _, needle in needles do
+				local found = false
+				for _, message in messages do
+					found = found or string.find(message, needle, 1, true) ~= nil
+				end
+				Testkit.expectTrue(found, `{label}: no "{needle}"`)
+			end
+		end)
+		undo()
+		Testkit.expectTrue(ok, `{label}: {tostring(err)}`)
+	end
+	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+end)
+
 return t

@@ -131,9 +131,13 @@ function Validate.run(): { string }
 	end
 
 	-- Eggs.
+	-- Goods only from the shipyard (no `inEggs`: the pine board) are in no
+	-- pool and off the budget rule; the engine of sea 7 is in both (5.6b).
 	local shopItems = {}
 	for _, goods in config.shipyard.goods do
-		shopItems[goods.itemId] = true
+		if not goods.inEggs then
+			shopItems[goods.itemId] = true
+		end
 	end
 	for key, egg in eggs do
 		local where = `eggs.{key}`
@@ -316,8 +320,52 @@ function Validate.run(): { string }
 		if items[goods.itemId] == nil then
 			problem(`shipyard.goods.{goodsId}: item {tostring(goods.itemId)} does not exist`)
 		end
-		if type(goods.price) ~= "number" or goods.price <= 0 or goods.price % 1 ~= 0 then
+		-- A fixed price or a price in basic eggs of the furthest sea, never both.
+		if (goods.price == nil) == (goods.priceEggs == nil) then
+			problem(`shipyard.goods.{goodsId}: exactly one of price and priceEggs`)
+		elseif goods.price ~= nil and (type(goods.price) ~= "number" or goods.price <= 0 or goods.price % 1 ~= 0) then
 			problem(`shipyard.goods.{goodsId}: price must be a positive whole number`)
+		elseif goods.priceEggs ~= nil and (type(goods.priceEggs) ~= "number" or goods.priceEggs <= 0) then
+			problem(`shipyard.goods.{goodsId}: priceEggs must be above 0`)
+		end
+		if goods.inEggs ~= nil and goods.inEggs ~= true then
+			problem(`shipyard.goods.{goodsId}: inEggs is true or absent`)
+		end
+		-- A good "and from eggs" is in its item's sea's pool.
+		local inPool = false
+		local itemDef = items[goods.itemId]
+		local poolEgg = itemDef and eggs[`egg_s{itemDef.seaId}_basic`]
+		for _, list in (poolEgg and poolEgg.pool or {}) :: any do
+			for _, itemId in list do
+				inPool = inPool or itemId == goods.itemId
+			end
+		end
+		if goods.inEggs and not inPool then
+			problem(`shipyard.goods.{goodsId}: inEggs, but not in its sea's egg pool`)
+		end
+		local def = items[goods.itemId]
+		if def ~= nil and def.kind ~= "plank" and def.kind ~= "engine" then
+			problem(`shipyard.goods.{goodsId}: the shipyard sells boards and engines, not {tostring(def.kind)}`)
+		end
+		-- A good priced in eggs, in every launch sea from its item's: its
+		-- income gain a coin is no more than the basic egg's there, and below
+		-- the best first level's (the owner's check, answer 4).
+		if def ~= nil and goods.priceEggs ~= nil and def.seaId ~= nil then
+			for seaId = def.seaId, config.launchLastSea do
+				local egg = eggs[`egg_s{seaId}_basic`]
+				if egg == nil then
+					continue
+				end
+				local price = goods.priceEggs * Budget.eggPrice(egg, config)
+				local perCoin = Budget.contribution(def, 0) / price
+				local eggPerCoin = Budget.eggGain(egg, items, config) / Budget.eggPrice(egg, config)
+				if perCoin > eggPerCoin then
+					problem(`shipyard.goods.{goodsId}: in sea {seaId} a better buy a coin than the basic egg`)
+				end
+				if perCoin > Budget.levelGainPerCoin(seaId, config) then
+					problem(`shipyard.goods.{goodsId}: in sea {seaId} a better buy a coin than the best first level`)
+				end
+			end
 		end
 	end
 	-- Ship classes (docs/plans/stage3.md, part 1): one class per sea from

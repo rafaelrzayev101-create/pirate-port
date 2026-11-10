@@ -116,6 +116,8 @@ strings.refused = {
 	not_enough_coins = "Не хватает монет",
 	board_limit = "Все корпуса уже с досками",
 	no_empty_hull = "Нет пустого корпуса",
+	engine_limit = "Двигатели на все корабли уже куплены",
+	no_empty_engine = "Нет пустого места для двигателя",
 	already_claimed = "Уже получено",
 	not_enough_power = "Мало силы флота — надень находки",
 	already_defeated = "Этот босс уже побеждён",
@@ -147,6 +149,9 @@ strings.shipyard = {
 	close = "Закрыть",
 	boardEffect = "+%d%% груза · +%d за рейс",
 	boardLimit = "Все корпуса с досками",
+	-- The engine of sea 7 (stage 3 plan, commit 5.6b): the autosend, and
+	-- how many of the fleet's engine slots the shipyard has filled.
+	engineEffect = "сам уходит в рейс · куплено %d из %d",
 	levelsTitle = "Лодки: уровни (на все лодки)",
 	levelsTitleClass = "%s: уровни (на все корабли класса)",
 	rebuildTitle = "Перестроить корабль %d %s",
@@ -160,6 +165,7 @@ strings.shipyard = {
 	milestone = "Веха: груз ×2!",
 	milestoneIn = "до вехи ×2: %d ур.",
 	boughtBoard = "Доска на лодке — следующий рейс привезёт больше",
+	boughtGoods = "%s на корабле",
 	upgraded = "Уровень повышен",
 }
 

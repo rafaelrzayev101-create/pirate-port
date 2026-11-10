@@ -186,17 +186,17 @@ local function eggLines(reference, noEvents, lastSea: number): { string }
 				counted += 1
 				table.insert(bought, trajectory.eggsBought[seaIndex] or 0)
 				table.insert(opened, trajectory.eggsOpenedBySea[seaIndex] or 0)
-				local spend = trajectory.spend[seaIndex] or { levels = 0, classes = 0, eggs = 0 }
-				local all = spend.levels + spend.classes + spend.eggs
+				local spend = trajectory.spend[seaIndex] or { levels = 0, classes = 0, eggs = 0, shipyard = 0 }
+				local all = spend.levels + spend.classes + spend.eggs + (spend.shipyard or 0)
 				table.insert(shares, if all > 0 then spend.eggs / all * 100 else 0)
-				main += if spend.eggs > spend.levels + spend.classes then 1 else 0
+				main += if spend.eggs > spend.levels + spend.classes + (spend.shipyard or 0) then 1 else 0
 				table.insert(items, (trajectory.itemShareAtGate[seaIndex] or 0) * 100)
 				-- Over the launch's seas: later seas' coins (x10 a sea)
 				-- would swamp the rest.
 				if seaIndex <= config.launchLastSea then
 					local total = totals[index] or { eggs = 0, other = 0 }
 					total.eggs += spend.eggs
-					total.other += spend.levels + spend.classes
+					total.other += spend.levels + spend.classes + (spend.shipyard or 0)
 					totals[index] = total
 				end
 			end
@@ -434,6 +434,43 @@ local function bossLines(reference, half, bare): { string }
 	)
 	table.insert(lines, "")
 	return lines
+end
+
+-- Commit 5.6b: the shipyard's engine of sea 7, one a ship's engine slot --
+-- when the fleet has two engines worn (from the shipyard or eggs), minutes
+-- after gate 7, and how many the reference bought there.
+local function engineLines(reference): { string }
+	local minutes, never, bought = {}, 0, {}
+	for _, trajectory in reference.trajectories do
+		if trajectory.seaMinutes[7] ~= nil then
+			if trajectory.twoEnginesMinute ~= nil then
+				table.insert(minutes, trajectory.twoEnginesMinute)
+			else
+				never += 1
+			end
+			table.insert(bought, trajectory.enginesBoughtAtShipyard or 0)
+		end
+	end
+	if #minutes == 0 and never == 0 then
+		return {}
+	end
+	local spread = if #minutes > 0 then ReferenceModel.spreadOf(minutes) else nil
+	local boughtSpread = ReferenceModel.spreadOf(bought)
+	return {
+		"### The shipyard's engine (stage 3 commit 5.6b)",
+		"",
+		string.format(
+			"Two engines worn on the fleet, minutes after gate 7: median %s (p10 .. p90 %s); never: %d of %d trajectories in sea 7. Engines bought at the shipyard: median %.0f (p10 .. p90 %.0f .. %.0f) (info).",
+			if spread then string.format("%.1f", spread.median) else "--",
+			if spread then string.format("%.1f .. %.1f", spread.p10, spread.p90) else "--",
+			never,
+			#minutes + never,
+			boughtSpread.median,
+			boughtSpread.p10,
+			boughtSpread.p90
+		),
+		"",
+	}
 end
 
 -- The first rainbow merge (stage 3 part 5, reading 2): GAME_DESIGN §6
@@ -985,6 +1022,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in rainbowLines(reference) do
+		table.insert(lines, line)
+	end
+	for _, line in engineLines(reference) do
 		table.insert(lines, line)
 	end
 	local warehouse, warehouseOk = warehouseLines(reference)

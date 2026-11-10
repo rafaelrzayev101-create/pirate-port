@@ -440,7 +440,8 @@ config.ftue = {
 -- would sink k below a paying rebuild, commit E; seas 3-9 again with the
 -- engines of seas 7+ and no shop egg while a find that raises the income
 -- waits for a ship, stage 3 part 5 commit 5.1, on the floor 0.25; seas
--- 5-9 again with the boarders of seas 5+, commit 5.2: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- 5-9 again with the boarders of seas 5+, commit 5.2; seas 7-9 again with
+-- the shipyard's engine, commit 5.6b: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
@@ -482,26 +483,26 @@ config.shipClasses = {
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.12,
+		cargoFactor = 1.11,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.57,
+		cargoFactor = 0.60,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.65,
+		cargoFactor = 0.62,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.65,
+		cargoFactor = 0.62,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
 	},
@@ -564,10 +565,20 @@ config.bossRules = {
 -- by profile.shipyard.boardsBought < hull slots in the fleet.
 -- classPriceShareOfGate: a ship class costs this share of the gate into its
 -- sea, per rebuilt ship (config.shipClasses[*].price, checked by validate).
+-- A good has a fixed `price` or `priceEggs` (that many basic eggs of the
+-- furthest open sea, at the egg's price -- 20 s of reference income each).
+-- Goods "only from the shipyard" (no `inEggs`: the pine board) are in no
+-- egg pool, can't be sold and stay in the hold while the next purchase
+-- would merge them. The common engine of sea 7 (stage 3 plan, commit 5.6b;
+-- the Claude recommendation (b) to question 16 the answer kept): one a
+-- ship's engine slot in the fleet (profile.shipyard.enginesBought), so the
+-- autosend doesn't wait for an egg's luck; it stays in sea 7's eggs too
+-- (`inEggs`): the shop can't sell more copies than engine slots.
 config.shipyard = {
 	classPriceShareOfGate = 0.2,
 	goods = {
 		plank_pine = { itemId = "plank_pine", price = 105 },
+		engine_s7_common = { itemId = "engine_s7_common", priceEggs = 1, inEggs = true },
 	},
 }
 
@@ -583,7 +594,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 1600, 5000, 20000, 45000, 94000, 94000, 94000, 94000 },
+	capacityBySea = { 200, 540, 1600, 5000, 20000, 45000, 93000, 93000, 93000, 93000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

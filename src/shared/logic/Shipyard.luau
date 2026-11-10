@@ -7,7 +7,9 @@
 -- shipyard.boardsBought below the fleet's hull slot count. The second
 -- check doesn't depend on slot state, so no future "unequip" or "sell"
 -- can reopen a buy -> remove -> buy loop toward a rainbow x20 board.
--- A bought board goes straight into the first empty hull slot.
+-- A bought board goes straight into the first empty hull slot. The engine
+-- of sea 7 (commit 5.6b) the same way, by engine slots and
+-- shipyard.enginesBought.
 --
 -- Levels (GAME_DESIGN §13): belong to the ship's class and apply to all
 -- its ships; price CostCurve.upgradePrice at the furthest open sea. Locked
@@ -20,6 +22,7 @@
 -- classes before it); the new class has its own levels.
 
 local CostCurve = require("./CostCurve")
+local Economy = require("./Economy")
 local Ships = require("./Ships")
 local Slots = require("./Slots")
 
@@ -30,12 +33,20 @@ local HULL = "plank"
 local shipOrder = Slots.shipOrder
 Shipyard.shipOrder = shipOrder
 
--- First (shipId, slotId) with an empty hull slot, in dock order.
-function Shipyard.emptyHull(data, cfg): (string?, string?)
+-- What a good's purchases are counted in and capped by, by its item's
+-- kind: boards by the fleet's hull slots, engines (commit 5.6b) by its
+-- engine slots -- both regardless of slot state (SPEC_SYSTEMS §9).
+local LIMITS = {
+	plank = { counter = "boardsBought", limit = "board_limit", empty = "no_empty_hull" },
+	engine = { counter = "enginesBought", limit = "engine_limit", empty = "no_empty_engine" },
+}
+
+-- First (shipId, slotId) with an empty slot of `kind`, in dock order.
+function Shipyard.emptySlot(data, kind: string, cfg): (string?, string?)
 	for _, shipId in shipOrder(data.ships) do
 		local ship = data.ships[shipId]
 		for _, slotId in Slots.ids(ship.class, cfg) do
-			if Slots.kindOf(ship.class, slotId, cfg) == HULL and ship.equipped[slotId] == nil then
+			if Slots.kindOf(ship.class, slotId, cfg) == kind and ship.equipped[slotId] == nil then
 				return shipId, slotId
 			end
 		end
@@ -43,15 +54,47 @@ function Shipyard.emptyHull(data, cfg): (string?, string?)
 	return nil, nil
 end
 
--- Why a board can't be bought right now, or nil if it can.
-function Shipyard.boardBlocker(data, cfg): string?
-	if data.shipyard.boardsBought >= Slots.fleetCount(data, HULL, cfg) then
-		return "board_limit"
+-- First (shipId, slotId) with an empty hull slot, in dock order.
+function Shipyard.emptyHull(data, cfg): (string?, string?)
+	return Shipyard.emptySlot(data, HULL, cfg)
+end
+
+-- How many of `kind` the shipyard has sold (boards, engines).
+function Shipyard.bought(data, kind: string): number
+	local rule = LIMITS[kind]
+	return if rule then data.shipyard[rule.counter] or 0 else 0
+end
+
+-- Why a good of item kind `kind` can't be bought right now, or nil.
+local function blockerFor(data, kind: string, cfg): string?
+	local rule = LIMITS[kind]
+	assert(rule ~= nil, `the shipyard sells no {kind}`)
+	if Shipyard.bought(data, kind) >= Slots.fleetCount(data, kind, cfg) then
+		return rule.limit
 	end
-	if Shipyard.emptyHull(data, cfg) == nil then
-		return "no_empty_hull"
+	if Shipyard.emptySlot(data, kind, cfg) == nil then
+		return rule.empty
 	end
 	return nil
+end
+
+-- Why a board can't be bought right now, or nil if it can.
+function Shipyard.boardBlocker(data, cfg): string?
+	return blockerFor(data, HULL, cfg)
+end
+
+-- Why a good can't be bought right now, or nil if it can.
+function Shipyard.goodsBlocker(data, goods, cfg, itemDefs): string?
+	return blockerFor(data, itemDefs[goods.itemId].kind, cfg)
+end
+
+-- A good's price: its fixed `price`, or `priceEggs` basic eggs of the
+-- furthest open sea at the egg's price, rounded like the egg's.
+function Shipyard.goodsPrice(goods, data, cfg): number
+	if goods.price ~= nil then
+		return goods.price
+	end
+	return math.floor(goods.priceEggs * Economy.eggPrice(data.seaUnlocked, "basic", cfg) + 0.5)
 end
 
 local function markCatalog(data, itemId: string, variant: string)
@@ -71,20 +114,22 @@ function Shipyard.buyGoods(data, goodsId: string, cfg, itemDefs): (boolean, any,
 	end
 	local def = itemDefs[goods.itemId]
 	assert(def ~= nil, `shipyard goods {goodsId} points at unknown item {goods.itemId}`)
-	assert(def.kind == HULL, "only boards are sold at the shipyard in stage 2")
-	local blocker = Shipyard.boardBlocker(data, cfg)
+	local rule = LIMITS[def.kind]
+	assert(rule ~= nil, "the shipyard sells boards and engines")
+	local blocker = blockerFor(data, def.kind, cfg)
 	if blocker ~= nil then
 		return false, blocker
 	end
-	if data.coins < goods.price then
+	local price = Shipyard.goodsPrice(goods, data, cfg)
+	if data.coins < price then
 		return false, "not_enough_coins"
 	end
-	local shipId, slotId = Shipyard.emptyHull(data, cfg)
-	data.coins -= goods.price
-	data.shipyard.boardsBought += 1
+	local shipId, slotId = Shipyard.emptySlot(data, def.kind, cfg)
+	data.coins -= price
+	data.shipyard[rule.counter] = Shipyard.bought(data, def.kind) + 1
 	data.ships[shipId :: string].equipped[slotId :: string] = { id = goods.itemId, variant = "normal" }
 	markCatalog(data, goods.itemId, "normal")
-	return true, { shipId = shipId, slotId = slotId, itemId = goods.itemId, price = goods.price }
+	return true, { shipId = shipId, slotId = slotId, itemId = goods.itemId, price = price }
 end
 
 export type RebuildOffer = {

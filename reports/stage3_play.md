@@ -637,3 +637,27 @@ check now presses the HUD's buttons and takes the box from the layout.
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
 For the owner (3D): the ship with an engine starts leaving its dock at
 the moment of the claim, while the crates are still rolling.
+
+## Part 5, commit 5.6b: a common engine at the shipyard
+
+2026-11-10, Studio through MCP (window 666x374), the Studio profile at
+sea 7 (after `run_autosend_check.py`: ship 1 a ship of the line, ship 2
+a boat -- one engine slot in the fleet). `python3
+tools/play/run_shipyard_engine_check.py` waits until ship 1 is back,
+takes its engine off at the dock, opens «Верфь» and presses the engine
+row's «Купить».
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the engine's row in «Верфь»: an empty engine slot, «куплено N из M» | ship 1 Ready, engine slot empty; TextLabel «Паровой котёл» 30 px; TextLabel «сам уходит в рейс · куплено 0 из 1» 22 px; Buy «1.73M» 28 px | PASS |
+| its texts at 14 px or more, the button 44 x 44 or more | smallest 22 px, button 130x52 | PASS |
+| «Купить»: the engine in ship 1's engine slot, counted, paid once | slot empty -> engine_s7_common; bought 0 -> 1 of 1; paid 1735938; refusals: none | PASS |
+| the row after: «куплено N+1 из M», off at the limit | «сам уходит в рейс · куплено 1 из 1» 22 px; button active false | PASS |
+
+After this check the commit's k of seas 7-9 and the warehouse table
+(93 000 in seas 7-10) changed; Studio's Rojo sync had stopped by then
+(Play read 94 000 and the ship of the line's k 1.12), so they did not
+reach Studio. Neither touches these texts; `run_warehouse_lines.py`
+measured «меха: 94000 / 94000» at 23 px, and 93000 has the same digits.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

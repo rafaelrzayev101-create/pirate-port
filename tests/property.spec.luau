@@ -1250,6 +1250,7 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 	}
 	local SHIPS = { "ship_1", "ship_2", "ship_3", "ship_9" }
 	local autoSends, partialWithEngine, autoAfterChest, refits = 0, 0, 0, 0
+	local engineBuys, engineLimitsSeen = 0, 0
 	for seed = 1, 30 do
 		local data = ProfileSchema.template()
 		data.seaUnlocked = 7
@@ -1266,6 +1267,8 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 		local capacity = Ships.capacity(data.seaUnlocked, config)
 		local now = T0
 		local sends, carried, unloaded = data.stats.voyages, 0, 0
+		-- The shipyard's engines this sequence: bought, and refused at the limit.
+		local shopBuys, engineLimits = 0, 0
 		local function sentNow(shipId: string)
 			sends += 1
 			carried += data.ships[shipId].voyage.cargo
@@ -1340,6 +1343,17 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 							else 0
 					end
 				end
+			elseif roll < 0.89 then
+				-- The shipyard's engine (commit 5.6b), garbage ids too.
+				local args = table.pack(maybe(pick({ "engine_s7_common", "plank_pine", "engine_s7_rare" })))
+				if RemoteGuard.validate(RemoteSchemas.Shipyard_Buy, args) and config.shipyard.goods[args[1]] ~= nil then
+					data.coins += 2_000_000
+					local bought, why = Shipyard.buyGoods(data, args[1], config, items)
+					if args[1] == "engine_s7_common" then
+						shopBuys += if bought then 1 else 0
+						engineLimits += if why == "engine_limit" then 1 else 0
+					end
+				end
 			elseif roll < 0.93 then
 				-- A near full warehouse: the next claims leave cargo on board.
 				local entry = Ships.warehouseEntry(data, "fur")
@@ -1355,15 +1369,24 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 			for _, ship in data.ships do
 				onBoard += if ship.voyage then ship.voyage.cargo else 0
 			end
+			Testkit.expectEqual(data.shipyard.enginesBought, shopBuys, `{where}: engines bought counted`)
+			Testkit.expectTrue(
+				data.shipyard.enginesBought <= Slots.fleetCount(data, "engine", config),
+				`{where}: {data.shipyard.enginesBought} engines bought for the fleet's engine slots`
+			)
 			Testkit.expectEqual(data.stats.voyages, sends, `{where}: every departure counted`)
 			Testkit.expectEqual(carried, unloaded + onBoard, `{where}: every unit carried unloaded or on board`)
 			Testkit.expectTrue(data.coins >= 0 and data.coins % 1 == 0, `{where}: coins {data.coins}`)
 		end
+		engineBuys += shopBuys
+		engineLimitsSeen += engineLimits
 	end
 	Testkit.expectTrue(autoSends > 0, "no ship sailed by itself")
 	Testkit.expectTrue(partialWithEngine > 0, "no ship with an engine was left with cargo on board")
 	Testkit.expectTrue(autoAfterChest > 0, "no ship sailed by itself after a chest")
 	Testkit.expectTrue(refits > 0, "no engine went on or off")
+	Testkit.expectTrue(engineBuys > 0, "no engine bought at the shipyard")
+	Testkit.expectTrue(engineLimitsSeen > 0, "no purchase refused at the engine limit")
 end)
 
 -- Commit E: random fights at a sea's boss with rejoins and clocks moving

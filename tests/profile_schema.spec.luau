@@ -302,4 +302,14 @@ t:test("a missing step in the chain is refused", function()
 	Testkit.expectEqual(ok, false)
 end)
 
+t:test("an older profile gets shipyard.enginesBought = 0 by reconcile, no new version (commit 5.6b)", function()
+	local old = ProfileSchema.template()
+	old.shipyard = { boardsBought = 2 }
+	local ok, data = ProfileSchema.migrate(old)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(data.shipyard.enginesBought, 0)
+	Testkit.expectEqual(data.shipyard.boardsBought, 2)
+	Testkit.expectEqual(data.version, ProfileSchema.VERSION)
+end)
+
 return t

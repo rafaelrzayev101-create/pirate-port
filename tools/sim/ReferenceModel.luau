@@ -65,6 +65,8 @@ local EggShop = require("../../src/shared/logic/EggShop")
 local Eggs = require("../../src/shared/logic/Eggs")
 local Rewards = require("../../src/shared/logic/Rewards")
 local Boss = require("../../src/shared/logic/Boss")
+local Shipyard = require("../../src/shared/logic/Shipyard")
+local Slots = require("../../src/shared/logic/Slots")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
 
@@ -523,6 +525,10 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- furthest open sea then and the minute of play; nil if none.
 		firstRainbowSea = nil :: number?,
 		firstRainbowMinute = nil :: number?,
+		-- The fleet's second engine (commit 5.6b): minutes after gate 7 at
+		-- the departure that first has two worn; nil if never.
+		twoEnginesMinute = nil :: number?,
+		enginesBoughtAtShipyard = 0,
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
@@ -631,6 +637,16 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local function depart(ship)
 		local sea = Ships.routeSea(data, ship, cfg)
 		note(`depart {sea}`)
+		if result.twoEnginesMinute == nil and data.seaUnlocked >= 7 then
+			local engines = 0
+			for _, each in ships do
+				engines += if Ships.hasEngine(each, itemDefs) then 1 else 0
+			end
+			if engines >= 2 then
+				local gate7 = data.stats.seaEnteredAt[Boss.enteredKey(7)] or t
+				result.twoEnginesMinute = (t - gate7) / 60
+			end
+		end
 		local event = "nothing"
 		-- As Ships.send: the aurora covers the next departures that roll.
 		local mutationMult = if events and auroraLeft > 0 then auroraMult else 1
@@ -920,7 +936,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local function spent(m: number, kind: string, cost: number)
 		local entry = result.spend[m]
 		if entry == nil then
-			entry = { levels = 0, classes = 0, eggs = 0 }
+			entry = { levels = 0, classes = 0, eggs = 0, shipyard = 0 }
 			result.spend[m] = entry
 		end
 		entry[kind] += cost
@@ -971,6 +987,22 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 							L.speed -= 1
 						end, L)
 					end
+				end
+				-- The shipyard's engine (commit 5.6b): into the first empty
+				-- engine slot, one a slot of the fleet.
+				local engineGoods = cfg.shipyard.goods.engine_s7_common
+				if
+					engineGoods ~= nil
+					and Slots.fleetCount(data, "engine", cfg) > 0
+					and Shipyard.goodsBlocker(data, engineGoods, cfg, itemDefs) == nil
+				then
+					local shipId, slotId = Shipyard.emptySlot(data, "engine", cfg)
+					local target = data.ships[shipId :: string]
+					consider("shopEngine", Shipyard.goodsPrice(engineGoods, data, cfg), function()
+						target.equipped[slotId :: string] = { id = engineGoods.itemId, variant = "normal" }
+					end, function()
+						target.equipped[slotId :: string] = nil
+					end, { ship = target, slotId = slotId })
 				end
 				-- The furthest sea's basic egg, at the shop's price.
 				local egg = eggDefs[`egg_s{m}_basic`]
@@ -1046,6 +1078,14 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			elseif best.kind == "speed" then
 				best.arg.speed += 1
 				spent(m, "levels", best.cost)
+			elseif best.kind == "shopEngine" then
+				best.arg.ship.equipped[best.arg.slotId] = { id = "engine_s7_common", variant = "normal" }
+				data.shipyard.enginesBought = Shipyard.bought(data, "engine") + 1
+				Shipyard.markCatalog(data, "engine_s7_common", "normal")
+				result.enginesBoughtAtShipyard += 1
+				equipVersion += 1
+				note("shipyard engine")
+				spent(m, "shipyard", best.cost)
 			elseif best.kind == "egg" or best.kind == "bossEgg" then
 				note(`{if best.kind == "bossEgg" then "bossegg" else "egg"} {best.arg.id}`)
 				spent(m, "eggs", best.cost)
@@ -1271,6 +1311,8 @@ function ReferenceModel.run(opts: Options): {
 			eggBurst = result.eggBurst,
 			firstRainbowSea = result.firstRainbowSea,
 			firstRainbowMinute = result.firstRainbowMinute,
+			twoEnginesMinute = result.twoEnginesMinute,
+			enginesBoughtAtShipyard = result.enginesBoughtAtShipyard,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,
 			spend = result.spend,

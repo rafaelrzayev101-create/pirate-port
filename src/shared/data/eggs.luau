@@ -9,10 +9,13 @@ local config = require("./config")
 
 local eggs = {}
 
--- Items sold at the shipyard (the pine board) never come from eggs.
+-- Items sold only at the shipyard (the pine board: goods with no
+-- `inEggs`) never come from eggs; the shipyard's engine does (commit 5.6b).
 local shopItems = {}
 for _, goods in config.shipyard.goods do
-	shopItems[goods.itemId] = true
+	if not goods.inEggs then
+		shopItems[goods.itemId] = true
+	end
 end
 
 -- Every pool item of a rarity, in id order, so picks are stable. Boards of

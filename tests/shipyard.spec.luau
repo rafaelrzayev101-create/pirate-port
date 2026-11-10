@@ -421,4 +421,95 @@ t:test("every class has its slot ids; each class has every slot of the class bef
 	end
 end)
 
+-- Commit 5.6b: the common engine of sea 7 at the shipyard.
+local Economy = require("../src/shared/logic/Economy")
+local Items = require("../src/shared/logic/Items")
+local ENGINE = config.shipyard.goods.engine_s7_common
+
+-- Sea 7, two ships of the line without engines, a pile of coins.
+local function seaSeven()
+	local data = rich(1e9)
+	data.seaUnlocked = 7
+	data.docks = 2
+	data.ships.ship_1.class = "ship_of_the_line"
+	data.ships.ship_2 = { class = "ship_of_the_line", equipped = {}, crew = {} }
+	data.stats.playSeconds = config.ftue.quietEvents.untilSeconds
+	return data
+end
+
+t:test(
+	"the engine: one an engine slot of the fleet, into the first empty one, at the furthest sea's egg price",
+	function()
+		local data = seaSeven()
+		local price = math.floor(Economy.eggPrice(7, "basic", config) + 0.5)
+		Testkit.expectEqual(price, 1735938, "1 735 937.5 rounded")
+		Testkit.expectEqual(Shipyard.goodsPrice(ENGINE, data, config), price)
+		local ok, result = Shipyard.buyGoods(data, "engine_s7_common", config, items)
+		Testkit.expectTrue(ok, tostring(result))
+		Testkit.expectEqual(result.shipId, "ship_1")
+		Testkit.expectEqual(result.slotId, "engine_1")
+		Testkit.expectEqual(result.price, price)
+		Testkit.expectEqual(data.coins, 1e9 - price)
+		Testkit.expectEqual(data.shipyard.enginesBought, 1)
+		Testkit.expectEqual(data.catalog.engine_s7_common.normal, true)
+		Testkit.expectTrue(Shipyard.buyGoods(data, "engine_s7_common", config, items))
+		Testkit.expectEqual(data.ships.ship_2.equipped.engine_1.id, "engine_s7_common")
+		-- Both slots full: no empty one; then the limit, after «Снять» and a sale too.
+		local refused, why = Shipyard.buyGoods(data, "engine_s7_common", config, items)
+		Testkit.expectEqual(refused, false)
+		Testkit.expectEqual(why, "engine_limit")
+		Testkit.expectTrue(Items.unequip(data, "ship_1", "engine_1", config, T0))
+		Testkit.expectEqual(select(2, Shipyard.buyGoods(data, "engine_s7_common", config, items)), "engine_limit")
+		Testkit.expectTrue(Items.sell(data, "engine_s7_common", "normal", 1, config, items))
+		Testkit.expectEqual(select(2, Shipyard.buyGoods(data, "engine_s7_common", config, items)), "engine_limit")
+		Testkit.expectEqual(data.shipyard.enginesBought, 2)
+		-- The furthest sea's egg, not the item's: in sea 8, 8 679 687.5 rounded.
+		local far = seaSeven()
+		far.seaUnlocked = 8
+		Testkit.expectEqual(Shipyard.goodsPrice(ENGINE, far, config), 8679688)
+		local farOk, farResult = Shipyard.buyGoods(far, "engine_s7_common", config, items)
+		Testkit.expectTrue(farOk, tostring(farResult))
+		Testkit.expectEqual(farResult.price, 8679688)
+		Testkit.expectEqual(far.coins, 1e9 - 8679688)
+	end
+)
+
+t:test("no engine slot in the fleet: the limit is 0; a full engine slot: no_empty_engine", function()
+	local early = rich(1e9)
+	early.seaUnlocked = 6
+	early.ships.ship_1.class = "galleon"
+	Testkit.expectEqual(Slots.fleetCount(early, "engine", config), 0)
+	Testkit.expectEqual(select(2, Shipyard.buyGoods(early, "engine_s7_common", config, items)), "engine_limit")
+	local data = seaSeven()
+	data.ships.ship_1.equipped.engine_1 = { id = "engine_s7_rare", variant = "normal" }
+	data.ships.ship_2.equipped.engine_1 = { id = "engine_s7_rare", variant = "normal" }
+	local refused, why = Shipyard.buyGoods(data, "engine_s7_common", config, items)
+	Testkit.expectEqual(refused, false)
+	Testkit.expectEqual(why, "no_empty_engine")
+	Testkit.expectEqual(data.coins, 1e9, "a refusal costs nothing")
+end)
+
+t:test(
+	"the engine stays in sea 7's eggs and sells; the pine board doesn't; «Надеть» waits for no purchase",
+	function()
+		local eggs = require("../src/shared/data/eggs")
+		local found = false
+		for _, itemId in eggs.egg_s7_basic.pool.common do
+			found = found or itemId == "engine_s7_common"
+		end
+		Testkit.expectTrue(found, "the engine in sea 7's pool")
+		Testkit.expectEqual(Items.shipyardOnly("engine_s7_common", config), false)
+		Testkit.expectEqual(Items.shipyardOnly("plank_pine", config), true)
+		Testkit.expectTrue(Items.sellable("engine_s7_common", config, items))
+		Testkit.expectEqual(Items.sellable("plank_pine", config, items), false)
+		-- Two engines from eggs in the hold and an empty slot: «Надеть» offers
+		-- it (the pine's rule keeps two copies back for a purchase's merge).
+		local data = seaSeven()
+		Items.add(data, "engine_s7_common", "normal", 2)
+		local shipId, slotId = Items.bestSlot(data, "engine_s7_common", "normal", config, items)
+		Testkit.expectEqual(shipId, "ship_1")
+		Testkit.expectEqual(slotId, "engine_1")
+	end
+)
+
 return t

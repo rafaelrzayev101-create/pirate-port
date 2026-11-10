@@ -11,6 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
 local Shipyard = require(Shared.logic.Shipyard)
+local Slots = require(Shared.logic.Slots)
+local Items = require(Shared.logic.Items)
 local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -21,6 +23,7 @@ local Theme = require(script.Parent.Theme)
 local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
 local Panel = require(script.Parent.Panel)
+local ItemView = require(script.Parent.ItemView)
 
 local make = Build.make
 
@@ -186,6 +189,31 @@ local function boardCard(data, order: number)
 	})
 end
 
+-- The common engine of sea 7 (stage 3 plan, commit 5.6b): one a ship's
+-- engine slot in the fleet; shown once the fleet has an engine slot.
+local function engineCard(data, order: number)
+	local slots = Slots.fleetCount(data, "engine", config)
+	local goods = config.shipyard.goods.engine_s7_common
+	if slots == 0 or goods == nil then
+		return
+	end
+	local def = items[goods.itemId]
+	local blocker = Shipyard.goodsBlocker(data, goods, config, items)
+	local price = Shipyard.goodsPrice(goods, data, config)
+	card(order, {
+		name = "Engine",
+		title = def.name,
+		effect = string.format(Strings.shipyard.engineEffect, Shipyard.bought(data, "engine"), slots),
+		color = Theme.shipyard.board,
+		buttonText = NumberFormat.short(price),
+		enabled = blocker == nil and data.coins >= price,
+		reason = if blocker ~= nil then Strings.refused[blocker] else Strings.refused.not_enough_coins,
+		onBuy = function()
+			State.send("Shipyard_Buy", "engine_s7_common")
+		end,
+	})
+end
+
 -- Cargo and speed levels of the class of `shipId` (levels belong to the
 -- class and act on all its ships).
 local function levelCards(data, shipId: string, order: number)
@@ -259,6 +287,7 @@ function ShipyardShop.refresh()
 	end
 	boardCard(data, 1)
 	rebuildCard(data, 2)
+	engineCard(data, 3)
 	if Shipyard.upgradesUnlocked(data, config) then
 		-- One block per class in the fleet, the furthest sea's class first,
 		-- through the first ship of that class in dock order.
@@ -325,6 +354,10 @@ function ShipyardShop.init()
 			rebuildPending = false
 			ShipyardShop.refresh()
 			Juice.toast(string.format(Strings.shipyard.rebuilt, Strings.shipClassesInto[event.classId] or ""))
+			return
+		end
+		if event.what == "goods" and not Items.shipyardOnly(event.itemId, config) then
+			Juice.toast(string.format(Strings.shipyard.boughtGoods, ItemView.title(event.itemId, "normal")))
 			return
 		end
 		Juice.toast(if event.what == "goods" then Strings.shipyard.boughtBoard else Strings.shipyard.upgraded)

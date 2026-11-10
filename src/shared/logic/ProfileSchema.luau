@@ -44,7 +44,7 @@ export type Profile = {
 	chestPity: number,
 	-- Timed boosts carry expiresAt; the aurora counts departures instead.
 	boosts: { [string]: { mult: number, expiresAt: number?, departuresLeft: number? } },
-	shipyard: { boardsBought: number },
+	shipyard: { boardsBought: number, enginesBought: number },
 	bosses: { [string]: "available" | "defeated" },
 	bossDays: { [string]: number },
 	rewards: { [string]: "ready" | "claimed" },
@@ -113,9 +113,10 @@ function ProfileSchema.template(): Profile
 			caravan = { mult = 1, expiresAt = 0 },
 			aurora = { mult = 1, departuresLeft = 0 },
 		},
-		-- Boards bought at the shipyard; capped by the fleet's hull slots
-		-- regardless of slot state (SPEC_SYSTEMS §9).
-		shipyard = { boardsBought = 0 },
+		-- Boards and engines bought at the shipyard; capped by the fleet's
+		-- hull and engine slots regardless of slot state (SPEC_SYSTEMS §9).
+		-- enginesBought (commit 5.6b) reaches older profiles by reconcile.
+		shipyard = { boardsBought = 0, enginesBought = 0 },
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
