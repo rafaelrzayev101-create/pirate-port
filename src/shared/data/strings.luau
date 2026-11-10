@@ -148,7 +148,6 @@ strings.shipyard = {
 	rebuildTitle = "Перестроить корабль %d %s",
 	rebuildEffect = "доход %s → %s монет/мин",
 	rebuildAtSea = "в рейсе",
-	rebuildUnload = "разгрузи",
 	rebuilt = "Корабль перестроен %s",
 	cargo = "Груз · ур. %d",
 	speed = "Скорость · ур. %d",

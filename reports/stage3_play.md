@@ -577,3 +577,31 @@ can only grow.
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external, the
 Rojo plugin's sound).
+
+## Part 5, commit 5.6a: a returned ship stands at its dock
+
+2026-11-10, Studio through MCP (window 666x374), Studio profile (sea 3,
+past 10:00, two boats). `python3 tools/play/run_dock_ready_check.py`: Play
+restarts, «Корабли вернулись» is closed with «Забрать всё», «Инвентарь»
+stays open the whole time; ship 1 is sent, comes back, and its cargo is
+not claimed.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| ship_1 at sea: no «Снять» on cannon_1 | state AtSea, «Снять»: false, window open: true | PASS |
+| ship_1 back with its cargo: «Снять» on cannon_1 without a sync | state Ready, «Снять»: true, window open all along: true | PASS |
+| «Снять» on ship_1 back with its cargo | slot cannon_s2_rare -> empty; hold 1 -> 2; state Ready; refusals: none | PASS |
+| «Надеть» puts it back on ship_1 | slot empty -> cannon_s2_rare; hold 2 -> 1; state Ready; refusals: none | PASS |
+| a replacement on ship_1 back with its cargo | slot cannon_s2_rare -> cannon_s2_epic; cannon_s2_rare in the hold 1 -> 2; state Ready; refusals: none | PASS |
+| the rebuild card isn't blocked by «в рейсе» while a ship is back | Перестроить корабль 1 в шлюп / доход 1.83K → 3.99K монет/мин / 2K | PASS |
+
+The «Снять» button appeared with no sync: the window redraws on the dock
+change alone (`State.onDockChanged`, every 0.5 s). «Надеть» puts the
+item back into an empty slot (allowed at sea too); the replacement of
+the occupied slot is a stronger copy (Studio-only `Dev_GrantItem`) sent
+by `Ship_Equip` as the client's «Надеть» sends it. The Play scripts that
+call the changed functions -- `rebuild_button.lua`, `ftue_driver.lua`,
+`run_boss_check.py` -- pass `now` now; they were not rerun in this
+commit (they reset or replay the Studio profile).
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

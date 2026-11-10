@@ -329,7 +329,10 @@ local function step(d)
 			)
 		end
 		local s1 = Ships.state(d.ships.ship_1, now)
-		if pp.checkedVoyage and s1 == "AtSea" and pp.askedAgain == nil then
+		-- At sea with time to spare: a boat back meanwhile stands at its dock
+		-- and would be rebuilt (stage 3 plan, commit 5.6a).
+		local left = if s1 == "AtSea" then Ships.readyAt(d.ships.ship_1.voyage) - now else 0
+		if pp.checkedVoyage and s1 == "AtSea" and left > 5 and pp.askedAgain == nil then
 			pp.askedAgain = true
 			task.wait(0.5)
 			local row = shopCard("Rebuild")

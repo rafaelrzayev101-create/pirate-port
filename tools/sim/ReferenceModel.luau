@@ -217,7 +217,13 @@ end
 -- tried again (it may beat a weaker one elsewhere, or merge), and each item
 -- is merged and put on again until nothing changes. Returns whether
 -- something changed and every id it handled (the find and what came back).
-function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boolean, { [string]: boolean }, number)
+function ReferenceModel.mergeAndEquip(
+	data,
+	itemId: string,
+	cfg,
+	itemDefs,
+	now: number
+): (boolean, { [string]: boolean }, number)
 	local changed = false
 	local rainbows = 0 -- gold -> rainbow merges (stage 3 part 5, reading 2)
 	local queue, queued = { itemId }, { [itemId] = true }
@@ -241,11 +247,11 @@ function ReferenceModel.mergeAndEquip(data, itemId: string, cfg, itemDefs): (boo
 		for index = #Items.VARIANTS, 1, -1 do
 			local variant = Items.VARIANTS[index]
 			while Items.count(data, id, variant) > 0 do
-				local shipId, slotId = Items.bestSlotAtDock(data, id, variant, cfg, itemDefs)
+				local shipId, slotId = Items.bestSlotAtDock(data, id, variant, cfg, itemDefs, now)
 				if shipId == nil or slotId == nil then
 					break
 				end
-				local ok, done = Items.equip(data, shipId, slotId, id, variant, cfg, itemDefs)
+				local ok, done = Items.equip(data, shipId, slotId, id, variant, cfg, itemDefs, now)
 				if not ok then
 					break
 				end
@@ -544,7 +550,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	-- replacement waits for a ship at sea to dock.
 	local waiting: { [string]: boolean } = {}
 	local function mergeAndEquip(itemId: string)
-		local changed, touched, rainbows = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs)
+		local changed, touched, rainbows = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs, t)
 		if changed then
 			equipVersion += 1
 		end
@@ -644,8 +650,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			event = rolled.outcome
 		end
 		local duration = Ships.duration(data, ship, sea, cfg, itemDefs)
+		-- departedAt and duration as the game's voyage has them, so
+		-- Ships.state / Ships.atDock read the reference's ships too.
 		ship.voyage = {
 			sea = sea,
+			departedAt = t,
 			cargo = Ships.cargoUnits(data, ship, sea, cfg, itemDefs),
 			duration = duration,
 			returnAt = t + duration,
@@ -842,7 +851,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 						entry[variant] > 0
 						and (
 							Items.mergePlan(data, itemId, variant, cfg) ~= nil
-							or Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs) ~= nil
+							or Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs, t) ~= nil
 						)
 					then
 						result.missedAtGate += 1

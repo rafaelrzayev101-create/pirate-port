@@ -330,7 +330,7 @@ function Ftue.simulate(opts: Options)
 						-- another class an approximation; in the first ten
 						-- minutes both boats are of one class.)
 						trial.ships[shipId].voyage = nil
-						assert(Items.equip(trial, shipId, slotId :: string, itemId, "normal", cfg, items))
+						assert(Items.equip(trial, shipId, slotId :: string, itemId, "normal", cfg, items, T0))
 					end
 					sum += income(trial) - base
 				end
@@ -383,7 +383,7 @@ function Ftue.simulate(opts: Options)
 			end
 		end
 		-- The rebuild: the first ship below the sea's class, as a sloop.
-		local offer = Shipyard.rebuildOffer(data, cfg)
+		local offer = Shipyard.rebuildOffer(data, cfg, T0 + math.floor(t))
 		if offer ~= nil and player.pendingRebuild == nil then
 			local trial = ProfileSchema.deepCopy(data)
 			trial.ships[offer.shipId].class = offer.classId
@@ -411,7 +411,7 @@ function Ftue.simulate(opts: Options)
 		if shipId ~= nil then
 			-- The game refuses a replacement at sea (stage 3 plan, part 4,
 			-- decision 3): a refusal here would shift the report silently.
-			assert(Items.equip(data, shipId, slotId :: string, result.itemId, result.variant, cfg, items))
+			assert(Items.equip(data, shipId, slotId :: string, result.itemId, result.variant, cfg, items, now))
 		end
 		return true
 	end
@@ -466,7 +466,7 @@ function Ftue.simulate(opts: Options)
 				player.sendAt[shipId] = nil
 				-- A rebuild bought from gate 3 on happens at a ship's return,
 				-- before it sails (claim, sell, rebuild, send).
-				if player.pendingRebuild ~= nil and Shipyard.rebuild(data, player.pendingRebuild, cfg) then
+				if player.pendingRebuild ~= nil and Shipyard.rebuild(data, player.pendingRebuild, cfg, now) then
 					player.pendingRebuild = nil
 					player.marks.rebuildAt = player.marks.rebuildAt or t
 				end
@@ -510,7 +510,7 @@ function Ftue.simulate(opts: Options)
 		if marks.freeEggAt ~= nil and marks.equippedAt == nil and t >= marks.freeEggAt + timing.hintActionSeconds then
 			local shipId, slotId = Items.bestSlot(data, marks.freeItem, "normal", cfg, items)
 			if shipId ~= nil then
-				assert(Items.equip(data, shipId, slotId :: string, marks.freeItem, "normal", cfg, items))
+				assert(Items.equip(data, shipId, slotId :: string, marks.freeItem, "normal", cfg, items, now))
 			end
 			marks.equippedAt = t
 		end

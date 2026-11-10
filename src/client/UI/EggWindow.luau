@@ -115,7 +115,7 @@ local function reveal(event: { [string]: any })
 	local data = State.data
 	local shipId = nil
 	if data ~= nil and def ~= nil then
-		shipId = Items.bestSlotAtDock(data, event.itemId, event.variant, config, items)
+		shipId = Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
 	end
 	equipButton.Visible = shipId ~= nil and event.autoSold ~= true
 	-- Auto-sold at the opening: the coins where "Надеть" would be.
@@ -349,7 +349,8 @@ function EggWindow.init()
 		local event = current
 		local data = State.data
 		if event ~= nil and data ~= nil then
-			local shipId, slotId = Items.bestSlotAtDock(data, event.itemId, event.variant, config, items)
+			local shipId, slotId =
+				Items.bestSlotAtDock(data, event.itemId, event.variant, config, items, State.gameNow())
 			if shipId ~= nil then
 				State.send("Ship_Equip", shipId, slotId, event.itemId, event.variant)
 			end

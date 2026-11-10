@@ -162,7 +162,7 @@ local function step(d)
 			-- coins are there, the boat at its dock becomes a sloop before it
 			-- sails (claim, sell, rebuild, send); its voyage goes to sea 3.
 			if sea == 3 and not pp.rebuilt and ship.class == "boat" then
-				local offer = Shipyard.rebuildOffer(d, config)
+				local offer = Shipyard.rebuildOffer(d, config, now)
 				if offer ~= nil and offer.blocker == nil then
 					-- The server rebuilds the first ship at its dock: offer.shipId.
 					log(`rebuild: {offer.shipId} into {offer.classId} before it sails`)

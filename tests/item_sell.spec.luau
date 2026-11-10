@@ -85,7 +85,7 @@ end)
 
 t:test("equipped copies are not for sale", function()
 	local data = profileWith("cannon_bronze", "normal", 1)
-	Testkit.expectTrue(Items.equip(data, "ship_1", "cannon_1", "cannon_bronze", "normal", config, items))
+	Testkit.expectTrue(Items.equip(data, "ship_1", "cannon_1", "cannon_bronze", "normal", config, items, T0))
 	local ok, reason, invalid = Items.sell(data, "cannon_bronze", "normal", 1, config, items)
 	Testkit.expectEqual(ok, false)
 	Testkit.expectEqual(reason, "not_in_hold")

@@ -177,15 +177,22 @@ t:test("a ready merge comes before the rebuild", function()
 	Testkit.expectEqual(goalOf(data).id, "merge")
 end)
 
-t:test("a boat back with its cargo on board is away too: save_for_rebuild, waiting", function()
+t:test("a boat back with its cargo on board stands at its dock: the rebuild, not waiting", function()
+	-- Stage 3 plan, commit 5.6a: a ship back (Ready) can be rebuilt.
 	local data = seaThree(3000)
 	for _, ship in data.ships do
 		-- Arrived (Ready), not yet unloaded.
 		ship.voyage = { seaId = 2, departedAt = NOW - 100, duration = 45, cargo = 63, event = "nothing" }
 	end
 	local goal = goalOf(data)
-	Testkit.expectEqual(goal.id, "save_for_rebuild")
-	Testkit.expectEqual(goal.waiting, true)
+	Testkit.expectEqual(goal.id, "rebuild")
+	-- Both boats still at sea: waiting for one to come back.
+	for _, ship in data.ships do
+		ship.voyage = { seaId = 2, departedAt = NOW - 10, duration = 45, cargo = 63, event = "nothing" }
+	end
+	local away = goalOf(data)
+	Testkit.expectEqual(away.id, "save_for_rebuild")
+	Testkit.expectEqual(away.waiting, true)
 end)
 
 t:test("no rebuild goal when the new class would earn less than the levelled boat", function()

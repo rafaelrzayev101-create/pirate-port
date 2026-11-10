@@ -4,6 +4,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Ships = require(ReplicatedStorage:WaitForChild("Shared").logic.Ships)
+
 local State = {}
 
 export type ChangedListener = (data: { [string]: any }, changedKeys: { [string]: boolean }, full: boolean) -> ()
@@ -49,6 +51,41 @@ end
 
 function State.onEvent(listener: EventListener)
 	table.insert(eventListeners, listener)
+end
+
+-- Called when a ship comes back to its dock or leaves it: that changes
+-- with time alone, with no sync, and the windows that offer "Снять", a
+-- replacement or the rebuild at the dock (a ship back with its cargo
+-- stands there, stage 3 plan, commit 5.6a) draw again.
+local dockListeners: { () -> () } = {}
+local DOCK_CHECK_SECONDS = 0.5
+function State.onDockChanged(listener: () -> ())
+	table.insert(dockListeners, listener)
+	if #dockListeners > 1 then
+		return
+	end
+	task.spawn(function()
+		local last = nil
+		while true do
+			task.wait(DOCK_CHECK_SECONDS)
+			local data = State.data
+			if data ~= nil and data.ships ~= nil then
+				local now = State.gameNow()
+				local parts = {}
+				for shipId, ship in data.ships do
+					table.insert(parts, shipId .. (if Ships.atDock(ship, now) then "+" else "-"))
+				end
+				table.sort(parts)
+				local signature = table.concat(parts, ",")
+				if last ~= nil and signature ~= last then
+					for _, each in dockListeners do
+						task.spawn(each)
+					end
+				end
+				last = signature
+			end
+		end
+	end)
 end
 
 -- Server-synchronised Unix time, for voyage timers (profiles store os.time()).

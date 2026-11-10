@@ -386,7 +386,7 @@ t:test("through the game's calls: gate 3, a rebuild into a sloop, then the sloop
 	data.ships.ship_2 = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
 	data.coins = config.seas[3].gateCostToEnter + config.shipClasses.sloop.price
 	Testkit.expectTrue((Gates.unlock(data, 3, config)), "gate 3")
-	Testkit.expectTrue((Shipyard.rebuild(data, "sloop", config)), "rebuild")
+	Testkit.expectTrue((Shipyard.rebuild(data, "sloop", config, T0)), "rebuild")
 	Testkit.expectEqual(data.ships.ship_1.class, "sloop")
 	local _, sloop = Ships.send(data, "ship_1", T0, calmRng, config, ITEMS)
 	local _, boat = Ships.send(data, "ship_2", T0, calmRng, config, ITEMS)

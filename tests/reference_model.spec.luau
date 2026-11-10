@@ -371,14 +371,14 @@ t:test("a find goes on and the next departure carries x1.1; three copies merge i
 	local data = oneBoat()
 	local before = ShipsLogic.cargoUnits(data, data.ships.ship_1, 2, config, CARGO_ITEMS)
 	ItemsLogic.add(data, "sailor_t", "normal")
-	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS))
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS, 0))
 	Testkit.expectEqual(data.ships.ship_1.equipped.crew_1.id, "sailor_t")
 	local after = ShipsLogic.cargoUnits(data, data.ships.ship_1, 2, config, CARGO_ITEMS)
 	Testkit.expectEqual(after, math.floor(63 * 1.1))
 	Testkit.expectEqual(before, 63)
 	-- Three more copies: merged into a gold one, which takes the second seat.
 	ItemsLogic.add(data, "sailor_t", "normal", 3)
-	ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS)
+	ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS, 0)
 	Testkit.expectEqual(ItemsLogic.count(data, "sailor_t", "normal"), 0)
 	Testkit.expectEqual(data.ships.ship_1.equipped.crew_2.variant, "gold")
 end)
@@ -427,10 +427,10 @@ t:test("a find with no seat waits; a rebuild's new seat takes it; a replacement 
 	data.ships.ship_1.equipped.crew_2 = { id = "sailor_t", variant = "normal" }
 	ItemsLogic.remove(data, "sailor_t", "normal", 2)
 	ItemsLogic.add(data, "sailor_t", "normal")
-	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS), false)
+	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS, 0), false)
 	-- Rebuilt into a sloop (crew 3): the hold's sailor takes the new seat.
 	data.ships.ship_1.class = "sloop"
-	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS))
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_t", config, CARGO_ITEMS, 0))
 	Testkit.expectEqual(data.ships.ship_1.equipped.crew_3.id, "sailor_t")
 	-- At sea, a stronger copy can't replace one: it waits for the return.
 	local strong = table.clone(CARGO_ITEMS)
@@ -438,9 +438,9 @@ t:test("a find with no seat waits; a rebuild's new seat takes it; a replacement 
 	strong.sailor_u.id, strong.sailor_u.value, strong.sailor_u.power = "sailor_u", 0.5, 5
 	data.ships.ship_1.voyage = { seaId = 3, departedAt = 0, duration = 120, cargo = 1, event = "nothing" }
 	ItemsLogic.add(data, "sailor_u", "normal")
-	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong), false)
+	Testkit.expectEqual(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong, 0), false)
 	data.ships.ship_1.voyage = nil
-	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong))
+	Testkit.expectTrue(ReferenceModel.mergeAndEquip(data, "sailor_u", config, strong, 0))
 	Testkit.expectEqual(ItemsLogic.count(data, "sailor_u", "normal"), 0)
 end)
 
@@ -509,7 +509,7 @@ t:test("an item a replacement sends back waits for the ship at sea it beats a we
 	data.ships.ship_2.equipped.cannon_2 = { id = "mid_t", variant = "normal" }
 	data.ships.ship_1.voyage = { seaId = 2, departedAt = 0, duration = 45, cargo = 1, event = "nothing" }
 	ItemsLogic.add(data, "strong_t", "normal")
-	local changed, touched = ReferenceModel.mergeAndEquip(data, "strong_t", config, defs)
+	local changed, touched = ReferenceModel.mergeAndEquip(data, "strong_t", config, defs, 0)
 	Testkit.expectTrue(changed)
 	-- The strong one pushed a middle one off ship 2 (at the dock); that one
 	-- beats ship 1's weak cannons but ship 1 is at sea: it waits.
@@ -517,7 +517,7 @@ t:test("an item a replacement sends back waits for the ship at sea it beats a we
 	Testkit.expectEqual(ItemsLogic.count(data, "mid_t", "normal"), 1)
 	Testkit.expectTrue(ItemsLogic.slotFor(data, "mid_t", "normal", config, defs) ~= nil, "it ranks for a slot")
 	data.ships.ship_1.voyage = nil
-	ReferenceModel.mergeAndEquip(data, "mid_t", config, defs)
+	ReferenceModel.mergeAndEquip(data, "mid_t", config, defs, 0)
 	Testkit.expectEqual(ItemsLogic.count(data, "mid_t", "normal"), 0)
 end)
 
@@ -633,7 +633,7 @@ t:test("15 copies of one common: five gold merges, then one rainbow merge counte
 	-- No seat for it: the merges alone.
 	data.ships.ship_1.equipped.cannon_1 = { id = "cannon_s2_common", variant = "rainbow" }
 	data.ships.ship_1.equipped.cannon_2 = { id = "cannon_s2_common", variant = "rainbow" }
-	local _, _, rainbows = ReferenceModel.mergeAndEquip(data, "cannon_s2_common", config, items)
+	local _, _, rainbows = ReferenceModel.mergeAndEquip(data, "cannon_s2_common", config, items, 0)
 	Testkit.expectEqual(rainbows, 1)
 	Testkit.expectEqual(data.stats.merges, 6, "five gold merges and one rainbow")
 	Testkit.expectEqual(ItemsLogic.count(data, "cannon_s2_common", "normal"), 0)

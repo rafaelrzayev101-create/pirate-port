@@ -9,6 +9,7 @@ local config = require("../src/shared/data/config")
 local eggs = require("../src/shared/data/eggs")
 local items = require("../src/shared/data/items")
 
+local T0 = 1_800_000_000
 local t = Testkit.new("Engines")
 
 local function shipOfTheLine()
@@ -70,7 +71,7 @@ t:test("an engine has no slot on a galleon: wrong_slot; «Надеть» puts it
 	data.ships.ship_2 = { class = "galleon", equipped = {}, crew = {} }
 	data.docks = 2
 	Items.add(data, "engine_s7_common", "normal", 2)
-	local ok, reason, invalid = Items.equip(data, "ship_2", "engine_1", "engine_s7_common", "normal", config, items)
+	local ok, reason, invalid = Items.equip(data, "ship_2", "engine_1", "engine_s7_common", "normal", config, items, T0)
 	Testkit.expectEqual(ok, false)
 	Testkit.expectEqual(reason, "wrong_slot")
 	Testkit.expectEqual(invalid, true)

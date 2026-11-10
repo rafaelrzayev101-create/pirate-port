@@ -202,10 +202,11 @@ function InventoryPanel.refresh()
 		for _, slotId in Slots.ids(ship.class, config) do
 			local equipped = ship.equipped[slotId]
 			if equipped ~= nil then
-				-- "Снять" at the dock, from 10:00 (stage 3 plan, part 4,
-				-- decision 3); a ship at sea keeps what it sailed with.
+				-- "Снять" at the dock (back with its cargo too, commit 5.6a),
+				-- from 10:00 (stage 3 plan, part 4, decision 3); a ship at
+				-- sea keeps what it sailed with.
 				local buttons = nil
-				if ship.voyage == nil and canSellYet(data) then
+				if Ships.atDock(ship, State.gameNow()) and canSellYet(data) then
 					local unequip = Hud.button({ Name = "Unequip", Text = Strings.inventory.unequip })
 					local sent = false
 					unequip.Activated:Connect(function()
@@ -242,7 +243,7 @@ function InventoryPanel.refresh()
 			if count > 0 and items[itemId] ~= nil then
 				any = true
 				local buttons = {}
-				local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, config, items)
+				local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, config, items, State.gameNow())
 				if shipId ~= nil then
 					local equip =
 						Hud.button({ Name = "Equip", Text = Strings.inventory.equip, BackgroundColor3 = Theme.green })
@@ -331,6 +332,7 @@ function InventoryPanel.init()
 	State.onChanged(function()
 		InventoryPanel.refresh()
 	end)
+	State.onDockChanged(InventoryPanel.refresh)
 	State.onEvent(function(event)
 		if event.kind == "equipped" then
 			Juice.play("chime", 1.1)

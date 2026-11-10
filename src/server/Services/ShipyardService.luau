@@ -52,7 +52,7 @@ end
 -- built again for the new class.
 local function rebuild(player: Player, classId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return Shipyard.rebuild(data, classId, config)
+		return Shipyard.rebuild(data, classId, config, os.time())
 	end)
 	if ok == nil then
 		return false, "not_loaded"

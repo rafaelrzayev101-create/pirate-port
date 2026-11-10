@@ -2,7 +2,7 @@
 -- the player's Voyage_Send, the send on leave and the property test.
 --   * Until 10:00 of play the departure rolls nothing (FtueEvents); a test
 --     event set in Studio wins over that.
---   * When the player leaves, every boat standing at its dock goes out once
+--   * When the player leaves, every Idle boat (no voyage) goes out once
 --     (owner, stage 2½), so the player comes back to finished voyages.
 --     Not before the player's first own voyage (funnel step 2), and boats
 --     with unclaimed cargo stay as they are.

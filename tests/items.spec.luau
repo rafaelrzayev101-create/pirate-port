@@ -32,9 +32,9 @@ t:test("equip moves a copy into the slot and returns the replaced item", functio
 	local data = fresh()
 	Items.add(data, "mast_spruce", "normal")
 	Items.add(data, "mast_spruce_carved", "normal")
-	Testkit.expectTrue(Items.equip(data, "ship_1", "mast_1", "mast_spruce", "normal", config, items))
+	Testkit.expectTrue(Items.equip(data, "ship_1", "mast_1", "mast_spruce", "normal", config, items, T0))
 	Testkit.expectEqual(Items.count(data, "mast_spruce", "normal"), 0)
-	Testkit.expectTrue(Items.equip(data, "ship_1", "mast_1", "mast_spruce_carved", "normal", config, items))
+	Testkit.expectTrue(Items.equip(data, "ship_1", "mast_1", "mast_spruce_carved", "normal", config, items, T0))
 	Testkit.expectEqual(data.ships.ship_1.equipped.mast_1.id, "mast_spruce_carved")
 	Testkit.expectEqual(Items.count(data, "mast_spruce", "normal"), 1)
 end)
@@ -52,7 +52,7 @@ t:test("equip refuses wrong slots, unknown items, items not owned and foreign sh
 		{ "ship_5", "mast_1", "mast_spruce", "normal" },
 	}
 	for _, case in cases do
-		local ok, _, invalid = Items.equip(data, case[1], case[2], case[3], case[4], config, items)
+		local ok, _, invalid = Items.equip(data, case[1], case[2], case[3], case[4], config, items, T0)
 		Testkit.expectEqual(ok, false, table.concat(case, " "))
 		Testkit.expectTrue(invalid == true)
 	end
@@ -64,7 +64,7 @@ t:test("no phantom seats: six sailors never board a boat with two crew slots", f
 	local data = fresh()
 	Items.add(data, "crew_sailor", "normal", 6)
 	for _, slotId in { "crew_1", "crew_2", "crew_01", "crew_02", "crew_001", "crew_002" } do
-		Items.equip(data, "ship_1", slotId, "crew_sailor", "normal", config, items)
+		Items.equip(data, "ship_1", slotId, "crew_sailor", "normal", config, items, T0)
 	end
 	local worn = 0
 	for slotId in data.ships.ship_1.equipped do

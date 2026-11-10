@@ -39,7 +39,7 @@ local function profile(copies: number)
 	data.settings.autoSell.common = true
 	for _, slotId in { "cannon_1", "cannon_2" } do
 		Items.add(data, "cannon_s2_rare", "normal")
-		Items.equip(data, "ship_1", slotId, "cannon_s2_rare", "normal", config, items)
+		Items.equip(data, "ship_1", slotId, "cannon_s2_rare", "normal", config, items, T0)
 	end
 	if copies > 0 then
 		Items.add(data, ITEM, "normal", copies)

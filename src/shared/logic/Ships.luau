@@ -54,6 +54,16 @@ function Ships.state(ship: { voyage: any }, now: number): "Idle" | "AtSea" | "Re
 	return "Ready"
 end
 
+-- Whether a ship stands at its dock (stage 3 plan, answers 11-16,
+-- reading 13): it is not at sea -- Idle, or Ready (back, its cargo
+-- waiting to be claimed). Items can be replaced and the ship rebuilt
+-- there: the voyage's cargo and length were fixed at departure, and the
+-- claim takes the voyage's own sea and cargo.
+function Ships.atDock(ship: { voyage: any }, now: number): boolean
+	assert(type(now) == "number", "Ships.atDock needs now")
+	return Ships.state(ship, now) ~= "AtSea"
+end
+
 -- A merge tier's multiplier (normal x1, gold x3, rainbow x20), for both an
 -- item's power and its effect's value.
 local function tierMultiplier(variant: string, cfg): number

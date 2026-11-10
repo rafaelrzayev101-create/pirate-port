@@ -59,7 +59,7 @@ end
 
 local function step(d)
 	local now = workspace:GetServerTimeNow() - 0.25
-	local offer = Shipyard.rebuildOffer(d, config)
+	local offer = Shipyard.rebuildOffer(d, config, now)
 	local price = if offer then offer.price else math.huge
 	for shipId, ship in d.ships do
 		local state = Ships.state(ship, now)

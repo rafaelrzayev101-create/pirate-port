@@ -135,7 +135,8 @@ export type Goal = {
 -- decision 4), only when it raises the ship's coins a minute: a new class
 -- starts its levels at 0, so a well-levelled old ship can earn more.
 -- "rebuild" when it can be bought now; "save_for_rebuild" when the coins
--- are short or the ship is away (at sea, or back with cargo on board).
+-- are short or every ship it could rebuild is at sea (a ship back with
+-- its cargo stands at its dock, commit 5.6a).
 local function rebuildGoal(data, cfg, itemDefs, now: number): Goal?
 	local offer = Shipyard.rebuildOffer(data, cfg, now)
 	if offer == nil then
@@ -270,7 +271,7 @@ local function mergeGoal(data, cfg, itemDefs): Goal?
 	return nil
 end
 
-local function equipGoal(data, cfg, itemDefs): Goal?
+local function equipGoal(data, cfg, itemDefs, now: number): Goal?
 	local ids = {}
 	for itemId in data.inventory do
 		table.insert(ids, itemId)
@@ -281,7 +282,7 @@ local function equipGoal(data, cfg, itemDefs): Goal?
 		if def ~= nil and def.power > 0 then
 			for _, variant in Items.VARIANTS do
 				if Items.count(data, itemId, variant) > 0 then
-					local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs)
+					local shipId, slotId = Items.bestSlotAtDock(data, itemId, variant, cfg, itemDefs, now)
 					if shipId ~= nil then
 						return { id = "equip", action = { kind = "equip", args = { shipId, slotId, itemId, variant } } }
 					end
@@ -337,7 +338,7 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 		return { id = "free_egg", action = { kind = "free_egg", args = {} } }
 	end
 	if step < 6 and data.rewards.free_egg == "claimed" then
-		local goal = equipGoal(data, cfg, itemDefs)
+		local goal = equipGoal(data, cfg, itemDefs, view.now)
 		if goal ~= nil then
 			return goal
 		end

@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-10 13:15:17 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-10 14:21:58 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -166,7 +166,7 @@ Owner's invariant: income in coins a minute right after each gate over right bef
 Sea 1 of the model (no levels until gate 2, no ftueBoost): median 10.3 min; the time to sea 7 with the scenario's sea 1 (3.02 min) instead: 166.5 min (info).
 Run (b) at r = 86 (the stage 1 closest fit), same k and seeds: sea 2 -> 3 -0.5% mean / +1.8% median, sea 3 -> 4 -18.9% mean / -14.3% median (info).
 First-entry events (info): the caravan's coins over the coins boost, median 2.8% (p10 .. p90 1.2 .. 3.6%) of G(5); the northern lights' expected extra value on the fleet's next 3 departures, median 2.0% (p10 .. p90 0.6 .. 2.9%) of G(8) -- those departures bring a mutation with it in 13.2% of cases, without it 6.7% (+6.4 pp). Run (b) without the events at the same k: seas 3-7 12.1 / 22.8 / 48.0 / 108.0 / 192.1 min (with them 10.2 / 20.5 / 41.7 / 87.4 / 187.6); to sea 7 203.5 min (with them 173.8).
-Level purchases cut time by 32.6%-62.1% vs run (a) over seas 2-9.
+Level purchases cut time by 32.6%-62.0% vs run (a) over seas 2-9.
 p10 .. p90 width in points of the target, (b) vs stage 1: 2: 42.3 (stage 1 38.3), 3: 47.3 (stage 1 51.7), 4: 45.4 (stage 1 49.6), 5: 42.8 (stage 1 59.0), 6: 47.8 (stage 1 65.8), 7: 65.5 (stage 1 52.1), 8: 67.9 (stage 1 59.7), 9: 53.8 (stage 1 38.5).
 Wider than stage 1: seas 2, 7, 8, 9 -- the criterion is the median, p10 .. p90 is for information (SPEC_SYSTEMS §11 sim 3, stage 2 edit 10); see run (d) for the events' share; what is left in (d) is the finds' luck (the eggs' section).
 The reference wears items and buys the furthest sea's basic egg (commit D): chest, gift and bought eggs open, their finds are merged and worn, never sold; the chest share counts the chests' coins only.
@@ -179,12 +179,12 @@ The reference wears items and buys the furthest sea's basic egg (commit D): ches
 | 2 -> 3 | 6 | 9.0 | +50.7% | 9.0 | +50.0% | 6.8 .. 11.2 | 0.0 | 0.0 | 170 | 10.6% | 0.0% | 0% | -- | info |
 | 3 -> 4 | 12 | 15.8 | +31.5% | 16.8 | +39.6% | 10.0 .. 20.0 | 0.0 | 0.0 | 184 | 12.4% | 4.6% | 100% | 0.0 | info |
 | 4 -> 5 | 24 | 37.8 | +57.6% | 39.0 | +62.5% | 27.0 .. 46.9 | 0.0 | 0.0 | 175 | 10.3% | 0.9% | 100% | 2.0 | info |
-| 5 -> 6 | 48 | 67.0 | +39.5% | 70.4 | +46.7% | 49.2 .. 82.2 | 0.0 | 0.0 | 203 | 14.4% | 4.6% | 100% | 0.0 | info |
-| 6 -> 7 | 96 | 150.2 | +56.4% | 159.0 | +65.6% | 98.4 .. 191.0 | 0.0 | 0.0 | 163 | 11.2% | 9.8% | 100% | 3.6 | info |
-| 7 -> 8 | 192 | 348.6 | +81.6% | 372.2 | +93.8% | 232.0 .. 444.0 | 0.0 | 0.0 | 153 | 15.2% | 0.0% | 100% | 42.9 | info |
-| 8 -> 9 | 384 | 1021.4 | +166.0% | 1059.8 | +176.0% | 731.0 .. 1268.4 | 0.0 | 0.0 | 98 | 12.7% | 0.0% | 100% | 75.4 | info |
-| 9 -> 10 | 768 | 1780.5 | +131.8% | 1802.3 | +134.7% | 1352.8 .. 2162.6 | 0.0 | 0.0 | 117 | 13.5% | 0.0% | 100% | 209.4 | info |
-Cumulative time to sea 7: mean 289.5 min, median 296.2 (p10 .. p90 236.5 .. 338.5) (target ~189 min) (info)
+| 5 -> 6 | 48 | 67.0 | +39.6% | 70.4 | +46.7% | 49.2 .. 83.2 | 0.0 | 0.0 | 203 | 14.4% | 4.6% | 100% | 0.0 | info |
+| 6 -> 7 | 96 | 150.2 | +56.5% | 159.0 | +65.6% | 98.4 .. 191.0 | 0.0 | 0.0 | 163 | 11.2% | 9.8% | 100% | 3.6 | info |
+| 7 -> 8 | 192 | 348.6 | +81.5% | 371.0 | +93.2% | 232.0 .. 444.0 | 0.0 | 0.0 | 153 | 15.2% | 0.0% | 100% | 42.9 | info |
+| 8 -> 9 | 384 | 1020.7 | +165.8% | 1059.8 | +176.0% | 731.0 .. 1268.4 | 0.0 | 0.0 | 98 | 12.8% | 0.0% | 100% | 76.4 | info |
+| 9 -> 10 | 768 | 1781.3 | +131.9% | 1802.3 | +134.7% | 1352.8 .. 2162.6 | 0.0 | 0.0 | 117 | 13.5% | 0.0% | 100% | 210.4 | info |
+Cumulative time to sea 7: mean 289.5 min, median 296.2 (p10 .. p90 236.5 .. 339.5) (target ~189 min) (info)
 
 ### (b) The game: levels per class, rebuilds, routes (checked)
 

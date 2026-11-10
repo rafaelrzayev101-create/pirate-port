@@ -81,7 +81,7 @@ end
 
 local function equip(player: Player, shipId: string, slotId: string, itemId: string, variant: string)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		local equipped, detail, bad = Items.equip(data, shipId, slotId, itemId, variant, config, items)
+		local equipped, detail, bad = Items.equip(data, shipId, slotId, itemId, variant, config, items, os.time())
 		if equipped then
 			detail.fleetPower = Items.fleetPower(data, items, config)
 		end
@@ -115,7 +115,7 @@ end
 -- the dock only.
 local function unequip(player: Player, shipId: string, slotId: string)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		local done, detail, bad = Items.unequip(data, shipId, slotId, config)
+		local done, detail, bad = Items.unequip(data, shipId, slotId, config, os.time())
 		if done then
 			detail.fleetPower = Items.fleetPower(data, items, config)
 		end

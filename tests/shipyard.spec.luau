@@ -194,9 +194,9 @@ local function same(a: any, b: any): boolean
 	return true
 end
 
-local function expectRefused(data, classId: string, reason: string, strike: boolean)
+local function expectRefused(data, classId: string, reason: string, strike: boolean, now: number?)
 	local before = ProfileSchema.deepCopy(data)
-	local ok, why, invalid = Shipyard.rebuild(data, classId, config)
+	local ok, why, invalid = Shipyard.rebuild(data, classId, config, now or T0)
 	Testkit.expectEqual(ok, false, `{classId}: refused`)
 	Testkit.expectEqual(why, reason, `{classId}: reason`)
 	Testkit.expectEqual(invalid, if strike then true else nil, `{classId}: strike`)
@@ -206,9 +206,9 @@ end
 t:test("rebuild: nothing is offered in seas 1-2 and any class there is a strike", function()
 	for _, seaId in { 1, 2 } do
 		local data = atSea(seaId, 1_000_000)
-		Testkit.expectEqual(Shipyard.rebuildOffer(data, config), nil)
+		Testkit.expectEqual(Shipyard.rebuildOffer(data, config, T0), nil)
 		for _, classId in { "sloop", "boat", "brig", "future_9", "no_such_class" } do
-			local ok, reason, invalid = Shipyard.rebuild(data, classId, config)
+			local ok, reason, invalid = Shipyard.rebuild(data, classId, config, T0)
 			Testkit.expectEqual(ok, false)
 			Testkit.expectEqual(reason, "no_class_for_sea", `{classId} in sea {seaId}`)
 			Testkit.expectEqual(invalid, true)
@@ -222,12 +222,12 @@ t:test("rebuild: the first ship at its dock becomes the sea's class, paid once, 
 	local data = atSea(3, SLOOP_PRICE * 2 + 5)
 	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "gold" }
 	data.ships.ship_1.equipped.crew_2 = { id = "crew_sailor", variant = "normal" }
-	local offer = Shipyard.rebuildOffer(data, config) :: Shipyard.RebuildOffer
+	local offer = Shipyard.rebuildOffer(data, config, T0) :: Shipyard.RebuildOffer
 	Testkit.expectEqual(offer.classId, "sloop")
 	Testkit.expectEqual(offer.price, SLOOP_PRICE)
 	Testkit.expectEqual(offer.shipId, "ship_1")
 	Testkit.expectEqual(offer.blocker, nil)
-	local ok, result = Shipyard.rebuild(data, "sloop", config)
+	local ok, result = Shipyard.rebuild(data, "sloop", config, T0)
 	Testkit.expectTrue(ok, tostring(result))
 	Testkit.expectEqual(result.shipId, "ship_1")
 	Testkit.expectEqual(result.from, "boat")
@@ -238,50 +238,68 @@ t:test("rebuild: the first ship at its dock becomes the sea's class, paid once, 
 	for slotId in data.ships.ship_1.equipped do
 		Testkit.expectTrue(Slots.kindOf("sloop", slotId, config) ~= nil, `{slotId} is a sloop slot`)
 	end
-	Testkit.expectTrue(Shipyard.rebuild(data, "sloop", config), "then ship 2")
+	Testkit.expectTrue(Shipyard.rebuild(data, "sloop", config, T0), "then ship 2")
 	Testkit.expectEqual(classes(data), "sloop,sloop")
 	Testkit.expectEqual(data.coins, 5)
 	expectRefused(data, "sloop", "already_class", false)
-	Testkit.expectEqual(Shipyard.rebuildOffer(data, config), nil)
+	Testkit.expectEqual(Shipyard.rebuildOffer(data, config, T0), nil)
 end)
 
-t:test("a ship back with cargo on board is not at its dock: ship_at_sea, offered first", function()
+t:test("a ship back with cargo on board stands at its dock: rebuilt, its claim keeps the voyage", function()
+	-- Both boats back with their cargo (stage 3 plan, commit 5.6a): the
+	-- first in dock order is offered and rebuilt.
 	local data = atSea(3, 1_000_000)
 	Ships.send(data, "ship_1", T0, calmRng, config, items)
 	Ships.send(data, "ship_2", T0 + 30, calmRng, config, items)
 	local backAt = Ships.readyAt(data.ships.ship_2.voyage)
 	Testkit.expectEqual(Ships.state(data.ships.ship_1, backAt), "Ready")
-	Testkit.expectEqual(Ships.state(data.ships.ship_2, backAt), "Ready")
-	expectRefused(data, "sloop", "ship_at_sea", false)
-	-- Ship 1 still at sea, ship 2 back: the window offers ship 2 ("разгрузи").
+	Testkit.expectTrue(Ships.atDock(data.ships.ship_1, backAt))
+	local voyage = table.clone(data.ships.ship_1.voyage)
+	local offer = Shipyard.rebuildOffer(data, config, backAt) :: Shipyard.RebuildOffer
+	Testkit.expectEqual(offer.shipId, "ship_1")
+	Testkit.expectEqual(offer.blocker, nil)
+	Testkit.expectTrue(Shipyard.rebuild(data, "sloop", config, backAt))
+	Testkit.expectEqual(classes(data), "sloop,boat")
+	-- The voyage is the one it sailed: its sea, cargo and length.
+	Testkit.expectEqual(data.ships.ship_1.voyage.seaId, voyage.seaId)
+	Testkit.expectEqual(data.ships.ship_1.voyage.cargo, voyage.cargo)
+	Testkit.expectEqual(data.ships.ship_1.voyage.duration, voyage.duration)
+	local ok, claimed = Ships.claim(data, "ship_1", backAt, config)
+	Testkit.expectTrue(ok)
+	Testkit.expectEqual(claimed.seaId, 2, "the boat's voyage was to sea 2")
+	Testkit.expectEqual(claimed.moved, voyage.cargo)
+	-- The next departure goes with the new class, to its sea.
+	local _, sent = Ships.send(data, "ship_1", backAt, calmRng, config, items)
+	Testkit.expectEqual(sent.seaId, 3)
+	-- Ship 1 still at sea, ship 2 back: ship 2 is offered, nothing blocks.
 	local early = atSea(3, 1_000_000)
 	Ships.send(early, "ship_1", T0, calmRng, config, items)
 	Ships.send(early, "ship_2", T0 - 1000, calmRng, config, items)
 	local now = T0 + 1
 	Testkit.expectEqual(Ships.state(early.ships.ship_1, now), "AtSea")
 	Testkit.expectEqual(Ships.state(early.ships.ship_2, now), "Ready")
-	local offer = Shipyard.rebuildOffer(early, config, now) :: Shipyard.RebuildOffer
-	Testkit.expectEqual(offer.shipId, "ship_2")
-	Testkit.expectEqual(offer.blocker, "ship_at_sea")
-	Testkit.expectEqual((Shipyard.rebuildOffer(early, config) :: Shipyard.RebuildOffer).shipId, "ship_1")
-	-- Partly unloaded into a full warehouse: still not at its dock.
+	local second = Shipyard.rebuildOffer(early, config, now) :: Shipyard.RebuildOffer
+	Testkit.expectEqual(second.shipId, "ship_2")
+	Testkit.expectEqual(second.blocker, nil)
+	-- Partly unloaded into a full warehouse: at its dock too.
 	local full = atSea(3, 1_000_000)
-	full.ships.ship_2.voyage = { seaId = 3, departedAt = T0, duration = 120, cargo = 999, event = "nothing" }
-	full.warehouse.pearl = { units = Ships.capacity(full.seaUnlocked, config) - 10, goldUnits = 0, rainbowUnits = 0 }
+	full.ships.ship_2.voyage = { seaId = 2, departedAt = T0, duration = 120, cargo = 999, event = "nothing" }
+	full.warehouse.banana = { units = Ships.capacity(full.seaUnlocked, config) - 10, goldUnits = 0, rainbowUnits = 0 }
 	Ships.send(full, "ship_1", T0, calmRng, config, items)
-	local ok, claimed = Ships.claim(full, "ship_2", T0 + 120, config)
-	Testkit.expectTrue(ok)
-	Testkit.expectTrue(claimed.remaining > 0, "cargo left on board")
-	expectRefused(full, "sloop", "ship_at_sea", false)
+	local claimedOk, partial = Ships.claim(full, "ship_2", T0 + 120, config)
+	Testkit.expectTrue(claimedOk)
+	Testkit.expectTrue(partial.remaining > 0, "cargo left on board")
+	Testkit.expectTrue(Shipyard.rebuild(full, "sloop", config, T0 + 120))
+	Testkit.expectEqual(full.ships.ship_2.voyage.cargo, partial.remaining, "the cargo waits on board")
 end)
 
 t:test("rebuild skips a ship at sea; with every lower ship away it is ship_at_sea", function()
 	local data = atSea(3, 1_000_000)
 	Ships.send(data, "ship_1", T0, calmRng, config, items)
-	Testkit.expectEqual((Shipyard.rebuildOffer(data, config) :: Shipyard.RebuildOffer).shipId, "ship_2")
-	Testkit.expectTrue(Shipyard.rebuild(data, "sloop", config))
+	Testkit.expectEqual((Shipyard.rebuildOffer(data, config, T0) :: Shipyard.RebuildOffer).shipId, "ship_2")
+	Testkit.expectTrue(Shipyard.rebuild(data, "sloop", config, T0))
 	Testkit.expectEqual(classes(data), "boat,sloop")
-	local offer = Shipyard.rebuildOffer(data, config) :: Shipyard.RebuildOffer
+	local offer = Shipyard.rebuildOffer(data, config, T0) :: Shipyard.RebuildOffer
 	Testkit.expectEqual(offer.shipId, "ship_1")
 	Testkit.expectEqual(offer.blocker, "ship_at_sea")
 	expectRefused(data, "sloop", "ship_at_sea", false)
@@ -290,7 +308,7 @@ end)
 
 t:test("rebuild without enough coins is a refusal that changes nothing", function()
 	local data = atSea(3, SLOOP_PRICE - 1)
-	Testkit.expectEqual((Shipyard.rebuildOffer(data, config) :: Shipyard.RebuildOffer).blocker, "not_enough_coins")
+	Testkit.expectEqual((Shipyard.rebuildOffer(data, config, T0) :: Shipyard.RebuildOffer).blocker, "not_enough_coins")
 	expectRefused(data, "sloop", "not_enough_coins", false)
 end)
 
@@ -300,10 +318,10 @@ t:test("an earlier sea's class is class_outdated; a later sea's or a future clas
 	for _, classId in { "frigate", "boat" } do
 		expectRefused(data, classId, "no_class_for_sea", true)
 	end
-	Testkit.expectTrue(Shipyard.rebuild(data, "brig", config), "skipping the sloop is allowed")
+	Testkit.expectTrue(Shipyard.rebuild(data, "brig", config, T0), "skipping the sloop is allowed")
 	Testkit.expectEqual(classes(data), "brig,boat")
 	local far = atSea(9, 1e12)
-	Testkit.expectEqual(Shipyard.rebuildOffer(far, config), nil, "future classes are never offered")
+	Testkit.expectEqual(Shipyard.rebuildOffer(far, config, T0), nil, "future classes are never offered")
 	expectRefused(far, "future_9", "no_class_for_sea", true)
 	expectRefused(far, "flagship", "class_outdated", false)
 end)
@@ -311,7 +329,7 @@ end)
 t:test("a new class has its own levels; the boats keep theirs", function()
 	local data = atSea(3, 1_000_000)
 	data.upgrades.boat = { cargo = 7, speed = 3 }
-	Shipyard.rebuild(data, "sloop", config)
+	Shipyard.rebuild(data, "sloop", config, T0)
 	local sloopLevels = Ships.levels(data, data.ships.ship_1)
 	Testkit.expectEqual(sloopLevels.cargo, 0)
 	Testkit.expectEqual(sloopLevels.speed, 0)
@@ -320,7 +338,7 @@ t:test("a new class has its own levels; the boats keep theirs", function()
 	Testkit.expectEqual(data.upgrades.sloop.cargo, 1)
 	Testkit.expectEqual(data.upgrades.boat.cargo, 7)
 	-- The second ship of the class gets the levels the class already has.
-	Shipyard.rebuild(data, "sloop", config)
+	Shipyard.rebuild(data, "sloop", config, T0)
 	Testkit.expectEqual(Ships.levels(data, data.ships.ship_2).cargo, 1)
 end)
 
@@ -329,14 +347,14 @@ t:test("after a rebuild cargo goes by the new class's levels: the old milestones
 	data.upgrades.boat = { cargo = 25, speed = 0 }
 	local boatCargo = Ships.cargoUnits(data, data.ships.ship_1, 3, config, items)
 	Testkit.expectEqual(boatCargo, math.floor(Ships.baseCargo("boat", 3, config) * 2 + 1e-9), "x2 at level 25")
-	Shipyard.rebuild(data, "sloop", config)
+	Shipyard.rebuild(data, "sloop", config, T0)
 	local sloopCargo = Ships.cargoUnits(data, data.ships.ship_1, 3, config, items)
 	Testkit.expectEqual(sloopCargo, math.floor(Ships.baseCargo("sloop", 3, config) + 1e-9), "level 0, no x2")
 end)
 
 t:test("rebuildIncome: a boat in sea 2 makes 420 a minute, as a sloop in sea 3 168k / 2 x 25", function()
 	local data = atSea(3, 2000)
-	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local offer = Shipyard.rebuildOffer(data, config, T0) :: any
 	local before, after = Shipyard.rebuildIncome(data, offer, config, items)
 	Testkit.expectClose(before, 63 / 45 * 60 * 5, 1e-9)
 	local k = config.shipClasses.sloop.cargoFactor
@@ -349,7 +367,7 @@ t:test("rebuildIncome counts the empty-market price and the new class's levels a
 	local data = atSea(3, 2000)
 	data.upgrades.sloop = { cargo = 25, speed = 0 }
 	data.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
-	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local offer = Shipyard.rebuildOffer(data, config, T0) :: any
 	local _, after = Shipyard.rebuildIncome(data, offer, config, items)
 	local k = config.shipClasses.sloop.cargoFactor
 	local cargo = math.floor(84 * k * 2 * 1.25 * 2 + 1e-9)
@@ -360,7 +378,7 @@ t:test("rebuildIncome: the boat's speed levels stay with the boat, the sloop sai
 	local data = atSea(3, 2000)
 	data.upgrades.boat = { cargo = 0, speed = 10 }
 	data.upgrades.sloop = { cargo = 0, speed = 5 }
-	local offer = Shipyard.rebuildOffer(data, config) :: any
+	local offer = Shipyard.rebuildOffer(data, config, T0) :: any
 	local before, after = Shipyard.rebuildIncome(data, offer, config, items)
 	Testkit.expectClose(before, 63 / 22.5 * 60 * 5, 1e-9, "45 s / (1 + 0.1 x 10)")
 	local k = config.shipClasses.sloop.cargoFactor

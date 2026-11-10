@@ -16,7 +16,7 @@
 -- Classes (stage 3 plan, part 1, decision 4): only the class of the
 -- furthest open sea is sold (Shipyard_Buy(classId)); the server rebuilds
 -- the first ship in dock order whose class is below it and that stands
--- at its dock. Items stay in their slots (a class has every slot of the
+-- at its dock (not at sea: Idle, or back with its cargo; commit 5.6a). Items stay in their slots (a class has every slot of the
 -- classes before it); the new class has its own levels.
 
 local CostCurve = require("./CostCurve")
@@ -91,20 +91,20 @@ export type RebuildOffer = {
 	classId: string,
 	price: number,
 	shipId: string,
-	-- "ship_at_sea": every ship that could be rebuilt is away from its dock
-	-- -- at sea, or back with cargo still on board (Ready, or partly
-	-- unloaded into a full warehouse); "not_enough_coins"; nil: it can be
-	-- bought now.
+	-- "ship_at_sea": every ship that could be rebuilt is at sea (a ship back
+	-- with cargo on board stands at its dock, commit 5.6a);
+	-- "not_enough_coins"; nil: it can be bought now.
 	blocker: string?,
 }
 
 -- What the shipyard offers to rebuild now, or nil when nothing is on sale
 -- (seas 1-2, a `future` class, or every ship is of that class already).
 -- Shared by the server (Shipyard.rebuild) and the "Верфь" window. A ship
--- stands at its dock only with no voyage at all. With `now`, a ship away
--- that is already back (Ready) is offered before one still at sea, so the
--- window can say "разгрузи" instead of "в рейсе".
-function Shipyard.rebuildOffer(data, cfg, now: number?): RebuildOffer?
+-- stands at its dock when it is not at sea (Ships.atDock: Idle, or back
+-- with its cargo -- the claim takes the voyage's own sea and cargo, the
+-- next departure goes with the new class; commit 5.6a).
+function Shipyard.rebuildOffer(data, cfg, now: number): RebuildOffer?
+	assert(type(now) == "number", "Shipyard.rebuildOffer needs now")
 	local classId = Ships.classForSea(data.seaUnlocked, cfg)
 	local def = cfg.shipClasses[classId]
 	if def.price == nil or def.future then
@@ -114,14 +114,11 @@ function Shipyard.rebuildOffer(data, cfg, now: number?): RebuildOffer?
 	for _, shipId in shipOrder(data.ships) do
 		local ship = data.ships[shipId]
 		if cfg.shipClasses[ship.class].seaId < def.seaId then
-			if ship.voyage == nil then
+			if Ships.atDock(ship, now) then
 				local blocker = if data.coins < def.price then "not_enough_coins" else nil
 				return { classId = classId, price = def.price, shipId = shipId, blocker = blocker }
 			end
-			local back = now ~= nil and Ships.state(ship, now) == "Ready"
-			if away == nil or (back and Ships.state(data.ships[away], now :: number) ~= "Ready") then
-				away = shipId
-			end
+			away = away or shipId
 		end
 	end
 	if away == nil then
@@ -149,7 +146,8 @@ end
 -- Shipyard_Buy(classId). A class no honest client offers (unknown, the
 -- boat, `future`, beyond the furthest sea, any class in seas 1-2) is a
 -- strike; a class of an earlier sea is a stale window after a gate.
-function Shipyard.rebuild(data, classId: string, cfg): (boolean, any, boolean?)
+function Shipyard.rebuild(data, classId: string, cfg, now: number): (boolean, any, boolean?)
+	assert(type(now) == "number", "Shipyard.rebuild needs now")
 	local def = cfg.shipClasses[classId]
 	local current = Ships.classForSea(data.seaUnlocked, cfg)
 	local currentDef = cfg.shipClasses[current]
@@ -159,7 +157,7 @@ function Shipyard.rebuild(data, classId: string, cfg): (boolean, any, boolean?)
 	if classId ~= current then
 		return false, "class_outdated"
 	end
-	local offer = Shipyard.rebuildOffer(data, cfg)
+	local offer = Shipyard.rebuildOffer(data, cfg, now)
 	if offer == nil then
 		return false, "already_class"
 	end

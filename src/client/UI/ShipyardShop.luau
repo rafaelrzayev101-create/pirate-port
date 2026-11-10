@@ -110,7 +110,8 @@ end
 
 -- The rebuild into the furthest sea's class (stage 3 plan, part 1,
 -- decision 4): the ship's coins a minute now and after, at the empty-market
--- price; inactive with "в рейсе" / "разгрузи" while the ship is away.
+-- price; inactive with "в рейсе" while every ship it could rebuild is at
+-- sea (a ship back with its cargo stands at its dock, commit 5.6a).
 local function rebuildCard(data, order: number)
 	local offer = Shipyard.rebuildOffer(data, config, State.gameNow())
 	if offer == nil then
@@ -120,8 +121,7 @@ local function rebuildCard(data, order: number)
 	local index = table.find(Shipyard.shipOrder(data.ships), offer.shipId) or 1
 	local effect = string.format(Strings.shipyard.rebuildEffect, NumberFormat.short(before), NumberFormat.short(after))
 	if offer.blocker == "ship_at_sea" then
-		local back = Ships.state(data.ships[offer.shipId], State.gameNow()) == "Ready"
-		effect ..= " · " .. (if back then Strings.shipyard.rebuildUnload else Strings.shipyard.rebuildAtSea)
+		effect ..= " · " .. Strings.shipyard.rebuildAtSea
 	end
 	card(order, {
 		name = "Rebuild",
@@ -306,6 +306,7 @@ function ShipyardShop.init()
 	State.onChanged(function()
 		ShipyardShop.refresh()
 	end)
+	State.onDockChanged(ShipyardShop.refresh)
 	State.onEvent(function(event)
 		if event.kind == "refused" and rebuildPending and REBUILD_REFUSALS[event.reason] then
 			-- The server refused the rebuild: the button works again.

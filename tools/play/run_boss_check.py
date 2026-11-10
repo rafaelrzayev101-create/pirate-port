@@ -70,7 +70,7 @@ task.wait(1)
 local d = shared.ppBoss.data
 local put = 0
 for _ = 1, 3 do
-	local ship, slot = Items.bestSlotAtDock(d, "cannon_s3_common", "normal", config, items)
+	local ship, slot = Items.bestSlotAtDock(d, "cannon_s3_common", "normal", config, items, workspace:GetServerTimeNow() - 0.25)
 	if ship then remotes.Ship_Equip:FireServer(ship, slot, "cannon_s3_common", "normal"); put += 1; task.wait(0.6) end
 	RS.DevRemotes.Dev_Resync:FireServer()
 	task.wait(0.8)

@@ -185,7 +185,8 @@ local function dominates(aValue: number, aPower: number, bValue: number, bPower:
 	return valueNoWorse and powerNoWorse and (aValue > bValue + 1e-9 or aPower > bPower)
 end
 
-function Items.equip(data, shipId: string, slotId: string, itemId: string, variant: string, cfg, itemDefs)
+function Items.equip(data, shipId: string, slotId: string, itemId: string, variant: string, cfg, itemDefs, now: number)
+	assert(type(now) == "number", "Items.equip needs now")
 	local ship = data.ships[shipId]
 	if ship == nil then
 		return false, "no_ship", true
@@ -198,14 +199,15 @@ function Items.equip(data, shipId: string, slotId: string, itemId: string, varia
 	if slotKind == nil or slotKind ~= def.kind then
 		return false, "wrong_slot", true
 	end
-	-- Replacing only at the dock (stage 3 plan, part 4, decision 3): a
-	-- voyage's cargo and length are fixed at departure, so swapping items
-	-- off a ship at sea would let one board serve every departure. An empty
-	-- slot can be filled at sea ("Надень" of the first minutes).
+	-- Replacing only at the dock (stage 3 plan, part 4, decision 3; a ship
+	-- back with its cargo is at its dock too, commit 5.6a): a voyage's
+	-- cargo and length are fixed at departure, so swapping items off a
+	-- ship at sea would let one board serve every departure. An empty slot
+	-- can be filled at sea ("Надень" of the first minutes).
 	if Items.count(data, itemId, variant) < 1 then
 		return false, "not_owned", true
 	end
-	if ship.equipped[slotId] ~= nil and ship.voyage ~= nil then
+	if ship.equipped[slotId] ~= nil and not Ships.atDock(ship, now) then
 		return false, "ship_at_sea"
 	end
 	Items.remove(data, itemId, variant)
@@ -218,11 +220,13 @@ function Items.equip(data, shipId: string, slotId: string, itemId: string, varia
 end
 
 -- Ship_Unequip (stage 3 plan, part 4, decision 3): the item in a slot of
--- a ship at its dock back to the hold. Replacing by hand is unequip, then
+-- a ship at its dock (Idle or back with its cargo, commit 5.6a) back to
+-- the hold. Replacing by hand is unequip, then
 -- "Надеть". A ship at sea, an empty slot (a repeated press) and the first
 -- ten minutes (play time may differ by a second) are refusals without a
 -- strike; a foreign ship or a slot the class doesn't have is garbage.
-function Items.unequip(data, shipId: string, slotId: string, cfg): (boolean, any, boolean?)
+function Items.unequip(data, shipId: string, slotId: string, cfg, now: number): (boolean, any, boolean?)
+	assert(type(now) == "number", "Items.unequip needs now")
 	local ship = data.ships[shipId]
 	if ship == nil then
 		return false, "no_ship", true
@@ -233,7 +237,7 @@ function Items.unequip(data, shipId: string, slotId: string, cfg): (boolean, any
 	if data.stats.playSeconds < cfg.ftue.quietEvents.untilSeconds then
 		return false, "unequip_locked"
 	end
-	if ship.voyage ~= nil then
+	if not Ships.atDock(ship, now) then
 		return false, "ship_at_sea"
 	end
 	local equipped = ship.equipped[slotId]
@@ -344,8 +348,8 @@ function Items.bestSlot(data, itemId: string, variant: string, cfg, itemDefs): (
 end
 
 -- What the client's "Надеть" offers (stage 3 plan, part 4, decision 3):
--- bestSlot, but a replacement only on a ship at its dock -- the server
--- refuses one at sea. An empty slot always comes first in bestSlot, so a
+-- bestSlot, but a replacement only on a ship at its dock (Ships.atDock:
+-- Idle or back with its cargo) -- the server refuses one at sea. An empty slot always comes first in bestSlot, so a
 -- replacement means there is none; then the best one among ships at the
 -- dock.
 --
@@ -354,7 +358,8 @@ end
 -- fleet's hulls), that never comes, so the plain rank decides -- or boards
 -- taken off by "Снять" would be stuck with empty hulls (no "Надеть", no
 -- purchase, no sale, no merge).
-function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDefs): (string?, string?)
+function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDefs, now: number): (string?, string?)
+	assert(type(now) == "number", "Items.bestSlotAtDock needs now")
 	local boardsCapped = false
 	for _, goods in cfg.shipyard.goods do
 		if goods.itemId == itemId then
@@ -373,13 +378,13 @@ function Items.bestSlotAtDock(data, itemId: string, variant: string, cfg, itemDe
 		return nil, nil
 	end
 	local ship = data.ships[shipId]
-	if ship.equipped[slotId] == nil or ship.voyage == nil then
+	if ship.equipped[slotId] == nil or Ships.atDock(ship, now) then
 		return shipId, slotId
 	end
 	local view = table.clone(data)
 	view.ships = {}
 	for id, other in data.ships do
-		if other.voyage == nil then
+		if Ships.atDock(other, now) then
 			view.ships[id] = other
 		end
 	end
