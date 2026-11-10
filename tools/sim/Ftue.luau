@@ -29,6 +29,7 @@ local Shipyard = require("../../src/shared/logic/Shipyard")
 local Items = require("../../src/shared/logic/Items")
 local Gates = require("../../src/shared/logic/Gates")
 local Boss = require("../../src/shared/logic/Boss")
+local Catalog = require("../../src/shared/logic/Catalog")
 local Rewards = require("../../src/shared/logic/Rewards")
 local FtueEvents = require("../../src/shared/logic/FtueEvents")
 local SeaEvents = require("../../src/shared/logic/SeaEvents")
@@ -47,6 +48,9 @@ local MAX_SECONDS = 20 * 60
 -- The scenario runs to 10:00 of play, past gate 3 (stage 3 plan, part 2,
 -- decision 4): no egg of sea 2 before gate 3, none of sea 3 before 10:00.
 local FTUE_END_SECONDS = 600
+-- The scenario goes on to 15:00 (stage 3 plan, commit G): the book's
+-- sea-1 section at funnel step 12, the sea-2 boss at 11:00.
+local SCENARIO_END_SECONDS = config.ftue.reachedMin15Seconds
 local SEEDS = 300
 -- Newcomers per server shown before and after edit 10; CHECKED_CROWD is in
 -- the verdict (owner: three newcomers are the norm of launch day).
@@ -171,8 +175,11 @@ function Ftue.simulate(opts: Options)
 	local players = {}
 	for index = 1, opts.players or 1 do
 		local rng = makeRng(opts.seed * 7 + index)
+		local profile = ProfileSchema.template()
+		-- The book's start marks, as every profile load gives (commit G).
+		Catalog.startMarks(profile, cfg)
 		table.insert(players, {
-			data = ProfileSchema.template(),
+			data = profile,
 			rng = rng,
 			eggRng = if opts.worstEggs then worstEggs(rng) else rng,
 			eggs = if opts.worstEggs then weakestFirstEggs else eggs,
@@ -182,6 +189,8 @@ function Ftue.simulate(opts: Options)
 			listIndex = 1,
 			listIndex3 = 1,
 			boughtSea3 = {},
+			listIndex15 = 1,
+			boughtTo15 = {},
 			marks = {},
 			bought = {},
 		})
@@ -416,12 +425,46 @@ function Ftue.simulate(opts: Options)
 		return true
 	end
 
+	-- A boss's reward: its coins, and its find put on where «Надеть» puts
+	-- it (at the dock; a replacement at sea waits, as buyEgg's).
+	local function grantBoss(player, reward, t: number)
+		local _, granted = grant(player, reward, t)
+		local data = player.data
+		for _, part in granted or {} do
+			if part.itemId ~= nil then
+				local shipId, slotId = Items.bestSlot(data, part.itemId, part.variant or "normal", cfg, items)
+				if shipId ~= nil and Ships.atDock(data.ships[shipId], T0 + math.floor(t)) then
+					Items.equip(
+						data,
+						shipId,
+						slotId :: string,
+						part.itemId,
+						part.variant or "normal",
+						cfg,
+						items,
+						T0 + t
+					)
+				end
+			end
+		end
+	end
+
 	local function act(player, t: number)
 		local data = player.data
 		local marks = player.marks
 		-- The server's clock is os.time(): whole seconds.
 		local now = T0 + math.floor(t)
 		data.stats.playSeconds = t
+		-- The book at 15:00 (commit G), once.
+		if t >= SCENARIO_END_SECONDS and marks.book15 == nil then
+			local found1, total1 = Catalog.progress(data, 1, items, cfg)
+			marks.book15 = {
+				found1 = found1,
+				total1 = total1,
+				book = Catalog.bookPercent(data, items, cfg),
+				power = Boss.effectivePower(data, cfg, items),
+			}
+		end
 
 		-- Server timers.
 		if data.rewards.free_egg == nil and t >= cfg.ftue.freeEggAtSeconds then
@@ -436,11 +479,36 @@ function Ftue.simulate(opts: Options)
 			data.bosses.old_crab = "available"
 			marks.crabOpenAt = t
 		end
-		-- The bosses of seas 2-7 (commit E): none may open before 10:00.
+		-- The bosses of seas 2-7 (commit E): none may open before 10:00;
+		-- after it they open as the server opens them (commit G: the sea-2
+		-- boss at 11:00), and the scenario fights once its power is enough.
 		for bossId, def in cfg.bosses do
-			if def.seaId ~= nil and t < cfg.ftue.quietEvents.untilSeconds and Boss.shouldOpen(data, def, cfg) then
-				marks.seaBossEarly = marks.seaBossEarly or bossId
+			if def.seaId ~= nil and Boss.status(data, bossId) == "locked" and Boss.shouldOpen(data, def, cfg) then
+				if t < cfg.ftue.quietEvents.untilSeconds then
+					marks.seaBossEarly = marks.seaBossEarly or bossId
+				else
+					data.bosses[bossId] = "available"
+					marks.seaBossOpen = marks.seaBossOpen or {}
+					marks.seaBossOpen[bossId] = t
+				end
 			end
+			local openAt = marks.seaBossOpen and marks.seaBossOpen[bossId]
+			if
+				openAt ~= nil
+				and Boss.status(data, bossId) == "available"
+				and t >= openAt + timing.hintActionSeconds
+			then
+				local ok, result = Boss.fight(data, bossId, cfg, items, now)
+				if ok then
+					marks.seaBossWin = marks.seaBossWin or {}
+					marks.seaBossWin[bossId] = t
+					marks.pendingSeaBoss = { reward = result.reward, at = t + def.battleSeconds }
+				end
+			end
+		end
+		if marks.pendingSeaBoss ~= nil and t >= marks.pendingSeaBoss.at then
+			grantBoss(player, marks.pendingSeaBoss.reward, t)
+			marks.pendingSeaBoss = nil
 		end
 
 		-- Boats: claim on return, send again, sell after the conveyor.
@@ -566,10 +634,13 @@ function Ftue.simulate(opts: Options)
 				player.listIndex += 1
 				table.insert(player.bought, kind)
 			end
-		elseif not affordable and data.seaUnlocked == 3 and t < FTUE_END_SECONDS then
-			-- From gate 3 to 10:00: the frozen list FtuePolicy.sea3Purchases.
+		elseif not affordable and data.seaUnlocked == 3 and t < SCENARIO_END_SECONDS then
+			-- From gate 3 to 10:00: the frozen list FtuePolicy.sea3Purchases;
+			-- from 10:00 to 15:00 FtuePolicy.to15Purchases (commit G).
+			local late = t >= FTUE_END_SECONDS
 			local kind = if opts.purchases == "greedy"
 				then greedyPick(player, t)
+				elseif late then FtuePolicy.to15Purchases[player.listIndex15]
 				else FtuePolicy.sea3Purchases[player.listIndex3]
 			local done = false
 			if kind == "cargo" or kind == "speed" then
@@ -580,7 +651,10 @@ function Ftue.simulate(opts: Options)
 			elseif kind ~= nil then
 				done = buyEgg(player, kind, now)
 			end
-			if done then
+			if done and late then
+				player.listIndex15 += 1
+				table.insert(player.boughtTo15, kind)
+			elseif done then
 				player.listIndex3 += 1
 				table.insert(player.boughtSea3, kind)
 			end
@@ -591,7 +665,7 @@ function Ftue.simulate(opts: Options)
 	while t <= MAX_SECONDS do
 		local running = false
 		for _, player in players do
-			if player.marks.gate3At == nil or t < FTUE_END_SECONDS then
+			if player.marks.gate3At == nil or t < SCENARIO_END_SECONDS + DT then
 				act(player, t)
 				running = true
 			end
@@ -618,6 +692,7 @@ function Ftue.simulate(opts: Options)
 			gate3At = player.marks.gate3At or math.huge,
 			bought = player.bought,
 			boughtSea3 = player.boughtSea3,
+			boughtTo15 = player.boughtTo15,
 		})
 	end
 	return results
@@ -830,7 +905,35 @@ function Ftue.run()
 	-- From gate 3 to 10:00 too (stage 3 plan, part 2, decision 4).
 	local frozen3Text = table.concat(FtuePolicy.sea3Purchases, " -> ")
 	local rederived3Text = table.concat(greedyRun.boughtSea3, " -> ")
-	local listOk = frozenText == rederivedText and frozen3Text == rederived3Text
+	-- And from 10:00 to 15:00 (commit G).
+	local frozen15Text = table.concat(FtuePolicy.to15Purchases, " -> ")
+	local rederived15Text = table.concat(greedyRun.boughtTo15, " -> ")
+	local listOk = frozenText == rederivedText and frozen3Text == rederived3Text and frozen15Text == rederived15Text
+	-- The book at 15:00 and the sea-2 boss (commit G), 300 seeds, one player.
+	local sea1Rows, bookShares, bossPowers, bossMinutes = {}, {}, {}, {}
+	local bossOpened, bossBeaten, bookPlayers, sea1Total = 0, 0, 0, 0
+	for seed = 1, 300 do
+		local played = Ftue.simulate({ seed = seed, design = "current" } :: any)[1]
+		local book = played.marks.book15
+		if book ~= nil then
+			bookPlayers += 1
+			sea1Total = book.total1
+			table.insert(sea1Rows, book.found1)
+			table.insert(bookShares, book.book * 100)
+			table.insert(bossPowers, book.power)
+		end
+		bossOpened += if played.marks.seaBossOpen and played.marks.seaBossOpen.monkey_king then 1 else 0
+		local won = played.marks.seaBossWin and played.marks.seaBossWin.monkey_king
+		if won ~= nil then
+			bossBeaten += 1
+			table.insert(bossMinutes, won)
+		end
+	end
+	table.sort(sea1Rows)
+	table.sort(bookShares)
+	table.sort(bossPowers)
+	table.sort(bossMinutes)
+	local bossNeed = Boss.requiredPower(config.bosses.monkey_king, config, items)
 	-- No egg candidate is chosen before gate 3 (sea 2) or before 10:00.
 	local eggsChosen = {}
 	for _, list in { rederived, greedyRun.boughtSea3 } do
@@ -925,10 +1028,13 @@ function Ftue.run()
 		"crab when it opens (5:00 after the dock); merge 2 crab boards + boat 1's",
 		"board into gold on boat 1. From gate 3 to 10:00 (stage 3): the second",
 		"frozen list, the rebuild done at a boat's return; the early estimate",
-		"(FtueEstimate) stops at gate 3 and shares only the sea-2 list.",
+		"(FtueEstimate) stops at gate 3 and shares only the sea-2 list. From",
+		"10:00 to 15:00 (commit G): the third frozen list by the same rule, the",
+		"sea-2 boss fought once it opens and the power is enough.",
 		"",
 		`Frozen sea-2 list: {table.concat(FtuePolicy.sea2Purchases, " -> ")}`,
 		`Gate 3 to 10:00, frozen list: {table.concat(FtuePolicy.sea3Purchases, " -> ")} (at a boat's return)`,
+		`10:00 to 15:00, frozen list: {table.concat(FtuePolicy.to15Purchases, " -> ")}`,
 		"",
 		string.format(
 			"Timing: first send %ss, claim %ss after return, first sale %ss after claim (the server's, config.ftue), later sales %ss after claim, hint -> action %ss, gate %ss, fight %ss.",
@@ -994,6 +1100,41 @@ function Ftue.run()
 			current.seaBossesEarly,
 			current.players,
 			verdict(seaBossesOk)
+		),
+		string.format(
+			"| Frozen list 10:00 to 15:00 = re-derived (commit G) | %s | identical | %s |",
+			if frozen15Text == rederived15Text then frozen15Text else `re-derived: {rederived15Text}`,
+			verdict(frozen15Text == rederived15Text)
+		),
+		string.format(
+			"| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | %d of %d, %.1f%% (%d .. %d) | about 10%% (SPEC_ENGAGEMENT §2) | info |",
+			if #sea1Rows > 0 then percentile(sea1Rows, 0.5) else 0,
+			sea1Total,
+			if #sea1Rows > 0 and sea1Total > 0 then percentile(sea1Rows, 0.5) / sea1Total * 100 else 0,
+			if #sea1Rows > 0 then percentile(sea1Rows, 0.1) else 0,
+			if #sea1Rows > 0 then percentile(sea1Rows, 0.9) else 0
+		),
+		string.format(
+			"| The whole book at 15:00, median (p10 .. p90) | %.2f%% (%.2f .. %.2f), %d players | -- | info |",
+			if #bookShares > 0 then percentile(bookShares, 0.5) else 0,
+			if #bookShares > 0 then percentile(bookShares, 0.1) else 0,
+			if #bookShares > 0 then percentile(bookShares, 0.9) else 0,
+			bookPlayers
+		),
+		string.format(
+			"| The sea-2 boss by 15:00: opened at %s / beaten (players), the win's minute; effective power at 15:00 vs its requirement, median (p10 .. p90) | %d / %d of 300, %s; %.0f (%.0f .. %.0f) vs %.0f | -- | info |",
+			clock(config.bosses.monkey_king.notBeforeSeconds),
+			bossOpened,
+			bossBeaten,
+			if #bossMinutes > 0
+				then `{clock(percentile(bossMinutes, 0.5))} ({clock(percentile(bossMinutes, 0.1))} .. {clock(
+					percentile(bossMinutes, 0.9)
+				)})`
+				else "none",
+			if #bossPowers > 0 then percentile(bossPowers, 0.5) else 0,
+			if #bossPowers > 0 then percentile(bossPowers, 0.1) else 0,
+			if #bossPowers > 0 then percentile(bossPowers, 0.9) else 0,
+			bossNeed
 		),
 		string.format(
 			"| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 %.2f%% vs %.1f%%; sea 3 %.2f%% vs %.1f%% (on the sloop, %.0f%% of the fleet's coins) | below | %s |",

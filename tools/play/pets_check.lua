@@ -3,10 +3,9 @@
 -- commit 5.3, by steps (the runner run_pets_check.py presses the buttons):
 --   "start"   keeps the synced profile and events in shared.ppPets;
 --   "count"   the hold's normal copies of the pet;
---   "menu"    with «Питомцы» shown: no two menu buttons overlap, all
---             inside the safe area and above the jump button, every one
---             44 x 44 or more; «Питомцы» hidden for a moment (on this
---             client only) moves no other;
+--   "menu"    «Инвентарь» open: «Питомцы» in its header (commit G: the
+--             menu holds «Каталог»), 44 x 44 or more, clear of the title
+--             and «Закрыть»;
 --   "window"  the «Питомцы» window: every text at 14 px, buttons 44 x 44;
 --   "worn"    the pet worn (slot, the event, its model behind the player);
 --   "merged"  after a merge of the worn pet's tier: it stays worn, gold,
@@ -89,74 +88,34 @@ if STEP == "count" then
 end
 
 if STEP == "menu" then
-	local buttons = shownButtons()
-	local hits, small, outside = {}, {}, {}
-	local hud = gui.Hud
-	local touchGui = gui:FindFirstChild("TouchGui")
-	local jump = touchGui and touchGui:FindFirstChild("JumpButton", true) :: GuiObject?
-	for i, a in buttons do
-		local ra = rect(a)
-		if ra.w < 44 or ra.h < 44 then
-			table.insert(small, `{a.Name} {ra.w}x{ra.h}`)
-		end
-		for j = i + 1, #buttons do
-			if overlap(ra, rect(buttons[j])) then
-				table.insert(hits, `{a.Name} x {buttons[j].Name}`)
+	-- Commit G: «Питомцы» left the menu for «Инвентарь»'s header.
+	local names = {}
+	for _, button in shownButtons() do
+		table.insert(names, button.Name)
+	end
+	check("the menu holds no «Питомцы»", menu:FindFirstChild("Pets") == nil, table.concat(names, ", "))
+	local inventory = gui.Windows:FindFirstChild("Inventory")
+	local header = inventory and inventory:FindFirstChild("Pets") :: GuiButton?
+	local title = inventory and inventory:FindFirstChild("Title") :: GuiObject?
+	local close = inventory and inventory:FindFirstChild("Close") :: GuiObject?
+	check(
+		"«Питомцы» in «Инвентарь»'s header with a pet found, 44 x 44 or more",
+		header ~= nil and header.Visible and header.AbsoluteSize.X >= 44 and header.AbsoluteSize.Y >= 44,
+		if header then `{header.AbsoluteSize.X}x{header.AbsoluteSize.Y}, visible {tostring(header.Visible)}` else "none"
+	)
+	local hits = {}
+	if header ~= nil then
+		for _, other in { title, close } do
+			if other ~= nil and overlap(rect(header), rect(other)) then
+				table.insert(hits, other.Name)
 			end
 		end
-		if jump ~= nil and jump.Visible and overlap(ra, rect(jump)) then
-			table.insert(hits, `{a.Name} x the jump button`)
-		end
-		if ra.y < 0 or ra.x < 0 or ra.y + ra.h > hud.AbsoluteSize.Y or ra.x + ra.w > hud.AbsoluteSize.X then
-			table.insert(outside, `{a.Name} {ra.x},{ra.y} {ra.w}x{ra.h}`)
-		end
 	end
-	local pets = menu:FindFirstChild("Pets") :: GuiButton?
 	check(
-		"«Питомцы» shown with a pet in the hold",
-		pets ~= nil and pets.Visible,
-		tostring(pets and pets.Visible)
-	)
-	check(
-		`no two of {#buttons} menu buttons overlap, none over the jump button`,
+		"it covers neither the title nor «Закрыть»",
 		#hits == 0,
-		if #hits > 0 then table.concat(hits, "; ") elseif jump then "none" else "none (no jump button)"
+		if #hits == 0 then "none" else table.concat(hits, ", ")
 	)
-	check(
-		"inside the safe area",
-		#outside == 0,
-		if #outside == 0 then `{hud.AbsoluteSize.X}x{hud.AbsoluteSize.Y}` else table.concat(outside, "; ")
-	)
-	check("every menu button 44 x 44 or more", #small == 0, if #small == 0 then "all" else table.concat(small, "; "))
-	local before = {}
-	for _, button in buttons do
-		before[button.Name] = rect(button)
-	end
-	local moved = {}
-	if pets ~= nil then
-		pets.Visible = false
-		task.wait(0.2)
-		for _, button in shownButtons() do
-			local was, now = before[button.Name], rect(button)
-			if was.x ~= now.x or was.y ~= now.y then
-				table.insert(moved, `{button.Name} ({was.x},{was.y}) -> ({now.x},{now.y})`)
-			end
-		end
-		pets.Visible = true
-		task.wait(0.2)
-	end
-	check(
-		"«Питомцы» hidden moves no other button",
-		pets ~= nil and #moved == 0,
-		if #moved == 0 then "none moved" else table.concat(moved, "; ")
-	)
-	local hudLine = {}
-	for _, button in buttons do
-		local r = rect(button)
-		table.insert(hudLine, `{button.Name} {r.x},{r.y} {r.w}x{r.h}`)
-	end
-	local view = workspace.CurrentCamera.ViewportSize
-	table.insert(lines, `| info: menu | {table.concat(hudLine, "; ")}; viewport {view.X}x{view.Y} | -- |`)
 	return finish()
 end
 

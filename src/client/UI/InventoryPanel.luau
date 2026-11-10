@@ -22,10 +22,13 @@ local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
 local Panel = require(script.Parent.Panel)
 local ItemView = require(script.Parent.ItemView)
+local PetsPanel = require(script.Parent.PetsPanel)
 
 local make = Build.make
 
 local InventoryPanel = {}
+
+local petsButton: TextButton? = nil
 
 local panel: Panel.PanelHandle
 local rowBuilders: { (parent: Instance, order: number) -> () } = {}
@@ -136,6 +139,9 @@ local function itemRow(
 end
 
 function InventoryPanel.refresh()
+	if petsButton ~= nil then
+		petsButton.Visible = State.data ~= nil and PetsPanel.hasPets(State.data)
+	end
 	if not panel.isOpen() then
 		return
 	end
@@ -345,6 +351,14 @@ end
 
 function InventoryPanel.init()
 	panel = Panel.create("Inventory", Strings.inventory.title, Strings.inventory.close)
+	-- «Питомцы» from the first pet (commit G: the menu holds «Каталог»).
+	local pets = Panel.headerButton(panel, "Pets", Strings.pets.title, 130)
+	petsButton = pets
+	pets.Visible = false
+	pets.Activated:Connect(function()
+		Juice.play("click")
+		PetsPanel.open()
+	end)
 	Hud.addButton("Inventory", Strings.inventory.title, 3, function()
 		if panel.isOpen() then
 			panel.close()

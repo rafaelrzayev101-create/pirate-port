@@ -778,3 +778,58 @@ forward) `run_tavern_check.py` ran again: 17 checks, all PASS.
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
 For the owner (3D): the tavern building on the plot's right.
+
+## Part 4, commit G: the item book
+
+2026-11-11, Studio through MCP (window 666x374, the 667x375 touch
+emulator, safe area 666x316).
+
+`python3 tools/play/run_catalog_check.py`. The first run ended with
+Dev_ResetProfile (the start marks below) and so left the Studio profile
+a new player; `run_autosend_check.py` brought it back to sea 7 and
+`run_catalog_check.py --no-reset` ran the rest, playing the first
+minutes' goals first (the board, the free egg, «Надеть», the crab, the
+first merge) by the goal bar's own button, as a rebuilt profile hasn't.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the menu: «Верфь», «Яйца», «Инвентарь», «Каталог» | Shipyard, Eggs, Inventory, Catalog; none hidden | PASS |
+| none over another or the jump button; inside the safe area; each 44 x 44 or more | Shipyard 14, Eggs 66, Inventory 118, Catalog 170 (100x48); no `[Hud]` warning in Output | PASS |
+| a sea-1 item new to the book (Dev_GrantItem), «Каталог» pressed: the book on tab 1 | «Тихая бухта · 8% (6 из 74)» | PASS |
+| its row «NEW» | Row_mast_spruce_sturdy.normal with «NEW» | PASS |
+| every text at 14 px; the tabs 44 x 44 or more | 96 labels; tabs 52x48 | PASS |
+| Catalog_Seen cleared the row's NEW on the server | catalogNew[mast_spruce_sturdy.normal] = nil | PASS |
+| reopened: no «NEW» on the row | Row_mast_spruce_sturdy.normal | PASS |
+| after sea 7, coins under the cheapest level (ship 2 rebuilt, merges done) | «Каталог: Ледяное море · 1%», button «Каталог» | PASS |
+| its button opens the book on tab 7 | «Ледяное море · 1% (2 из 180)» | PASS |
+| coins for a level: the level again | «Улучши скорость · линкор», button «Верфь» | PASS |
+| after Dev_ResetProfile: the 4 start marks, no NEW, an empty hold | cannon_bronze, crew_sailor, mast_spruce, sail_burlap (normal); NEW 0; held 0; sea 1 | PASS |
+
+«Каталог» once didn't open the book on the first press: the runner
+then printed the windows shown -- the away window («Пока тебя не было»),
+come late with the claims of ships back meanwhile; one window at a time,
+so the book waited under it. The runner now dismisses the away window
+before pressing «Каталог» (and still reports the presses: 1 since). To get
+coins under the cheapest level the runner bought the ship of the line's
+levels down to it, and fought the open sea bosses first (their goal comes
+before the level's).
+
+After the review's fixes (a shipyard purchase marks its row with «NEW»,
+through Catalog.mark) the check ran again, all PASS, and with one more:
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the longest name of the book's rows at 14 px in a row's own label (55 chars) | «Капитанская доска из железного дерева · радужная версия» in 457x24 | PASS |
+
+`python3 tools/play/run_pets_check.py` through «Инвентарь»'s header:
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the menu holds no «Питомцы» | Shipyard, Eggs, Inventory, Catalog | PASS |
+| «Питомцы» in «Инвентарь»'s header with a pet found, 44 x 44 or more | 130x48, visible | PASS |
+| it covers neither the title nor «Закрыть» | none | PASS |
+| the «Питомцы» window from it: texts at 14 px, buttons 44 x 44, «Надеть» | 12 labels; Hold_pet_s3_rare_normal | PASS |
+| «Надеть», the model, the merge of the worn pet into gold, the toast | pet_1 gold; «… — уже с тобой!» | PASS |
+| the ceremony without / with a mythic crab | 1.25 / 0.64 s | info |
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

@@ -2,8 +2,8 @@
 """Play check through Studio's MCP, stage 3 commit 5.3: pets on the Studio
 profile (sea 3 or later). Restarts Play and, on the client
 (tools/play/pets_check.lua): notes the menu, gives three copies of a pet
-of sea 3 through the Studio-only Dev remote, checks the menu column with
-«Питомцы» shown, opens «Питомцы» by its menu button, presses «Надеть»,
+of sea 3 through the Studio-only Dev remote, opens «Инвентарь» and «Питомцы» by
+the button in its header (commit G), presses «Надеть»,
 checks the worn pet and its model, merges the worn pet's tier (Item_Merge,
 as the merge window sends it) and checks it stays worn in gold with the
 toast; then times an egg's ceremony without and with a mythic crab (open
@@ -79,9 +79,11 @@ def main():
             time.sleep(1.5)
             count = 1
         print(f"copies in the hold: {count}")
-        print("\n## Menu\n")
+        print("\n## «Инвентарь»'s header\n")
+        click(s, f"{GUI}.Hud.Menu.Inventory")
+        time.sleep(1.5)
         print(step("menu"))
-        click(s, f"{GUI}.Hud.Menu.Pets")
+        click(s, f"{GUI}.Windows.Inventory.Pets")
         time.sleep(1.5)
         print("\n## «Питомцы»\n")
         print(step("window"))

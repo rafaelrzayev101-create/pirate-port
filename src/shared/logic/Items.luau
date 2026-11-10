@@ -11,6 +11,7 @@ local Slots = require("./Slots")
 local Ships = require("./Ships")
 local Pets = require("./Pets")
 local Captains = require("./Captains")
+local Catalog = require("./Catalog")
 
 local Items = {}
 
@@ -33,18 +34,12 @@ function Items.count(data, itemId: string, variant: string): number
 	return if entry then entry[variant] or 0 else 0
 end
 
--- Adds copies and marks the catalog; true if this item/variant is new.
+-- Adds copies and marks the catalog (Catalog.mark: a new row is "NEW");
+-- true if this item/variant is new.
 function Items.add(data, itemId: string, variant: string, n: number?): boolean
 	local entry = entryFor(data, itemId)
 	entry[variant] += n or 1
-	local catalog = data.catalog[itemId]
-	if catalog == nil then
-		catalog = { normal = false, gold = false, rainbow = false }
-		data.catalog[itemId] = catalog
-	end
-	local isNew = not catalog[variant]
-	catalog[variant] = true
-	return isNew
+	return Catalog.mark(data, itemId, variant)
 end
 
 function Items.remove(data, itemId: string, variant: string, n: number?): boolean

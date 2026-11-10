@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 9
+ProfileSchema.VERSION = 10
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -38,6 +38,11 @@ export type Profile = {
 	upgrades: { [string]: { cargo: number, speed: number } },
 	inventory: { [string]: { normal: number, gold: number, rainbow: number } },
 	catalog: { [string]: { normal: boolean, gold: boolean, rainbow: boolean } },
+	-- The book's rows not shown yet ("<itemId>.<variant>", a mutation's
+	-- "mutation:<resourceId>.<variant>"), and the resources' mutations seen
+	-- (v10, stage 3 plan, commit G).
+	catalogNew: { [string]: boolean },
+	mutationCatalog: { [string]: { gold: boolean, rainbow: boolean } },
 	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
 	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
@@ -54,7 +59,7 @@ export type Profile = {
 	season: { [string]: any },
 	offers: { [string]: any },
 	purchases: { receipts: { string }, passes: { [string]: boolean } },
-	flags: { onboardingStep: number, ftueBoostEnded: boolean },
+	flags: { onboardingStep: number, ftueBoostEnded: boolean, reachedMin15: boolean },
 	settings: {
 		reduceFlash: boolean,
 		musicVolume: number,
@@ -125,6 +130,8 @@ function ProfileSchema.template(): Profile
 		-- The tavern (commit 5.4): the window its offers belong to
 		-- (floor(os.time() / config.tavern.refreshSeconds)) and the offers.
 		tavern = { window = 0, offers = {} },
+		catalogNew = {},
+		mutationCatalog = {},
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -135,7 +142,8 @@ function ProfileSchema.template(): Profile
 		season = { id = 0, xp = 0, claimedFree = {}, claimedPremium = {} },
 		offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },
 		purchases = { receipts = {}, passes = {} },
-		flags = { onboardingStep = 0, ftueBoostEnded = false },
+		-- reachedMin15: funnel step 12 logged (commit G).
+		flags = { onboardingStep = 0, ftueBoostEnded = false, reachedMin15 = false },
 		-- autoSell: the "sell commons / uncommons" checkboxes (stage 3
 		-- plan, part 4, decision 2).
 		settings = {
@@ -238,6 +246,13 @@ ProfileSchema.MIGRATIONS = {
 	-- ({ itemId, bought }); none until the first window it sees.
 	[8] = function(data: { [string]: any })
 		data.tavern = data.tavern or { window = 0, offers = {} }
+	end,
+	-- v10 (stage 3 plan, commit G): the book's "NEW" rows and the mutations
+	-- seen; nothing new yet (the start marks come with every load,
+	-- Catalog.startMarks).
+	[9] = function(data: { [string]: any })
+		data.catalogNew = data.catalogNew or {}
+		data.mutationCatalog = data.mutationCatalog or {}
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

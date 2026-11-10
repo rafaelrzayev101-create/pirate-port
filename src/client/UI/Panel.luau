@@ -103,6 +103,22 @@ function Panel.create(name: string, titleText: string, closeText: string, onClos
 	return handle
 end
 
+-- A button in the window's header, left of «Закрыть» (commit G: «Питомцы»
+-- in «Инвентарь»); the title gives it room.
+function Panel.headerButton(handle: PanelHandle, name: string, buttonText: string, width: number): TextButton
+	local button = Hud.button({
+		Name = name,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -(10 + 120 + 8), 0, 8),
+		Size = UDim2.fromOffset(width, 48),
+		BackgroundColor3 = Theme.panelLight,
+		Text = buttonText,
+	})
+	button.Parent = handle.frame
+	handle.title.Size = UDim2.new(1, -(150 + width + 8), 0, 40)
+	return button
+end
+
 function Panel.anyOpen(): boolean
 	return openPanel ~= nil
 end

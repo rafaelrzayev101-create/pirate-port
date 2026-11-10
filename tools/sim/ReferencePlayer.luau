@@ -30,6 +30,8 @@ local NumberFormat = require("../../src/shared/logic/NumberFormat")
 local itemDefs = require("../../src/shared/data/items")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
+local CatalogEggs = require("./CatalogEggs")
+local eggDefs = require("../../src/shared/data/eggs")
 
 local ReferencePlayer = {}
 
@@ -564,6 +566,113 @@ local function captainLines(reference): { string }
 	end
 	table.insert(lines, "")
 	table.insert(lines, `First boss wins the captains' skills decided: {table.concat(decided, "; ")} (info).`)
+	table.insert(lines, "")
+	return lines
+end
+
+-- Commit G: the book's thresholds 25 / 50 / 75 / 100% of each launch
+-- sea's section at the reference -- the trajectories that reach each, the
+-- minute of play (median, p10-p90) and the eggs of that sea opened by
+-- then (bought, from chests and gifts; their price in basic eggs).
+local function catalogLines(reference): { string }
+	local lines = {
+		"### The item book's thresholds (stage 3 commit G; info)",
+		"",
+		"(a) The measure of question 11: basic eggs of sea n to bring sea n's section to each threshold -- eggs only, luck 1, the golden drop, merging whenever it can (3 normal -> gold, 5 gold -> rainbow); the rows no basic egg holds (the pine) and sea 1's start marks found from the start (the shipyard's engine of sea 7 is in the basic egg's pool and counted by eggs); no pity. 200 runs a sea: eggs, median (p10 .. p90), and the same in hours of the sea's reference income (eggs x the basic egg's price / the income a minute / 60).",
+		"",
+		"| Section | Rows | 25% | 50% | 75% | 100% |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	for seaId = 1, config.launchLastSea do
+		local measured = CatalogEggs.run(seaId, 200, 7000 + seaId, 5_000_000, config, itemDefs, eggDefs)
+		local cells = {}
+		local perHour = Economy.eggPrice(seaId, "basic", config) / Economy.incomePerMinute(seaId, config) / 60
+		local function hours(eggCount: number): string
+			local value = eggCount * perHour
+			return if value < 10 then string.format("%.1f", value) else string.format("%.0f", value)
+		end
+		for _, threshold in CatalogEggs.THRESHOLDS do
+			local list = measured.eggs[threshold]
+			if #list > 0 then
+				local spread = ReferenceModel.spreadOf(list)
+				table.insert(
+					cells,
+					string.format(
+						"%.0f (%.0f .. %.0f) eggs; %s h (%s .. %s)",
+						spread.median,
+						spread.p10,
+						spread.p90,
+						hours(spread.median),
+						hours(spread.p10),
+						hours(spread.p90)
+					)
+				)
+			else
+				table.insert(cells, "--")
+			end
+			if measured.capped[threshold] > 0 then
+				cells[#cells] ..= string.format(", %d past the cap", measured.capped[threshold])
+			end
+		end
+		table.insert(
+			lines,
+			string.format(
+				"| %d | %d | %s | %s | %s | %s |",
+				seaId,
+				measured.total,
+				cells[1],
+				cells[2],
+				cells[3],
+				cells[4]
+			)
+		)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		"(b) At the reference: the trajectories that reach each threshold, the minute and the eggs of that sea opened by then."
+	)
+	for _, line in
+		{
+			"",
+			"| Section | Threshold | Reached | Minute of play, median (p10 .. p90) | Eggs of the sea opened by then, median (p10 .. p90) |",
+			"| --- | --- | --- | --- | --- |",
+		}
+	do
+		table.insert(lines, line)
+	end
+	for seaId = 1, config.launchLastSea do
+		for _, threshold in ReferenceModel.CATALOG_THRESHOLDS do
+			local minutes, eggsOpened, counted = {}, {}, 0
+			for _, trajectory in reference.trajectories do
+				local marks = trajectory.catalogThresholds and trajectory.catalogThresholds[seaId]
+				if marks ~= nil then
+					counted += 1
+					local mark = marks[threshold]
+					if mark ~= nil then
+						table.insert(minutes, mark.minute)
+						table.insert(eggsOpened, mark.eggs)
+					end
+				end
+			end
+			if counted > 0 then
+				local m = if #minutes > 0 then ReferenceModel.spreadOf(minutes) else nil
+				local e = if #eggsOpened > 0 then ReferenceModel.spreadOf(eggsOpened) else nil
+				table.insert(
+					lines,
+					string.format(
+						"| %d | %d%% | %d of %d | %s | %s |",
+						seaId,
+						math.floor(threshold * 100 + 0.5),
+						#minutes,
+						counted,
+						if m then string.format("%.1f (%.1f .. %.1f)", m.median, m.p10, m.p90) else "--",
+						if e then string.format("%.0f (%.0f .. %.0f)", e.median, e.p10, e.p90) else "--"
+					)
+				)
+			end
+		end
+	end
 	table.insert(lines, "")
 	return lines
 end
@@ -1163,6 +1272,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in captainLines(reference) do
+		table.insert(lines, line)
+	end
+	for _, line in catalogLines(reference) do
 		table.insert(lines, line)
 	end
 	local warehouse, warehouseOk = warehouseLines(reference)

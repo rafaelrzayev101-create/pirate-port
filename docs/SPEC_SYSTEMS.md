@@ -124,7 +124,7 @@ export type ShipClassDef = {      -- config.shipClasses[id] (план этапа
 
 ```lua
 {
-	version = 9,
+	version = 10,
 	coins = 0, coinRemainder = 0, totalEarned = 0, rebirths = 0,
 	seaUnlocked = 1, docks = 1,
 	ships = { [shipId] = {
@@ -134,7 +134,9 @@ export type ShipClassDef = {      -- config.shipClasses[id] (план этапа
 		voyage = nil, -- { seaId, departedAt, duration, cargo, event, unloadStarted }: груз фиксируется при отправке; что не влезло на склад, ждёт на борту
 	} },
 	inventory = { [itemId] = { normal = 0, gold = 0, rainbow = 0 } },
-	catalog = { [itemId] = { normal = true, gold = false, rainbow = false } },
+	catalog = { [itemId] = { normal = true, gold = false, rainbow = false } }, -- не сбрасывается возрождением; стартовые отметки config.catalog.startMarks ставит Catalog.startMarks при каждой загрузке профиля, без «NEW»
+	catalogNew = { ["<itemId>.<variant>"] = true }, -- «NEW» (v10, план этапа 3, коммит G): ставит каждая новая отметка (Catalog.mark через Items.add или Shipyard.buyGoods; мутация — ключ "mutation:<resourceId>.<variant>", Catalog.markMutation при сборе), снимает только Catalog_Seen своего раздела; книга показывает «NEW» только у своих строк
+	mutationCatalog = { [resourceId] = { gold = false, rainbow = false } }, -- мутации, встреченные при сборе (v10)
 	warehouse = { [resourceId] = { units = 0, goldUnits = 0, rainbowUnits = 0 } },
 	market = { [resourceId] = { S = 0, at = 0 } }, -- свой S ресурсов с `marketScope = "player"` (рыба), `at` — os.time() (§7; v3, миграция 2 → 3 ставит {})
 	upgrades = { [classId] = { cargo = 0, speed = 0 } }, -- уровни класса, действуют на все его корабли (GAME_DESIGN §13)
@@ -150,7 +152,7 @@ export type ShipClassDef = {      -- config.shipClasses[id] (план этапа
 	season = { id = 0, xp = 0, claimedFree = {}, claimedPremium = {} },
 	offers = { firstJoinAt = 0, starterShown = false, lastModalAt = 0, shown = {} },
 	purchases = { receipts = {}, passes = {} },  -- receipts: кольцевой список последних 100 id
-	flags = { onboardingStep = 0, ftueBoostEnded = false }, -- ftueBoostEnded: первая продажа груза из моря 2 (SPEC_ENGAGEMENT §2)
+	flags = { onboardingStep = 0, ftueBoostEnded = false, reachedMin15 = false }, -- ftueBoostEnded: первая продажа груза из моря 2 (SPEC_ENGAGEMENT §2); reachedMin15: шаг воронки 12 в 15:00 игры записан (коммит G; поле приходит через reconcile)
 	settings = { reduceFlash = false, musicVolume = 0.5, sfxVolume = 0.8, autoSell = { common = false, uncommon = false } }, -- autoSell: галочки автопродажи (§5; v5, миграция 4 → 5 ставит обе выключенными)
 	stats = { eggsOpened = 0, voyages = 0, merges = 0, sales = 0, playSeconds = 0, lastLeftAt = 0, seaEnteredAt = {} }, -- sales: число продаж (первая автоматическая); playSeconds: время в игре, по нему идёт сценарий первых минут; lastLeftAt: os.time() последнего выхода, 0 — ещё не выходил (v2, миграция 1 → 2 ставит 0); seaEnteredAt["s<n>"]: время игры на покупке ворот n, от него открывается босс моря (v7, миграция 6 → 7 ставит открытым морям текущее время)
 }
@@ -191,6 +193,7 @@ openEgg(profile, egg, rng, luck):
 ## 5. Инвентарь, слияние, продажа
 
 - Предмет = `itemId` + `variant` (`normal`, `gold`, `rainbow`). Хранятся стопками с количеством.
+- Каталог (план этапа 3, коммит G): каждая копия — добавленная в трюм (`Items.add`: находка, слияние, таверна) или поставленная верфью прямо в слот (`Shipyard.buyGoods`) — отмечает строку `itemId` + `variant` через `Catalog.mark`; разделы — моря 1–7, в проценте раздела — строки книги без секретных и без `config.catalog.hidden` (`Catalog.progress`: 74 / 108 / 126 / 144 / 162 / 162 / 180, всего 956).
 - Слияние: 3 `normal` → 1 `gold`; 5 `gold` → 1 `rainbow`. Операция атомарна; `mergeAll(itemId)` сливает всё возможное. Слияние всегда успешно, случайного исхода нет.
 - Сила и эффект: `normal` ×1, `gold` ×3, `rainbow` ×20 — тир множит и `power`, и `value` (золотая доска +75% груза).
 - Цена продажи = `sellFrac(rarity) * eggPrice(seaId, basic)`, где `seaId` — море самого предмета, а не дальнее море и не цена яйца в магазине (ответ владельца, план этапа 3, часть 2, решение 9), доли: 10%, 25%, 60%, 200%, 1 000%, 5 000%. Множитель варианта для продажи: `gold` ×3, `rainbow` ×15 (не ×20, чтобы слияние не создавало денег).
@@ -309,6 +312,7 @@ revenue(q) = base * K * ln((K + S + q) / (K + S))      -- после прода�
 | `Boss_Fight` | C→S | bossId | босс открыт (сервер ставит `bosses[id] = "available"`, когда приходит его время; закрытый или неизвестный — страйк); эффективная сила не меньше требования — сила флота (Σ `power` надетых предметов всех кораблей, у досок 0) × (1 + Σ `bossDamage` надетых абордажников по тирам) × max `bossDamageMult` × max `fleetPowerMult` надетых капитанов — сильнейшее умение, не произведение (Энн Бонни ×2, Чжэн Ши ×1,05; план этапа 3, коммит 5.4) (`Boss.effectivePower`; сравнение без округления, полоса показывает силу вниз, требование вверх), иначе `not_enough_power` без изменений и без страйка; первая победа — сценарный сундук (ключ `boss_<id>`); побеждённый босс моря — снова раз в сутки UTC (малый сундук 1 M), второй бой в те же сутки — `boss_rested` без страйка; краб не повторяется (`already_defeated`). Бой, отметка победы и сундук — в одном `PlayerData.update`. Исход решается сразу, клиент проигрывает бой |
 | `Shipyard_Buy` | C→S | buildingId, classId или goodsId (товары верфи из config) | порядок открытия, хватает монет; доска — только если есть пустой слот корпуса и `shipyard.boardsBought` меньше числа слотов корпуса во всём флоте; обычный двигатель моря 7 (`engine_s7_common`, план этапа 3, коммит 5.6б) — так же по слотам двигателя и `shipyard.enginesBought` (отказы `no_empty_engine`, `engine_limit` без страйка), по цене простого яйца дальнего моря (`priceEggs = 1`), встаёт в первый пустой слот двигателя; класс — только класс самого дальнего открытого моря, сервер перестраивает первый по порядку причалов корабль ниже этого класса, стоящий у причала (`Shipyard.rebuildOffer`; у причала — корабль не в море, §6.1: и вернувшийся с грузом на борту — сбор возьмёт море и груз рейса, следующая отправка пойдёт новым классом); предметы остаются в слотах, уровни у класса свои. Отказы: `no_class_for_sea` (страйк: неизвестный класс, лодка, `future`, класс дальше открытого моря, любой класс в морях 1–2), `class_outdated` (класс более раннего моря — окно отстало после ворот), `already_class`, `ship_at_sea`, `not_enough_coins`. После перестройки модель корабля на причале собирается заново по классу, клиент получает событие `purchase` с `what = "class"` |
 | `Tavern_Buy` | C→S | window, slot | целые (§0), иначе страйк; таверна открыта (с ворот 4, иначе `tavern_closed` со страйком); `slot` 1…3 (иначе `no_offer`, страйк); окно позже последнего известного (окна часов сервера или окна профиля, если часы сервера отстают) — `future_window` со страйком; раньше него или не окно профиля (клиент не успел обновиться) — `offer_expired` без страйка; куплено — `offer_bought` без страйка; не хватает монет — без страйка. Цена — `priceMinutes` × эталонный доход дальнего открытого моря в момент покупки (толкование 10; бонус капитана от моря не зависит); капитан идёт в трюм и в каталог. Предложения окна бросает сервер при входе и в тике, когда окно (⌊`os.time()` / 1800⌋) позже окна профиля — окно профиля только растёт, сервер с отстающими часами не бросает прошлое окно заново; обновить раньше нельзя ни за что (план этапа 3, коммит 5.4) |
+| `Catalog_Seen` | C→S | seaId | целое в 1…`launchLastSea`, иначе `no_section` со страйком; снимает «NEW» раздела — все ключи `catalogNew` его предметов и мутаций его ресурса; снимать нечего — `nothing_new` без страйка (план этапа 3, коммит G) |
 | `Reward_Claim` | C→S | kind, id | награда доступна и не получена (`profile.rewards`); этап 2: `("ftue", "free_egg")` |
 | `Offer_Dismiss` | C→S | offerId | только уведомление, награды не даёт |
 | `State_Sync` | S→C | изменившиеся разделы профиля (все — при входе и сбросе в Studio), список событий для интерфейса (монеты, груз, сундук, яйцо, отказ, намёк `voyage_hint` при отплытии) | — |

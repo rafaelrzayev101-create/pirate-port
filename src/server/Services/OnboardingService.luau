@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local NumberFormat = require(Shared.logic.NumberFormat)
 local Onboarding = require(Shared.logic.Onboarding)
 local items = require(Shared.data.items)
+local config = require(Shared.data.config)
 local PlayerData = require(script.Parent.PlayerData)
 
 local OnboardingService = {}
@@ -36,6 +37,15 @@ local function advance(player: Player)
 	local data = PlayerData.get(player)
 	if data == nil then
 		return
+	end
+	-- Step 12 at 15:00 of play, once (commit G).
+	if Onboarding.min15Due(data, config) then
+		local marked = PlayerData.update(player, function(profile)
+			return Onboarding.markMin15(profile, config)
+		end)
+		if marked then
+			logStep(player, Onboarding.MIN15.step, Onboarding.MIN15.name)
+		end
 	end
 	local nextStep = Onboarding.STEPS[data.flags.onboardingStep + 1]
 	if nextStep == nil or not nextStep.done(data, items) then

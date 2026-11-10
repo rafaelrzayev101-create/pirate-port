@@ -1,5 +1,7 @@
 local Testkit = require("./testkit")
 local Onboarding = require("../src/shared/logic/Onboarding")
+local Catalog = require("../src/shared/logic/Catalog")
+local Items = require("../src/shared/logic/Items")
 local ProfileSchema = require("../src/shared/logic/ProfileSchema")
 local config = require("../src/shared/data/config")
 local items = require("../src/shared/data/items")
@@ -218,8 +220,17 @@ local function seaSeven(coins: number)
 	return data
 end
 
+-- Sea 7's section of the book all found (commit G): then the level's saving
+-- shows, not the catalog.
+local function fullBook(data)
+	for _, row in Catalog.rows(7, items, config) do
+		Catalog.mark(data, row.itemId, row.variant)
+	end
+	return data
+end
+
 t:test("after sea 7: no gate, no guarantee; the cheapest level of the furthest class", function()
-	local data = seaSeven(10)
+	local data = fullBook(seaSeven(10))
 	local goal = goalOf(data)
 	Testkit.expectEqual(goal.id, "level")
 	Testkit.expectEqual(goal.classId, "ship_of_the_line")
@@ -236,7 +247,7 @@ t:test("after sea 7: no gate, no guarantee; the cheapest level of the furthest c
 end)
 
 t:test("after sea 7: a tie goes to cargo; a mixed fleet levels its furthest class", function()
-	local data = seaSeven(0)
+	local data = fullBook(seaSeven(0))
 	data.upgrades.ship_of_the_line = { cargo = 2, speed = 2 }
 	local goal = goalOf(data)
 	Testkit.expectEqual(goal.track, "cargo")
@@ -244,7 +255,7 @@ t:test("after sea 7: a tie goes to cargo; a mixed fleet levels its furthest clas
 	-- A galleon with no rebuild worth it (a cheap class on a copy of the
 	-- config): the level goal is the ship of the line's.
 	-- The galleon is ship 1, so the first ship in order isn't the answer.
-	data = seaSeven(0)
+	data = fullBook(seaSeven(0))
 	data.ships.ship_1.class = "galleon"
 	data.upgrades.galleon = { cargo = 0, speed = 0 }
 	local cfg = table.clone(config)
@@ -254,6 +265,38 @@ t:test("after sea 7: a tie goes to cargo; a mixed fleet levels its furthest clas
 	goal = Onboarding.goal(data, cfg, items, { now = NOW })
 	Testkit.expectEqual(goal.id, "level")
 	Testkit.expectEqual(goal.classId, "ship_of_the_line")
+end)
+
+t:test("after sea 7: a level the coins reach, else the catalog of sea 7 while short of 100%, else the level", function()
+	local data = seaSeven(10)
+	Catalog.startMarks(data, config)
+	Items.add(data, "sail_s7_common", "normal")
+	local goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "catalog")
+	Testkit.expectEqual(goal.seaId, 7)
+	local found, total = Catalog.progress(data, 7, items, config)
+	Testkit.expectEqual(found, 1)
+	Testkit.expectEqual(goal.current, found)
+	Testkit.expectEqual(goal.target, total)
+	Testkit.expectClose(goal.progress, 1 / 180, 1e-12)
+	Testkit.expectEqual(goal.action.kind, "open_catalog")
+	Testkit.expectEqual(goal.action.args[1], 7)
+	-- Coins for the cheapest level: the level, with «Верфь».
+	data.coins = 10 * 1.15 * 1e6
+	goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "level")
+	Testkit.expectEqual(goal.action.kind, "open_shop")
+	-- The section full: the level's saving again.
+	data.coins = 10
+	fullBook(data)
+	goal = goalOf(data)
+	Testkit.expectEqual(goal.id, "level")
+	Testkit.expectEqual(goal.action, nil)
+	-- A ready merge comes before everything.
+	local merging = seaSeven(10)
+	merging.ships.ship_1.equipped.plank_1 = { id = "plank_pine", variant = "normal" }
+	merging.inventory.plank_pine = { normal = 2, gold = 0, rainbow = 0 }
+	Testkit.expectEqual(goalOf(merging).id, "merge")
 end)
 
 t:test("after sea 7 a ready merge and the rebuild still come first", function()

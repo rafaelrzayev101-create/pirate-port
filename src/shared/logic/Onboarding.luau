@@ -14,6 +14,7 @@
 -- level.
 
 local Boss = require("./Boss")
+local Catalog = require("./Catalog")
 local Gates = require("./Gates")
 local Items = require("./Items")
 local Shipyard = require("./Shipyard")
@@ -100,6 +101,24 @@ Onboarding.STEPS = {
 	},
 }
 
+-- Funnel step 12 (SPEC_ENGAGEMENT §2, stage 3 plan commit G): 15:00 of
+-- play, logged once by its own flag -- the steps before it advance in
+-- order and step 11 (the starter pack) comes with stage 5.
+Onboarding.MIN15 = { step = 12, name = "reached_min_15" }
+
+function Onboarding.min15Due(data, cfg): boolean
+	return not data.flags.reachedMin15 and data.stats.playSeconds >= cfg.ftue.reachedMin15Seconds
+end
+
+-- Sets the flag when due; true once.
+function Onboarding.markMin15(data, cfg): boolean
+	if not Onboarding.min15Due(data, cfg) then
+		return false
+	end
+	data.flags.reachedMin15 = true
+	return true
+end
+
 -- Moves onboardingStep forward; returns the newly reached steps
 -- ({ step, name }) in order, for funnel logging.
 function Onboarding.advance(data, itemDefs): { { step: number, name: string } }
@@ -127,6 +146,7 @@ export type Goal = {
 	arrow: string?, -- plot anchor the hint arrow points at
 	classId: string?, -- rebuild goals: the class on sale; level: the class
 	bossId: string?, -- boss_sea: the boss
+	seaId: number?, -- catalog: the book's section
 	track: string?, -- level: "cargo" or "speed"
 	waiting: boolean?, -- save_for_rebuild with the coins: the ship is away
 }
@@ -192,6 +212,24 @@ end
 -- After the last sea of the launch (owner's answer 5, stage 3 plan): the
 -- cheapest cargo or speed level of the fleet's furthest class, cargo on a
 -- tie. Its button opens the shipyard once the coins are there.
+-- The furthest sea's section of the book while short of 100% (commit G);
+-- pressing it opens the book there.
+local function catalogGoal(data, cfg, itemDefs): Goal?
+	local seaId = math.min(data.seaUnlocked, cfg.launchLastSea)
+	local found, total = Catalog.progress(data, seaId, itemDefs, cfg)
+	if total == 0 or found >= total then
+		return nil
+	end
+	return {
+		id = "catalog",
+		seaId = seaId,
+		progress = found / total,
+		current = found,
+		target = total,
+		action = { kind = "open_catalog", args = { seaId } },
+	}
+end
+
 local function levelGoal(data, cfg): Goal?
 	if not Shipyard.upgradesUnlocked(data, cfg) then
 		return nil
@@ -381,7 +419,18 @@ function Onboarding.goal(data, cfg, itemDefs, view: { now: number, dockReadyAt: 
 		return boss
 	end
 	if data.seaUnlocked >= cfg.launchLastSea then
-		return levelGoal(data, cfg)
+		-- «The nearest level, then the catalog» (stage 3 plan, part 3
+		-- reading 8; commit G): a level the coins reach, else the furthest
+		-- sea's section while it is short of 100%, else the level's saving.
+		local level = levelGoal(data, cfg)
+		if level ~= nil and level.action ~= nil then
+			return level
+		end
+		local book = catalogGoal(data, cfg, itemDefs)
+		if book ~= nil then
+			return book
+		end
+		return level
 	end
 	local gate = gateGoal(data, cfg)
 	local best = gate

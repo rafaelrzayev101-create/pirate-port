@@ -70,6 +70,7 @@ local VoyageRewards = require("../src/shared/logic/VoyageRewards")
 local Departures = require("../src/shared/logic/Departures")
 local Pets = require("../src/shared/logic/Pets")
 local Tavern = require("../src/shared/logic/Tavern")
+local Catalog = require("../src/shared/logic/Catalog")
 local config = require("../src/shared/data/config")
 -- The game's items plus three speed items (no item in the data has a speed
 -- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
@@ -200,6 +201,8 @@ local REMOTES = {
 	"Boss_Fight",
 	"Boss_Fight",
 	"Reward_Claim",
+	"Catalog_Seen",
+	"Catalog_Seen",
 }
 
 local rng = {
@@ -259,6 +262,8 @@ local function randomCall(): (string, { n: number, [number]: any })
 		args = table.pack(maybe(pick(SHIP_IDS)), maybe(pick({ "cargo", "speed", "luck" })))
 	elseif name == "Boss_Fight" then
 		args = table.pack(maybe(pick({ "old_crab", "old_crab", "kraken" })))
+	elseif name == "Catalog_Seen" then
+		args = table.pack(maybe(pick({ 1, 1, 1, 2, 3, 7, 8, 0, 1.5 })))
 	else
 		args = table.pack(maybe("ftue"), maybe(pick({ "free_egg", "free_egg", "gold_rush" })))
 	end
@@ -357,6 +362,8 @@ local itemsSold, autoSold = 0, 0
 local unequips, swapsTried, forgedSlots = 0, 0, 0
 -- Pets put on or taken off, and merges that took a worn pet (commit 5.3).
 local petMoves, petWornMerges = 0, 0
+-- Commit G: the NEW rows Catalog_Seen cleared.
+local catalogSeenCleared = 0
 -- Steps that touched a ship back with its cargo and kept its voyage (5.6a).
 local readyKept = 0
 -- Replacements and «Снять» done on a ship back with its cargo (5.6a).
@@ -383,13 +390,16 @@ local luckyEggs = 0
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
+	-- The book's start marks, as every profile load gives (commit G).
+	Catalog.startMarks(data, config)
 	-- A few copies of the speed and cook test items, to equip and merge.
 	for _, id in SPEED_TEST_ITEMS do
 		Items.add(data, id, "normal", math.random(1, 4))
 	end
 	Items.add(data, "crew_cook_test", "normal", math.random(1, 4))
-	-- Pets of seas 3-4 (commit 5.3), to put on and take off once sea 3 opens.
-	Items.add(data, "pet_s3_rare", "normal", math.random(1, 4))
+	-- Pets of seas 3-4 (commit 5.3), to put on and take off once sea 3 opens;
+	-- three or four of one, so a worn copy and two in the hold can merge.
+	Items.add(data, "pet_s3_rare", "normal", math.random(3, 4))
 	Items.add(data, "pet_s4_epic", "normal", math.random(0, 2))
 	local now = T0
 	-- The server's market (marketScope "server"): one per server, it stays
@@ -691,6 +701,10 @@ local function runSequence(seed: number)
 		Testkit.expectEqual(data.stats.lastLeftAt, now, `seed {seed}: lastLeftAt`)
 		local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
 		Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
+		-- As PlayerData's load: the book's start marks, no "NEW" (commit G).
+		local newBefore = ProfileSchema.deepCopy(loaded.catalogNew)
+		Catalog.startMarks(loaded, config)
+		Testkit.expectTrue(deepEqualTables(loaded.catalogNew, newBefore), `seed {seed}: start marks set NEW`)
 		for shipId, ship in data.ships do
 			local back = loaded.ships[shipId]
 			Testkit.expectEqual(back.class, ship.class, `seed {seed}: {shipId} class after a rejoin`)
@@ -841,9 +855,18 @@ local function runSequence(seed: number)
 				forgedSlots += 1
 			end
 		end
+		-- The book's "NEW" before the request (commit G).
+		local newBefore = table.clone(data.catalogNew)
+		local bookBefore = ProfileSchema.deepCopy(data.catalog)
+		local mutationsBefore = ProfileSchema.deepCopy(data.mutationCatalog)
 		if RemoteGuard.validate(RemoteSchemas[name], args) then
 			local a1, a2, a3, a4 = args[1], args[2], args[3], args[4]
-			if name == "Voyage_Send" then
+			if name == "Catalog_Seen" then
+				local ok, result = Catalog.seen(data, a1, items, config)
+				if ok then
+					catalogSeenCleared += result.cleared
+				end
+			elseif name == "Voyage_Send" then
 				if Departures.sendWithRules(data, a1, now, rng, config, items) then
 					-- A ship sails to its class's sea, never past the furthest
 					-- open one (owner, stage 3 plan, part 1, decision 2).
@@ -1101,6 +1124,61 @@ local function runSequence(seed: number)
 			end
 		end
 		check(`step {step} ({name})`)
+		-- "NEW" is set only with a new mark, cleared only by Catalog_Seen
+		-- of its section (commit G).
+		for rowKey in data.catalogNew do
+			if not newBefore[rowKey] then
+				local id, variant = string.match(rowKey, "^(.+)%.(%a+)$")
+				local resourceId = string.match(id :: string, "^mutation:(.+)$")
+				local was = if resourceId
+					then mutationsBefore[resourceId] and mutationsBefore[resourceId][variant]
+					else bookBefore[id] and bookBefore[id][variant]
+				local marked = if resourceId
+					then data.mutationCatalog[resourceId] and data.mutationCatalog[resourceId][variant]
+					else data.catalog[id] and data.catalog[id][variant]
+				Testkit.expectTrue(
+					not was and marked == true,
+					`seed {seed} step {step} ({name}): NEW {rowKey} with no new mark`
+				)
+			end
+		end
+		-- And the other way: every new mark (the start marks are there from
+		-- the start) has its NEW (review of G: a purchase at the shipyard).
+		for itemId, entry in data.catalog do
+			for _, variant in Catalog.VARIANTS do
+				local was = bookBefore[itemId] and bookBefore[itemId][variant]
+				if entry[variant] and not was then
+					local rowKey = Catalog.key(itemId, variant)
+					Testkit.expectTrue(
+						data.catalogNew[rowKey] == true,
+						`seed {seed} step {step} ({name}): NEW missing for a new mark {rowKey}`
+					)
+				end
+			end
+		end
+		for resourceId, entry in data.mutationCatalog do
+			for _, variant in { "gold", "rainbow" } do
+				local was = mutationsBefore[resourceId] and mutationsBefore[resourceId][variant]
+				if entry[variant] and not was then
+					Testkit.expectTrue(
+						data.catalogNew[Catalog.key(`mutation:{resourceId}`, variant)] == true,
+						`seed {seed} step {step} ({name}): NEW missing for a new mutation {resourceId}.{variant}`
+					)
+				end
+			end
+		end
+		for rowKey in newBefore do
+			if not data.catalogNew[rowKey] then
+				local id = string.match(rowKey, "^(.+)%.%a+$") :: string
+				local resourceId = string.match(id, "^mutation:(.+)$")
+				local inSection = name == "Catalog_Seen"
+					and (
+						(items[id] ~= nil and items[id].seaId == args[1])
+						or (resourceId ~= nil and config.seas[args[1]].resourceId == resourceId)
+					)
+				Testkit.expectTrue(inSection, `seed {seed} step {step} ({name}): NEW {rowKey} cleared`)
+			end
+		end
 		for shipId, before in wornAtSea do
 			local ship = data.ships[shipId]
 			if
@@ -1172,6 +1250,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(lockedEggs > 0, "no egg was refused as egg_locked")
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
+	Testkit.expectTrue(catalogSeenCleared > 0, "no Catalog_Seen cleared a NEW row")
 end)
 
 -- Owner's answer 5: random gate requests (garbage included) from two seas

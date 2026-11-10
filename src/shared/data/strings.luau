@@ -220,6 +220,29 @@ strings.items = {
 	mastIdle = "без паруса со скоростью не действует",
 }
 
+-- The item book (stage 3 plan, part 4, commit G).
+strings.catalog = {
+	title = "Каталог",
+	close = "Закрыть",
+	section = "%s · %d%% (%d из %d)",
+	book = "Вся книга: %d%%",
+	unknown = "???",
+	new = "NEW",
+	loot = "Добыча",
+	lootNone = "Мутаций ресурса пока не было",
+	mutation = { gold = "%s · золотые", rainbow = "%s · радужные" },
+	kinds = {
+		plank = "Доски",
+		mast = "Мачты",
+		sail = "Паруса",
+		engine = "Двигатели",
+		cannon = "Пушки",
+		crew = "Экипаж",
+		captain = "Капитаны",
+		pet = "Питомцы",
+	},
+}
+
 -- The tavern (stage 3 plan, commit 5.4).
 strings.tavern = {
 	title = "Таверна",
@@ -454,6 +477,8 @@ strings.goals = {
 	-- After the launch's last sea (its gate is closed): the cheapest level.
 	level_cargo = "Улучши груз · %s",
 	level_speed = "Улучши скорость · %s",
+	-- After the last sea, while the coins don't reach a level (commit G).
+	catalog = "Каталог: %s · %d%%",
 	actions = {
 		send = "Отправить",
 		claim = "Забрать",
@@ -463,6 +488,7 @@ strings.goals = {
 		gate = "Открыть",
 		fight = "В бой",
 		merge = "Слить",
+		open_catalog = "Каталог",
 	},
 }
 

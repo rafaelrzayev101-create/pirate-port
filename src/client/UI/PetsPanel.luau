@@ -1,8 +1,8 @@
 -- The pets window (stage 3 plan, answers 11-16, readings 3 and 5; commit
 -- 5.3): the bonus sums with the owner's caps, the slots -- what each wears
 -- with «Снять», an empty one, a closed one «с ворот N» -- and the hold's
--- pets with «Надеть» where Pets.bestSlot finds a slot. The menu button
--- shows from the first pet found.
+-- pets with «Надеть» where Pets.bestSlot finds a slot. Opened by «Питомцы»
+-- in «Инвентарь»'s header, shown from the first pet found (commit G).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -26,10 +26,9 @@ local make = Build.make
 local PetsPanel = {}
 
 local panel: Panel.PanelHandle
-local menuButton: TextButton?
 
--- Whether the player has ever found a pet (the catalog keeps it: the
--- button stays after every pet is sold).
+-- Whether the player has ever found a pet (the catalog keeps it, so the
+-- header button stays after every pet is sold).
 local function hasPets(data): boolean
 	for itemId in data.catalog or {} do
 		local def = items[itemId]
@@ -116,9 +115,6 @@ end
 
 function PetsPanel.refresh()
 	local data = State.data
-	if menuButton ~= nil then
-		menuButton.Visible = data ~= nil and hasPets(data)
-	end
 	if not panel.isOpen() or data == nil then
 		return
 	end
@@ -211,6 +207,8 @@ function PetsPanel.refresh()
 	end
 end
 
+PetsPanel.hasPets = hasPets
+
 function PetsPanel.open()
 	panel.open()
 	PetsPanel.refresh()
@@ -219,14 +217,6 @@ end
 
 function PetsPanel.init()
 	panel = Panel.create("Pets", Strings.pets.title, Strings.pets.close)
-	menuButton = Hud.addButton("Pets", Strings.pets.title, 4, function()
-		if panel.isOpen() then
-			panel.close()
-		else
-			PetsPanel.open()
-		end
-	end, Theme.icons.inventory);
-	(menuButton :: TextButton).Visible = false
 	State.onChanged(function()
 		PetsPanel.refresh()
 	end)

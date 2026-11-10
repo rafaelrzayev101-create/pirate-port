@@ -86,4 +86,9 @@ FtuePolicy.sea2Purchases = {
 -- sloop pays before 10:00; no egg does.
 FtuePolicy.sea3Purchases = { "rebuild" }
 
+-- From 10:00 to 15:00 (stage 3 plan, commit G), by the same rule and
+-- candidates: the scenario goes on to funnel step 12 and the book's sea-1
+-- section at 15:00. Re-derived on every run as the lists above.
+FtuePolicy.to15Purchases = { "rebuild", "speed", "speed", "speed", "speed", "cargo", "cargo", "cargo" }
+
 return FtuePolicy

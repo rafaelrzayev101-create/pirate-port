@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-10 22:49:42 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-11 01:12:37 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -17,10 +17,13 @@ gate 2 the frozen list below, each item when affordable, gate 3 first;
 crab when it opens (5:00 after the dock); merge 2 crab boards + boat 1's
 board into gold on boat 1. From gate 3 to 10:00 (stage 3): the second
 frozen list, the rebuild done at a boat's return; the early estimate
-(FtueEstimate) stops at gate 3 and shares only the sea-2 list.
+(FtueEstimate) stops at gate 3 and shares only the sea-2 list. From
+10:00 to 15:00 (commit G): the third frozen list by the same rule, the
+sea-2 boss fought once it opens and the power is enough.
 
 Frozen sea-2 list: speed -> board_boat2 -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> speed -> cargo -> cargo -> speed -> cargo -> cargo -> cargo -> cargo -> speed
 Gate 3 to 10:00, frozen list: rebuild (at a boat's return)
+10:00 to 15:00, frozen list: rebuild -> speed -> speed -> speed -> speed -> cargo -> cargo -> cargo
 
 Timing: first send 5s, claim 1s after return, first sale 5s after claim (the server's, config.ftue), later sales 5s after claim, hint -> action 15s, gate 3s, fight 4s.
 
@@ -32,10 +35,14 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | --- | --- | --- | --- |
 | ftueBoost | 4.17 | < 5 | PASS |
 | Frozen lists = re-derived on game modules (sea 2; gate 3 to 10:00) | identical; 8:59-10:00: rebuild | identical | PASS |
-| The first sloop (rebuild at a boat's return), median (p10 .. p90) | never (never .. never) | -- | info |
+| The first sloop (rebuild at a boat's return), median (p10 .. p90) | 10:00.0 (10:00.0 .. 10:00.0) | -- | info |
 | No egg bought before gate 3 (egg_s2_basic a candidate) or before 10:00 (egg_s3_basic) | none | none | PASS |
 | First-entry events of seas 2-3: given before 10:00 / gates 2 and 3 marked both (players) | 0 / 300 of 300 | 0 / all | PASS |
 | Bosses of seas 2-7 open before 10:00 (players) | 0 of 300 | 0 | PASS |
+| Frozen list 10:00 to 15:00 = re-derived (commit G) | rebuild -> speed -> speed -> speed -> speed -> cargo -> cargo -> cargo | identical | PASS |
+| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | 7 of 74, 9.5% (7 .. 7) | about 10% (SPEC_ENGAGEMENT §2) | info |
+| The whole book at 15:00, median (p10 .. p90) | 0.84% (0.84 .. 0.94), 300 players | -- | info |
+| The sea-2 boss by 15:00: opened at 11:00.0 / beaten (players), the win's minute; effective power at 15:00 vs its requirement, median (p10 .. p90) | 300 / 0 of 300, none; 5 (5 .. 10) vs 80 | -- | info |
 | Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.48% vs 5.6%; sea 3 2.13% vs 3.3% (on the sloop, 84% of the fleet's coins) | below | PASS |
 | Crab requirement vs the least fleet power at the first try | 3 vs 5 (300 of 300 players got there) | requirement <= least power, every player | PASS |
 | Gate 2, median (p10 .. p90) | 3:01.0 (3:01.0 .. 3:01.0) | 3:00 +/- 20s | PASS |

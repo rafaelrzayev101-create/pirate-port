@@ -17,6 +17,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ProfileStore = require(ServerScriptService:WaitForChild("ServerPackages"):WaitForChild("ProfileStore"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ProfileSchema = require(Shared.logic.ProfileSchema)
+local Catalog = require(Shared.logic.Catalog)
+local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
 local Remotes = require(script.Parent.Remotes)
 
@@ -117,6 +119,8 @@ local function onPlayerAdded(player: Player)
 		player:Kick(Strings.kick.newerVersion)
 		return
 	end
+	-- The book's start marks (commit G): new and old profiles alike.
+	Catalog.startMarks(profile.Data, config)
 
 	profile.OnSessionEnd:Connect(function()
 		profiles[player] = nil
@@ -228,6 +232,7 @@ function PlayerData.resetForStudio(player: Player)
 	end
 	profile.Data = ProfileSchema.template()
 	profile.Data.offers.firstJoinAt = os.time()
+	Catalog.startMarks(profile.Data, config)
 	pendingEvents[player] = nil
 	for _, listener in resetListeners do
 		listener(player, profile.Data)

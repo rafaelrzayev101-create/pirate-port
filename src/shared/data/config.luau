@@ -376,6 +376,17 @@ config.seas = {
 	},
 }
 
+-- The item book (stage 3 plan, part 4, commit G; owner's answers 9-11):
+-- its kinds in order inside a section; the start marks, the boat's own gear
+-- of sea 1 (in the book from the first minute, no copies, no "NEW"); the
+-- rows not in the book (the radiant pine: at most 7 copies, so its rainbow
+-- would promise a find there is none of -- GAME_DESIGN §7).
+config.catalog = {
+	kindOrder = { "plank", "mast", "sail", "engine", "cannon", "crew", "captain", "pet" },
+	startMarks = { "mast_spruce", "sail_burlap", "cannon_bronze", "crew_sailor" },
+	hidden = { plank_pine = { rainbow = true } },
+}
+
 -- The last sea of the launch (CLAUDE.md: seas 1-7 now, 8-10 come with
 -- updates). The gate beyond it is closed: Gate_Unlock refuses it, the
 -- port shows it shut with its name and "в обновлении", and after this
@@ -449,6 +460,9 @@ config.seaEvents = {
 config.ftue = {
 	boost = 4.17,
 	autoSellDelaySeconds = 5,
+	-- Funnel step 12 `reached_min_15` (SPEC_ENGAGEMENT §2): logged once at
+	-- this much play, apart from steps 1-10 (step 11 comes with stage 5).
+	reachedMin15Seconds = 15 * 60,
 	-- Cargo/speed level buttons stay hidden (and the server refuses them)
 	-- until this sea is open, so the first minutes show one goal and the
 	-- ftueBoost calibration holds (owner decision, stage 2 plan).

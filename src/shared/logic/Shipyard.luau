@@ -25,6 +25,7 @@ local CostCurve = require("./CostCurve")
 local Economy = require("./Economy")
 local Ships = require("./Ships")
 local Slots = require("./Slots")
+local Catalog = require("./Catalog")
 
 local Shipyard = {}
 
@@ -97,16 +98,6 @@ function Shipyard.goodsPrice(goods, data, cfg): number
 	return math.floor(goods.priceEggs * Economy.eggPrice(data.seaUnlocked, "basic", cfg) + 0.5)
 end
 
-local function markCatalog(data, itemId: string, variant: string)
-	local entry = data.catalog[itemId]
-	if entry == nil then
-		entry = { normal = false, gold = false, rainbow = false }
-		data.catalog[itemId] = entry
-	end
-	entry[variant] = true
-end
-Shipyard.markCatalog = markCatalog
-
 function Shipyard.buyGoods(data, goodsId: string, cfg, itemDefs): (boolean, any, boolean?)
 	local goods = cfg.shipyard.goods[goodsId]
 	if goods == nil then
@@ -128,7 +119,8 @@ function Shipyard.buyGoods(data, goodsId: string, cfg, itemDefs): (boolean, any,
 	data.coins -= price
 	data.shipyard[rule.counter] = Shipyard.bought(data, def.kind) + 1
 	data.ships[shipId :: string].equipped[slotId :: string] = { id = goods.itemId, variant = "normal" }
-	markCatalog(data, goods.itemId, "normal")
+	-- The book's mark and its "NEW", as every copy's (commit G).
+	Catalog.mark(data, goods.itemId, "normal")
 	return true, { shipId = shipId, slotId = slotId, itemId = goods.itemId, price = price }
 end
 

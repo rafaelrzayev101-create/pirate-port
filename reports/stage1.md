@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-10 22:48:39 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-11 01:08:38 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -308,6 +308,53 @@ Two engines worn on the fleet, minutes after gate 7: median 83.9 (p10 .. p90 33.
 The tavern takes a median 0.2% (p10 .. p90 0.0 .. 1.2) of the coins spent in seas 4-7; captains bought there: median 4 (p10 .. p90 2 .. 6) (info).
 
 First boss wins the captains' skills decided: sea 5: 1 of 200; sea 6: 0 of 200; sea 7: 0 of 197 (info).
+
+### The item book's thresholds (stage 3 commit G; info)
+
+(a) The measure of question 11: basic eggs of sea n to bring sea n's section to each threshold -- eggs only, luck 1, the golden drop, merging whenever it can (3 normal -> gold, 5 gold -> rainbow); the rows no basic egg holds (the pine) and sea 1's start marks found from the start (the shipyard's engine of sea 7 is in the basic egg's pool and counted by eggs); no pity. 200 runs a sea: eggs, median (p10 .. p90), and the same in hours of the sea's reference income (eggs x the basic egg's price / the income a minute / 60).
+
+| Section | Rows | 25% | 50% | 75% | 100% |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 74 | 39 (31 .. 50) eggs; 0.2 h (0.2 .. 0.3) | 244 (196 .. 290) eggs; 1.4 h (1.1 .. 1.6) | 2371 (1915 .. 2886) eggs; 13 h (11 .. 16) | 73363 (59483 .. 95077) eggs; 408 h (330 .. 528) |
+| 2 | 108 | 67 (53 .. 87) eggs; 0.4 h (0.3 .. 0.5) | 399 (343 .. 478) eggs; 2.2 h (1.9 .. 2.7) | 3600 (2939 .. 4324) eggs; 20 h (16 .. 24) | 116188 (98019 .. 143344) eggs; 645 h (545 .. 796) |
+| 3 | 126 | 82 (68 .. 98) eggs; 0.5 h (0.4 .. 0.5) | 475 (390 .. 551) eggs; 2.6 h (2.2 .. 3.1) | 4363 (3655 .. 5225) eggs; 24 h (20 .. 29) | 139632 (118440 .. 168080) eggs; 776 h (658 .. 934) |
+| 4 | 144 | 91 (72 .. 111) eggs; 0.5 h (0.4 .. 0.6) | 535 (456 .. 615) eggs; 3.0 h (2.5 .. 3.4) | 4813 (4208 .. 5934) eggs; 27 h (23 .. 33) | 163664 (132615 .. 189322) eggs; 909 h (737 .. 1052) |
+| 5 | 162 | 108 (88 .. 127) eggs; 0.6 h (0.5 .. 0.7) | 605 (527 .. 695) eggs; 3.4 h (2.9 .. 3.9) | 5511 (4780 .. 6433) eggs; 31 h (27 .. 36) | 183201 (155310 .. 221882) eggs; 1018 h (863 .. 1233) |
+| 6 | 162 | 105 (90 .. 129) eggs; 0.6 h (0.5 .. 0.7) | 598 (529 .. 703) eggs; 3.3 h (2.9 .. 3.9) | 5486 (4795 .. 6517) eggs; 30 h (27 .. 36) | 183543 (155596 .. 227723) eggs; 1020 h (864 .. 1265) |
+| 7 | 180 | 115 (98 .. 138) eggs; 0.6 h (0.5 .. 0.8) | 667 (587 .. 775) eggs; 3.7 h (3.3 .. 4.3) | 6117 (5115 .. 7135) eggs; 34 h (28 .. 40) | 209620 (181364 .. 253520) eggs; 1165 h (1008 .. 1408) |
+
+(b) At the reference: the trajectories that reach each threshold, the minute and the eggs of that sea opened by then.
+
+| Section | Threshold | Reached | Minute of play, median (p10 .. p90) | Eggs of the sea opened by then, median (p10 .. p90) |
+| --- | --- | --- | --- | --- |
+| 1 | 25% | 0 of 200 | -- | -- |
+| 1 | 50% | 0 of 200 | -- | -- |
+| 1 | 75% | 0 of 200 | -- | -- |
+| 1 | 100% | 0 of 200 | -- | -- |
+| 2 | 25% | 0 of 200 | -- | -- |
+| 2 | 50% | 0 of 200 | -- | -- |
+| 2 | 75% | 0 of 200 | -- | -- |
+| 2 | 100% | 0 of 200 | -- | -- |
+| 3 | 25% | 0 of 200 | -- | -- |
+| 3 | 50% | 0 of 200 | -- | -- |
+| 3 | 75% | 0 of 200 | -- | -- |
+| 3 | 100% | 0 of 200 | -- | -- |
+| 4 | 25% | 0 of 200 | -- | -- |
+| 4 | 50% | 0 of 200 | -- | -- |
+| 4 | 75% | 0 of 200 | -- | -- |
+| 4 | 100% | 0 of 200 | -- | -- |
+| 5 | 25% | 0 of 200 | -- | -- |
+| 5 | 50% | 0 of 200 | -- | -- |
+| 5 | 75% | 0 of 200 | -- | -- |
+| 5 | 100% | 0 of 200 | -- | -- |
+| 6 | 25% | 1 of 200 | 200.5 (200.5 .. 200.5) | 103 (103 .. 103) |
+| 6 | 50% | 0 of 200 | -- | -- |
+| 6 | 75% | 0 of 200 | -- | -- |
+| 6 | 100% | 0 of 200 | -- | -- |
+| 7 | 25% | 47 of 200 | 291.0 (251.1 .. 351.0) | 107 (92 .. 136) |
+| 7 | 50% | 0 of 200 | -- | -- |
+| 7 | 75% | 0 of 200 | -- | -- |
+| 7 | 100% | 0 of 200 | -- | -- |
 
 ### The warehouse by the furthest sea (commit F, checked)
 

@@ -16,6 +16,7 @@ local GoalBar = require(script.Parent.GoalBar)
 local Arrow = require(script.Parent.Arrow)
 local Juice = require(script.Parent.Juice)
 local ShipyardShop = require(script.Parent.ShipyardShop)
+local CatalogPanel = require(script.Parent.CatalogPanel)
 
 local Goals = {}
 
@@ -70,6 +71,9 @@ local ACTIONS = {
 	merge = function(args)
 		State.send("Item_Merge", args[1], args[2])
 	end,
+	open_catalog = function(args)
+		CatalogPanel.open(args[1])
+	end,
 }
 
 local function goalText(goal, data): string
@@ -88,6 +92,8 @@ local function goalText(goal, data): string
 	elseif goal.id == "level" then
 		local name = Strings.shipClassesLower[goal.classId] or Strings.shipClasses[goal.classId] or ""
 		return string.format(texts[if goal.track == "speed" then "level_speed" else "level_cargo"], name)
+	elseif goal.id == "catalog" then
+		return string.format(texts.catalog, Strings.seaNames[goal.seaId] or "", math.floor((goal.progress or 0) * 100))
 	elseif goal.id == "save_for_rebuild" then
 		local key = if goal.waiting then "save_for_rebuild_waiting" else goal.id
 		return string.format(texts[key], Strings.shipClassesLower[goal.classId] or "")

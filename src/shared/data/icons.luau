@@ -8,4 +8,5 @@ return {
 	eggs = "",
 	inventory = "",
 	coin = "",
+	catalog = "",
 }

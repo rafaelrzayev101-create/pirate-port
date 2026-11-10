@@ -15,6 +15,7 @@
 -- is an ordinary game one ("ship at sea", "warehouse full").
 
 local Captains = require("./Captains")
+local Catalog = require("./Catalog")
 local CostCurve = require("./CostCurve")
 local Pets = require("./Pets")
 local ProfileSchema = require("./ProfileSchema")
@@ -318,6 +319,8 @@ function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boo
 		entry.units += moved
 	end
 	voyage.cargo -= moved
+	-- The book's «Добыча» block (commit G): a mutation seen is marked.
+	local mutationNew = mutation ~= nil and Catalog.markMutation(data, resourceId, mutation)
 	local firstUnload = voyage.unloadStarted ~= true
 	voyage.unloadStarted = true
 	local event = voyage.event
@@ -333,6 +336,7 @@ function Ships.claim(data, shipId: string, now: number, cfg): (boolean, any, boo
 			moved = moved,
 			remaining = voyage.cargo,
 			mutation = mutation,
+			mutationNew = mutationNew,
 			event = event,
 			firstUnload = firstUnload,
 		}

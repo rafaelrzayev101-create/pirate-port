@@ -69,11 +69,16 @@ local Shipyard = require("../../src/shared/logic/Shipyard")
 local Pets = require("../../src/shared/logic/Pets")
 local Captains = require("../../src/shared/logic/Captains")
 local Tavern = require("../../src/shared/logic/Tavern")
+local Catalog = require("../../src/shared/logic/Catalog")
 local Slots = require("../../src/shared/logic/Slots")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
 
 local ReferenceModel = {}
+
+-- The book's section thresholds the report follows (commit G; their
+-- rewards come with commit H).
+ReferenceModel.CATALOG_THRESHOLDS = { 0.25, 0.5, 0.75, 1 }
 
 -- The scenario's gate 2 (3:01, reports/stage2_ftue.md): the reference's
 -- sea 1 runs longer without ftueBoost, so clocks the game sets from the
@@ -500,6 +505,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	data.ships = {}
 	data.docks = 1
 	data.flags.ftueBoostEnded = true
+	-- The book (commit G): the start marks, as every profile load gives.
+	Catalog.startMarks(data, cfg)
 	local function levels(class: string)
 		if not opts.resetLevelsPerSea then
 			return shared
@@ -549,6 +556,10 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- worn items give (1 - income without items / income with them).
 		eggsOpened = 0,
 		eggsOpenedBySea = {},
+		-- Eggs opened by the egg's sea, and the book's thresholds reached
+		-- by section: { [threshold] = { minute, eggs } } (commit G).
+		eggsOpenedByEggSea = {},
+		catalogThresholds = {},
 		-- Hold copies «Надеть» or a merge would still take at a gate (the
 		-- model's own check: 0 when every find is handled).
 		missedAtGate = 0,
@@ -608,11 +619,56 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	-- changes of what is worn and of classes, for the egg's cached
 	-- expectation.
 	local equipVersion = 0
+	-- The book's sections (commit G): counted rows found, by section, and
+	-- the thresholds' minutes with the eggs of the sea opened by then.
+	local bookTotal, bookFound, bookCounted = {}, {}, {}
+	for seaId = 1, cfg.launchLastSea do
+		local found, total = Catalog.progress(data, seaId, itemDefs, cfg)
+		bookTotal[seaId], bookFound[seaId] = total, found
+		result.catalogThresholds[seaId] = {}
+	end
+	for itemId, entry in data.catalog do
+		for _, variant in Items.VARIANTS do
+			if entry[variant] then
+				bookCounted[`{itemId}.{variant}`] = true
+			end
+		end
+	end
+	local function noteBook(itemId: string)
+		local def = itemDefs[itemId]
+		local seaId = def and def.seaId
+		local entry = data.catalog[itemId]
+		if entry == nil or bookTotal[seaId] == nil then
+			return
+		end
+		for _, variant in Items.VARIANTS do
+			local rowKey = `{itemId}.{variant}`
+			if entry[variant] and not bookCounted[rowKey] then
+				bookCounted[rowKey] = true
+				if Catalog.counted(def, variant, cfg) then
+					bookFound[seaId] += 1
+					local share = bookFound[seaId] / bookTotal[seaId]
+					for _, threshold in ReferenceModel.CATALOG_THRESHOLDS do
+						local marks = result.catalogThresholds[seaId]
+						if share >= threshold - 1e-9 and marks[threshold] == nil then
+							marks[threshold] = { minute = t / 60, eggs = result.eggsOpenedByEggSea[seaId] or 0 }
+						end
+					end
+				end
+			end
+		end
+	end
 	-- Finds left in the hold that rank for a slot (Items.slotFor): their
 	-- replacement waits for a ship at sea to dock.
 	local waiting: { [string]: boolean } = {}
 	local function mergeAndEquip(itemId: string)
+		noteBook(itemId)
 		local changed, touched, rainbows = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs, t)
+		noteBook(itemId)
+		-- What a replacement sent back may merge where it lands too.
+		for id in touched do
+			noteBook(id)
+		end
 		if changed then
 			equipVersion += 1
 		end
@@ -669,6 +725,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			result.eggsOpened += 1
 			local m = data.seaUnlocked
 			result.eggsOpenedBySea[m] = (result.eggsOpenedBySea[m] or 0) + 1
+			result.eggsOpenedByEggSea[egg.seaId] = (result.eggsOpenedByEggSea[egg.seaId] or 0) + 1
 			mergeAndEquip(rolled.itemId)
 		end
 	end
@@ -1197,7 +1254,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			elseif best.kind == "shopEngine" then
 				best.arg.ship.equipped[best.arg.slotId] = { id = "engine_s7_common", variant = "normal" }
 				data.shipyard.enginesBought = Shipyard.bought(data, "engine") + 1
-				Shipyard.markCatalog(data, "engine_s7_common", "normal")
+				Catalog.mark(data, "engine_s7_common", "normal")
+				noteBook("engine_s7_common")
 				result.enginesBoughtAtShipyard += 1
 				equipVersion += 1
 				note("shipyard engine")
@@ -1418,6 +1476,7 @@ function ReferenceModel.run(opts: Options): {
 			income = result.income,
 			eggsOpened = result.eggsOpened,
 			eggsOpenedBySea = result.eggsOpenedBySea,
+			catalogThresholds = result.catalogThresholds,
 			bossValue = result.bossValue,
 			bossWinMinute = result.bossWinMinute,
 			bossWonByDamage = result.bossWonByDamage,
