@@ -64,6 +64,20 @@ function Ships.atDock(ship: { voyage: any }, now: number): boolean
 	return Ships.state(ship, now) ~= "AtSea"
 end
 
+-- Whether the ship wears an engine (seas 7+, stage 3 plan, part 5): it
+-- leaves again by itself once a claim has unloaded it (owner's answer 16,
+-- Departures.afterClaim), and on stage 4 its speed won't depend on the
+-- wind and storms.
+function Ships.hasEngine(ship, itemDefs: { [string]: ItemDef }): boolean
+	for _, equipped in ship.equipped do
+		local def = itemDefs[equipped.id]
+		if def ~= nil and def.kind == "engine" then
+			return true
+		end
+	end
+	return false
+end
+
 -- A merge tier's multiplier (normal x1, gold x3, rainbow x20), for both an
 -- item's power and its effect's value.
 local function tierMultiplier(variant: string, cfg): number

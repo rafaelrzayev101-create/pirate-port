@@ -40,6 +40,11 @@
 --      lost, and departuresLeft equals an independent count of the
 --      aurora's departures spent; seas past the launch's last one never
 --      open (commit A, own test);
+--  10. the engine's autosend (commit 5.6, own test): in sea 7 with ships of
+--      the line, a claim that unloads a ship with an engine sends it again
+--      at once, one with cargo left waits, one without an engine stays at
+--      its dock; every departure is counted, every unit carried is unloaded
+--      or still on board, coins stay whole and non-negative;
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity (Ships.capacity).
 
@@ -112,8 +117,9 @@ items.crew_cook_test = {
 }
 local SPEED_TEST_ITEMS = { "sail_fast_test", "mast_fast_test", "crew_nav_test" }
 -- Auto-sell (stage 3 plan, part 4, decision 2) needs repeats of one common
--- with no slot: a test engine (no class has engine slots yet; they come
--- with their mechanic) from a test egg whose every rarity holds only it.
+-- with no slot: a test engine (the boats of these sequences have no engine
+-- slot -- it comes with sea 7's class) from a test egg whose every rarity
+-- holds only it.
 items.engine_test = {
 	id = "engine_test",
 	kind = "engine",
@@ -821,6 +827,9 @@ local function runSequence(seed: number)
 			elseif name == "Voyage_Claim" then
 				local ok, result = Ships.claim(data, a1, now, config)
 				if ok then
+					-- As VoyageService: a ship with an engine leaves again once
+					-- unloaded (commit 5.6; no boat has an engine slot here).
+					Departures.afterClaim(data, a1, now, rng, config, items)
 					if data.stats.sales == 0 and firstSaleAt == nil then
 						firstSaleAt = now + config.ftue.autoSellDelaySeconds
 					end
@@ -1226,6 +1235,135 @@ t:test("random play to sea 7: each first-entry event once, the aurora's departur
 	Testkit.expectTrue(reachedLast > 0, "no run reached sea 7")
 	Testkit.expectTrue(auroraGrants > 0, "no aurora was granted")
 	Testkit.expectTrue(boostedSends > 0, "the aurora never covered a departure")
+end)
+
+-- Commit 5.6: random play in sea 7 with three ships of the line, two of
+-- them with an engine, requests through RemoteGuard (garbage too), a near
+-- full warehouse (claims that leave cargo on board), rejoins with the send
+-- on leave, real event rolls (chests and mutations).
+t:test("random engine play in sea 7: an unloaded ship with an engine sails again, cargo and coins kept", function()
+	math.randomseed(56)
+	local playRng = {
+		NextNumber = function(_self)
+			return math.random()
+		end,
+	}
+	local SHIPS = { "ship_1", "ship_2", "ship_3", "ship_9" }
+	local autoSends, partialWithEngine, autoAfterChest, refits = 0, 0, 0, 0
+	for seed = 1, 30 do
+		local data = ProfileSchema.template()
+		data.seaUnlocked = 7
+		data.stats.playSeconds = QUIET_UNTIL
+		data.stats.voyages = 1
+		data.docks = 3
+		for _, shipId in { "ship_1", "ship_2", "ship_3" } do
+			data.ships[shipId] = { class = "ship_of_the_line", equipped = {}, crew = {} }
+		end
+		data.upgrades.ship_of_the_line = { cargo = 0, speed = 0 }
+		data.ships.ship_1.equipped.engine_1 = { id = "engine_s7_common", variant = "normal" }
+		data.ships.ship_2.equipped.engine_1 = { id = "engine_s7_common", variant = "normal" }
+		Items.add(data, "engine_s7_common", "normal")
+		local capacity = Ships.capacity(data.seaUnlocked, config)
+		local now = T0
+		local sends, carried, unloaded = data.stats.voyages, 0, 0
+		local function sentNow(shipId: string)
+			sends += 1
+			carried += data.ships[shipId].voyage.cargo
+		end
+		for step = 1, 150 do
+			now += math.random(0, 2400)
+			data.stats.playSeconds += 60
+			local where = `seed {seed} step {step}`
+			local roll = math.random()
+			if roll < 0.25 then
+				local args = table.pack(maybe(pick(SHIPS)))
+				if RemoteGuard.validate(RemoteSchemas.Voyage_Send, args) then
+					if Departures.sendWithRules(data, args[1], now, playRng, config, items) then
+						sentNow(args[1])
+					end
+				end
+			elseif roll < 0.6 then
+				local args = table.pack(maybe(pick(SHIPS)))
+				if RemoteGuard.validate(RemoteSchemas.Voyage_Claim, args) then
+					local shipId = args[1]
+					-- As VoyageService: the claim, the engine's departure in the
+					-- same update, then the chest.
+					local ok, result = Ships.claim(data, shipId, now, config)
+					if ok then
+						unloaded += result.moved
+						local sent = Departures.afterClaim(data, shipId, now, playRng, config, items)
+						local ship = data.ships[shipId]
+						local engine = Ships.hasEngine(ship, items)
+						if result.remaining > 0 then
+							Testkit.expectEqual(Ships.state(ship, now), "Ready", `{where}: cargo left on board waits`)
+							Testkit.expectTrue(not sent, `{where}: sailed with cargo on board`)
+							partialWithEngine += if engine then 1 else 0
+						elseif engine then
+							Testkit.expectTrue(sent, `{where}: an unloaded ship with an engine stayed`)
+							Testkit.expectEqual(Ships.state(ship, now), "AtSea", `{where}: autosend state`)
+							Testkit.expectEqual(ship.voyage.departedAt, now, `{where}: autosend time`)
+							sentNow(shipId)
+							autoSends += 1
+						else
+							Testkit.expectTrue(not sent, `{where}: a ship without an engine sailed by itself`)
+							Testkit.expectEqual(Ships.state(ship, now), "Idle", `{where}: no engine waits at its dock`)
+						end
+						local chests = VoyageRewards.afterClaim(data, result, playRng, config)
+						autoAfterChest += if sent and #chests > 0 then 1 else 0
+						for _, chest in chests do
+							local ctx =
+								{ rng = playRng, cfg = config, eggs = eggs, items = items, now = now, seaId = 7 }
+							Rewards.grant(data, chest.reward, ctx)
+						end
+					end
+				end
+			elseif roll < 0.75 then
+				local args =
+					table.pack(maybe("fur"), maybe(if math.random() < 0.5 then "all" else math.random(1, 5000)))
+				if RemoteGuard.validate(RemoteSchemas.Warehouse_Sell, args) then
+					Warehouse.sellOnMarket(data, 0, args[1], args[2], now, config)
+				end
+			elseif roll < 0.85 then
+				-- The engine off or on at a ship's dock (back with its cargo
+				-- too, commit 5.6a).
+				local shipId = maybe(pick(SHIPS))
+				if math.random() < 0.5 then
+					local args = table.pack(shipId, maybe("engine_1"))
+					if RemoteGuard.validate(RemoteSchemas.Ship_Unequip, args) then
+						refits += if Items.unequip(data, args[1], args[2], config, now) then 1 else 0
+					end
+				else
+					local args = table.pack(shipId, maybe("engine_1"), maybe("engine_s7_common"), maybe("normal"))
+					if RemoteGuard.validate(RemoteSchemas.Ship_Equip, args) then
+						refits += if Items.equip(data, args[1], args[2], args[3], args[4], config, items, now)
+							then 1
+							else 0
+					end
+				end
+			elseif roll < 0.93 then
+				-- A near full warehouse: the next claims leave cargo on board.
+				local entry = Ships.warehouseEntry(data, "fur")
+				entry.units = math.max(0, capacity - math.random(0, 6000) - entry.goldUnits - entry.rainbowUnits)
+			else
+				for _, shipId in Departures.beforeRelease(data, now, playRng, config, items) do
+					sentNow(shipId)
+				end
+				local _, rejoined = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+				data = rejoined
+			end
+			local onBoard = 0
+			for _, ship in data.ships do
+				onBoard += if ship.voyage then ship.voyage.cargo else 0
+			end
+			Testkit.expectEqual(data.stats.voyages, sends, `{where}: every departure counted`)
+			Testkit.expectEqual(carried, unloaded + onBoard, `{where}: every unit carried unloaded or on board`)
+			Testkit.expectTrue(data.coins >= 0 and data.coins % 1 == 0, `{where}: coins {data.coins}`)
+		end
+	end
+	Testkit.expectTrue(autoSends > 0, "no ship sailed by itself")
+	Testkit.expectTrue(partialWithEngine > 0, "no ship with an engine was left with cargo on board")
+	Testkit.expectTrue(autoAfterChest > 0, "no ship sailed by itself after a chest")
+	Testkit.expectTrue(refits > 0, "no engine went on or off")
 end)
 
 -- Commit E: random fights at a sea's boss with rejoins and clocks moving

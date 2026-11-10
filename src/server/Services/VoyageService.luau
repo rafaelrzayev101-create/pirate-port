@@ -43,6 +43,26 @@ local function refused(player: Player, reason: string)
 	PlayerData.pushEvent(player, { kind = "refused", reason = reason })
 end
 
+-- What every departure tells: the plot's boats (unless the caller has just
+-- synced them), the event for the client, the hint of the rolled event
+-- (never the event itself), the listeners.
+local function announceSent(player: Player, shipId: string, result, plotSynced: boolean?)
+	forcedEvents[player] = nil
+	if not plotSynced then
+		PlotService.syncPlot(player)
+	end
+	PlayerData.pushEvent(player, { kind = "voyage_sent", shipId = shipId, seaId = result.seaId })
+	local data = PlayerData.get(player)
+	local voyage = data and data.ships[shipId].voyage
+	local hint = VoyageEvents.hintFor(voyage and voyage.event)
+	if hint ~= nil then
+		PlayerData.pushEvent(player, { kind = "voyage_hint", shipId = shipId, hint = hint })
+	end
+	for _, listener in sentListeners do
+		task.spawn(listener, player, result)
+	end
+end
+
 local function send(player: Player, shipId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
 		-- A Studio test event wins; otherwise the quiet first minutes.
@@ -57,25 +77,23 @@ local function send(player: Player, shipId: string): (boolean, string?, boolean?
 		end
 		return false, result, invalid
 	end
-	forcedEvents[player] = nil
-	PlotService.syncPlot(player)
-	PlayerData.pushEvent(player, { kind = "voyage_sent", shipId = shipId, seaId = result.seaId })
-	-- A hint of the rolled event, never the event itself.
-	local data = PlayerData.get(player)
-	local voyage = data and data.ships[shipId].voyage
-	local hint = VoyageEvents.hintFor(voyage and voyage.event)
-	if hint ~= nil then
-		PlayerData.pushEvent(player, { kind = "voyage_hint", shipId = shipId, hint = hint })
-	end
-	for _, listener in sentListeners do
-		task.spawn(listener, player, result)
-	end
+	announceSent(player, shipId, result)
 	return true
 end
 
 local function claim(player: Player, shipId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return Ships.claim(data, shipId, os.time(), config)
+		local now = os.time()
+		local claimed, detail, bad = Ships.claim(data, shipId, now, config)
+		if claimed then
+			-- A ship with an engine leaves again once unloaded (owner's
+			-- answer 16; Departures.afterClaim), in this same update.
+			local sent, departed = Departures.afterClaim(data, shipId, now, rng, config, items, forcedEvents[player])
+			if sent then
+				detail.autoSent = departed
+			end
+		end
+		return claimed, detail, bad
 	end)
 	if ok == nil then
 		return false, "not_loaded"
@@ -110,6 +128,10 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 	end
 	for _, listener in claimedListeners do
 		task.spawn(listener, player, result)
+	end
+	-- After the crates and the chest: the engine's departure.
+	if result.autoSent ~= nil then
+		announceSent(player, shipId, result.autoSent, true)
 	end
 	return true
 end

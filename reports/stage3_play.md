@@ -605,3 +605,35 @@ call the changed functions -- `rebuild_button.lua`, `ftue_driver.lua`,
 commit (they reset or replay the Studio profile).
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 5, commit 5.6: an engine sends its ship again
+
+2026-11-10, Studio through MCP (window 666x374).
+`python3 tools/play/run_autosend_check.py` brings the Studio profile to
+sea 7 with the Studio-only Dev remotes (coins, gates 4-7, ship 1 rebuilt
+into a ship of the line), puts three rainbow mythic sails of sea 7 on it
+(a voyage of 68 s instead of an hour) and an engine. When ship 1 is back
+from an earlier run, the engine comes off at the dock, the HUD's «Забрать
+груз» claims it (it stays) and the engine goes on again: a ship with an
+engine with no voyage. Then the HUD's «Отправить» sends it, and once it
+is back the HUD's «Забрать груз» claims it. The profile stays at sea 7
+for the checks of pets, the tavern and the forge. The billboard's box is
+its layout's (150 x 46, the label 0.55 of it): a billboard off the
+screen has no AbsoluteSize.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the profile at sea 7, ship 1 a ship of the line with an engine | ship_of_the_line, sea 7, engine 1, AtSea | PASS |
+| a ship with an engine with no voyage: «Отправить» on the HUD | state Idle, engine 1, visible true, 132x52 | PASS |
+| «Отправить» sends it; at sea: «Авто · в море N с» over the ship | state AtSea; «Авто · в море 66 с», 22 px, 1 line(s), 150x25 | PASS |
+| back: «Груз! · авто» over the ship | «Груз! · авто», 25 px, 1 line(s), 150x25 | PASS |
+| «Забрать груз» on the HUD: the ship with an engine is at sea again, by itself | button visible true (132x52); state AtSea, departed 1794310986 (claimed at about 1794310986), voyage 67.7 s | PASS |
+| the cargo comes before the departure | events of ship 1: cargo,voyage_sent; refusals: none | PASS |
+
+Earlier runs of the check sent and claimed by remotes, and the first one
+measured the labels as 0x0 (the billboard was off the screen); the
+check now presses the HUD's buttons and takes the box from the layout.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+For the owner (3D): the ship with an engine starts leaving its dock at
+the moment of the claim, while the crates are still rolling.

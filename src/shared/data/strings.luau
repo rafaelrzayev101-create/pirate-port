@@ -83,6 +83,10 @@ strings.voyage = {
 	claim = "Забрать груз",
 	atSea = "В море · %d с",
 	ready = "Груз!",
+	-- A ship with an engine (stage 3 plan, commit 5.6): it leaves again by
+	-- itself after the claim.
+	atSeaAuto = "Авто · в море %d с",
+	readyAuto = "Груз! · авто",
 	cargoPopup = "+%d %s",
 	warehouse = "Склад",
 	warehouseLine = "%s: %d / %d",

@@ -14,6 +14,7 @@ local Ships = require(Shared.logic.Ships)
 local Parts = require(Shared.util.Parts)
 local WorldSlots = require(Shared.logic.WorldSlots)
 local worldSlots = require(Shared.data.worldSlots)
+local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
@@ -158,11 +159,15 @@ local function updateOwnBoats(now: number)
 			if state == "AtSea" then
 				local voyage = ship.voyage
 				local left = math.max(0, Ships.readyAt(voyage) - now)
-				board.label.Text = string.format(Strings.voyage.atSea, math.ceil(left))
+				local auto = Ships.hasEngine(ship, items)
+				board.label.Text =
+					string.format(if auto then Strings.voyage.atSeaAuto else Strings.voyage.atSea, math.ceil(left))
 				board.label.TextColor3 = Theme.text
 				board.fill.Size = UDim2.fromScale(math.clamp(1 - left / voyage.duration, 0, 1), 1)
 			elseif state == "Ready" then
-				board.label.Text = Strings.voyage.ready
+				board.label.Text = if Ships.hasEngine(ship, items)
+					then Strings.voyage.readyAuto
+					else Strings.voyage.ready
 				board.label.TextColor3 = Theme.gold
 				board.fill.Size = UDim2.fromScale(1, 1)
 			end
