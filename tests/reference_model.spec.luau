@@ -576,14 +576,14 @@ t:test("a find that would raise the power and waits for the ship at sea holds ba
 	Testkit.expectEqual(ReferenceModel.waitingRaisesPower(data, {}, config, items), false)
 end)
 
-local function bossRun(trials: number, lastSea: number)
+local function bossRun(trials: number, lastSea: number, seedBase: number?)
 	return ReferenceModel.run({
 		costFn = function(level, seaIndex)
 			return CostCurve.upgradePrice(level, seaIndex, config.costCurve)
 		end,
 		resetLevelsPerSea = true,
 		canPurchase = true,
-		seedBase = 222,
+		seedBase = seedBase or 222,
 		trials = trials,
 		lastSea = lastSea,
 		cfg = config,
@@ -656,7 +656,13 @@ local function insideItsSea(trajectory): boolean
 end
 
 t:test("the reference marks the sea and minute of its first rainbow merge, or neither", function()
-	local run = bossRun(20, 7)
+	-- With pets and captains in the pools (commits 5.3-5.4) a rainbow by
+	-- sea 7 comes to about one trajectory in ten (RunAll: about 20 of 200),
+	-- and the first 20 of RunAll's seeds hold none: this run takes RunAll's
+	-- trajectories 60-104, which held marks under the k of both commits
+	-- (7 with 5.4's, one of them in sea 6). If a balance change leaves it
+	-- none, rescan RunAll's seeds for a stretch that has some.
+	local run = bossRun(45, 7, 222 + 59)
 	local marked = 0
 	for _, trajectory in run.trajectories do
 		if trajectory.firstRainbowSea ~= nil then
@@ -667,7 +673,7 @@ t:test("the reference marks the sea and minute of its first rainbow merge, or ne
 			Testkit.expectEqual(trajectory.firstRainbowMinute, nil)
 		end
 	end
-	Testkit.expectTrue(marked > 0, "no trajectory merged a rainbow by sea 7")
+	Testkit.expectTrue(marked > 0, "no trajectory of the stretch merged a rainbow by sea 7")
 end)
 
 -- Commit 5.1: the same guard for the shop's eggs.

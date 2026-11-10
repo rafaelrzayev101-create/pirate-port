@@ -100,4 +100,19 @@ t:test("the rule: a sea-3 rare sail and a sea-4 gunner", function()
 	Testkit.expectEqual(items.crew_gunner_s4_common.power, 2 * 2 * 5 ^ 3)
 end)
 
+-- Commit 5.4: a captain multiplies its own ship's cargo; Morgan's +30% on
+-- top in the sea of emeralds, the egg's sea.
+t:test("a captain's share: a mythic +50%; Morgan (1 + 0.5/2.75) x 1.3 - 1 in sea 6, 0.18 in sea 7", function()
+	Testkit.expectClose(Budget.contribution(items.captain_s4_mythic, 0, config, 4), 0.5, 1e-12)
+	Testkit.expectClose(
+		Budget.contribution(items.captain_s6_legendary, 0, config, 6),
+		(1 + 0.5 / 2.75) * 1.3 - 1,
+		1e-12
+	)
+	Testkit.expectClose(Budget.contribution(items.captain_s6_legendary, 0, config, 6), 0.5364, 1e-4)
+	Testkit.expectClose(Budget.contribution(items.captain_s6_legendary, 0, config, 7), 0.5 / 2.75, 1e-12)
+	-- Without the sea, no skill counted.
+	Testkit.expectClose(Budget.contribution(items.captain_s6_legendary, 0, config), 0.5 / 2.75, 1e-12)
+end)
+
 return t

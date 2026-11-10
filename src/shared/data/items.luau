@@ -241,6 +241,27 @@ local PET_ADJECTIVE = {
 }
 local PET_EFFECT = { coins = "petCoins", luck = "luck", openSpeed = "openSpeed" }
 
+-- Captains (stage 3 plan, commit 5.4; readings 6-8): one a rarity a sea
+-- from sea 4 -- boatswain, sea wolf, a historical pirate, a creature --
+-- and the legendaries' skills of GAME_DESIGN §4 (logic/Captains); seas
+-- 8-10 nameless (`future`).
+local CAPTAIN_RANK =
+	{ "Боцман", "Бывалый боцман", "Морской волк", "Старый морской волк" }
+local CAPTAIN_SEA = {
+	[4] = { legend = "Чжэн Ши", myth = "Джинн муссона", perks = { fleetPowerMult = 1.05 } },
+	[5] = { legend = "Энн Бонни", myth = "Морской змей", perks = { bossDamageMult = 2 } },
+	[6] = {
+		legend = "Генри Морган",
+		myth = "Изумрудный дракон",
+		perks = { emeraldCargo = 0.3 },
+	},
+	[7] = {
+		legend = "Чёрная Борода",
+		myth = "Ледяной великан",
+		perks = { pastSeaSpeed = 1.5 },
+	},
+}
+
 local function ruleItem(id: string, kind: string, role: string?, rarity: string, seaId: number, name: string?)
 	local key = if role ~= nil then role else kind
 	local weight = budget.valueWeight[key]
@@ -336,6 +357,31 @@ for seaId, sea in SEAS do
 				effect = PET_EFFECT[petRole],
 				value = value,
 				power = 0,
+				future = if SEAS[seaId].future then true else nil,
+			}
+		end
+	end
+	-- Captains (commit 5.4): from sea 4, the same formula as logic/Budget.
+	if seaId >= 4 then
+		local named = CAPTAIN_SEA[seaId]
+		for index, rarity in RARITIES do
+			local name = nil
+			if named ~= nil and sea.tag ~= nil then
+				name = if index <= 4
+					then `{CAPTAIN_RANK[index]} {sea.tag}`
+					elseif rarity == "legendary" then named.legend
+					else named.myth
+			end
+			items[`captain_s{seaId}_{rarity}`] = {
+				id = `captain_s{seaId}_{rarity}`,
+				kind = "captain",
+				name = name,
+				rarity = rarity,
+				seaId = seaId,
+				effect = "captainMult",
+				value = config.captains.topIncome * budget.valueBase[rarity] / budget.valueBase.mythic,
+				power = 0,
+				perks = if rarity == "legendary" and named ~= nil then table.clone(named.perks) else nil,
 				future = if SEAS[seaId].future then true else nil,
 			}
 		end

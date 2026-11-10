@@ -117,6 +117,8 @@ strings.refused = {
 	board_limit = "Все корпуса уже с досками",
 	no_empty_hull = "Нет пустого корпуса",
 	engine_limit = "Двигатели на все корабли уже куплены",
+	offer_expired = "Предложения таверны уже сменились",
+	offer_bought = "Этот капитан уже куплен",
 	no_empty_engine = "Нет пустого места для двигателя",
 	already_claimed = "Уже получено",
 	not_enough_power = "Мало силы флота — надень находки",
@@ -204,9 +206,30 @@ strings.items = {
 	petCoins = "+%s%% монет со всего флота",
 	openSpeed = "+%s%% к скорости открытия яиц",
 	petCap = "предел всех питомцев %s%%",
+	-- Captains (commit 5.4): their own ship's cargo, and the legendaries'
+	-- skills (GAME_DESIGN §4).
+	captainMult = "+%s%% груза своего корабля",
+	skills = {
+		fleetPowerMult = "Умение: сила флота в бою ×1,05",
+		bossDamageMult = "Умение: урон по боссам ×2",
+		emeraldCargo = "Умение: +30% груза в море изумрудов",
+		pastSeaSpeed = "Умение: рейсы в прошлые моря ×1,5 быстрее",
+	},
 	-- Under a mast on a ship whose sails give no speed (stage 3 plan, part
 	-- 2, decision 2): its boost acts only on sails with speed.
 	mastIdle = "без паруса со скоростью не действует",
+}
+
+-- The tavern (stage 3 plan, commit 5.4).
+strings.tavern = {
+	title = "Таверна",
+	open = "Войти",
+	close = "Закрыть",
+	timer = "Новые капитаны через %s",
+	buy = "Купить",
+	bought = "Куплено",
+	closed = "Таверна откроется с ворот %d",
+	done = "%s теперь в трюме",
 }
 
 -- The pets window (stage 3 plan, commit 5.3).

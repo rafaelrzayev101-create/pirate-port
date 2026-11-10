@@ -186,17 +186,21 @@ local function eggLines(reference, noEvents, lastSea: number): { string }
 				counted += 1
 				table.insert(bought, trajectory.eggsBought[seaIndex] or 0)
 				table.insert(opened, trajectory.eggsOpenedBySea[seaIndex] or 0)
-				local spend = trajectory.spend[seaIndex] or { levels = 0, classes = 0, eggs = 0, shipyard = 0 }
-				local all = spend.levels + spend.classes + spend.eggs + (spend.shipyard or 0)
+				local spend = trajectory.spend[seaIndex]
+					or { levels = 0, classes = 0, eggs = 0, shipyard = 0, tavern = 0 }
+				-- The shipyard's goods (5.6b) and the tavern (5.4) count with
+				-- the levels and classes.
+				local other = spend.levels + spend.classes + (spend.shipyard or 0) + (spend.tavern or 0)
+				local all = other + spend.eggs
 				table.insert(shares, if all > 0 then spend.eggs / all * 100 else 0)
-				main += if spend.eggs > spend.levels + spend.classes + (spend.shipyard or 0) then 1 else 0
+				main += if spend.eggs > other then 1 else 0
 				table.insert(items, (trajectory.itemShareAtGate[seaIndex] or 0) * 100)
 				-- Over the launch's seas: later seas' coins (x10 a sea)
 				-- would swamp the rest.
 				if seaIndex <= config.launchLastSea then
 					local total = totals[index] or { eggs = 0, other = 0 }
 					total.eggs += spend.eggs
-					total.other += spend.levels + spend.classes + (spend.shipyard or 0)
+					total.other += other
 					totals[index] = total
 				end
 			end
@@ -482,6 +486,84 @@ local function petLines(reference): { string }
 			)
 		end
 	end
+	table.insert(lines, "")
+	return lines
+end
+
+-- Commit 5.4: the captains' share of the fleet's income at each gate from
+-- gate 5 (from eggs and the tavern), the tavern's share of the coins spent
+-- in seas 4-7 and its captains bought, and the bosses the legendaries'
+-- skills decided (without Anne Bonny's and Zheng Shi's multipliers the
+-- first win's effective power fell short).
+local function captainLines(reference): { string }
+	local lines = {
+		"### Captains and the tavern (stage 3 commit 5.4)",
+		"",
+		"| Gate | Captains' share of the fleet's income, median (p10 .. p90) |",
+		"| --- | --- |",
+	}
+	for gate = config.tavern.opensAtSea + 1, LAST_SEA_TO_SIMULATE + 1 do
+		local shares = {}
+		for _, trajectory in reference.trajectories do
+			local share = trajectory.captainShareAtGate and trajectory.captainShareAtGate[gate - 1]
+			if share ~= nil then
+				table.insert(shares, share * 100)
+			end
+		end
+		if #shares > 0 then
+			local spread = ReferenceModel.spreadOf(shares)
+			table.insert(
+				lines,
+				string.format("| %d | %.1f%% (%.1f .. %.1f) |", gate, spread.median, spread.p10, spread.p90)
+			)
+		end
+	end
+	local tavernShare, bought = {}, {}
+	for _, trajectory in reference.trajectories do
+		local tavern, all = 0, 0
+		for seaIndex = config.tavern.opensAtSea, config.launchLastSea do
+			local spend = trajectory.spend[seaIndex]
+			if spend ~= nil then
+				tavern += spend.tavern or 0
+				all += spend.levels + spend.classes + spend.eggs + (spend.shipyard or 0) + (spend.tavern or 0)
+			end
+		end
+		if all > 0 then
+			table.insert(tavernShare, tavern / all * 100)
+			table.insert(bought, trajectory.tavernBought or 0)
+		end
+	end
+	if #tavernShare > 0 then
+		local share, count = ReferenceModel.spreadOf(tavernShare), ReferenceModel.spreadOf(bought)
+		table.insert(lines, "")
+		table.insert(
+			lines,
+			string.format(
+				"The tavern takes a median %.1f%% (p10 .. p90 %.1f .. %.1f) of the coins spent in seas %d-%d; captains bought there: median %.0f (p10 .. p90 %.0f .. %.0f) (info).",
+				share.median,
+				share.p10,
+				share.p90,
+				config.tavern.opensAtSea,
+				config.launchLastSea,
+				count.median,
+				count.p10,
+				count.p90
+			)
+		)
+	end
+	local decided = {}
+	for seaIndex = 5, config.launchLastSea do
+		local won, bySkill = 0, 0
+		for _, trajectory in reference.trajectories do
+			if trajectory.bossWinMinute[seaIndex] ~= nil then
+				won += 1
+				bySkill += if trajectory.bossWonBySkill and trajectory.bossWonBySkill[seaIndex] then 1 else 0
+			end
+		end
+		table.insert(decided, string.format("sea %d: %d of %d", seaIndex, bySkill, won))
+	end
+	table.insert(lines, "")
+	table.insert(lines, `First boss wins the captains' skills decided: {table.concat(decided, "; ")} (info).`)
 	table.insert(lines, "")
 	return lines
 end
@@ -1078,6 +1160,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in petLines(reference) do
+		table.insert(lines, line)
+	end
+	for _, line in captainLines(reference) do
 		table.insert(lines, line)
 	end
 	local warehouse, warehouseOk = warehouseLines(reference)

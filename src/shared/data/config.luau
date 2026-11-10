@@ -139,6 +139,7 @@ config.budget = {
 		petCoins = 0,
 		petLuck = 0,
 		petOpen = 0,
+		captain = 0,
 	},
 	valueGrowth = 1,
 	-- Pets (stage 3 plan, commit 5.3): their values come from config.pets
@@ -168,8 +169,34 @@ config.budget = {
 		petCoins = 0,
 		petLuck = 0,
 		petOpen = 0,
+		captain = 0,
 	},
 	powerGrowth = 5,
+}
+
+-- Captains (stage 3 plan, answers 11-16, readings 6-10; owner's answer 14):
+-- a captain multiplies its own ship's cargo; a normal mythic x1.5
+-- (topIncome), down the egg budget's step (Budget.value: topIncome x
+-- valueBase[r] / valueBase.mythic: +0.3 / 0.9 / 2.4 / 6.6 / 18 / 50%); no
+-- fleet power. The skills of the legendaries of seas 4-7 are their items'
+-- perks (items.luau, logic/Captains).
+config.captains = {
+	topIncome = 0.5,
+}
+
+-- The tavern (stage 3 plan, reading 10; owner's answer 14): from gate 4,
+-- three captains of the furthest sea, rarities common to epic by the basic
+-- egg's shares among them, new every refreshSeconds by the UTC clock (no
+-- paid refresh). A captain costs priceMinutes of the reference income of
+-- its sea (Economy.incomePerMinute) -- no better a coin than the sea's
+-- basic egg in seas 4-7 (the tightest, sea 5: at least 0.051 / 0.139 /
+-- 0.382 / 1.051; validate checks it).
+config.tavern = {
+	opensAtSea = 4,
+	refreshSeconds = 1800,
+	offers = 3,
+	rarities = { "common", "uncommon", "rare", "epic" },
+	priceMinutes = { common = 0.06, uncommon = 0.15, rare = 0.4, epic = 1.1 },
 }
 
 -- Pets (stage 3 plan, answers 11-16, readings 1-5; owner's answer 13): one
@@ -477,15 +504,17 @@ config.ftue = {
 -- waits for a ship, stage 3 part 5 commit 5.1, on the floor 0.25; seas
 -- 5-9 again with the boarders of seas 5+, commit 5.2; seas 7-9 again with
 -- the shipyard's engine, commit 5.6b; seas 3-9 again with the pets of
--- seas 3+, commit 5.3: seas 3-9 in order, the median time to the next gate on T(n), seeds 444,
+-- seas 3+, commit 5.3; seas 4-9 again with the captains and the tavern of
+-- seas 4+, commit 5.4 (after its review's fixes to the tavern): seas in order,
+-- the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
 -- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
 -- "<kind>_<n>", e.g. plank_1, cannon_2. One engine slot (GAME_DESIGN §4)
 -- on the classes from sea 7 on, with the engines of sea 7's eggs (stage 3
--- plan, part 5, commit 5.1); the captain slot (sea 4) comes with its
--- mechanic.
+-- plan, part 5, commit 5.1); one captain slot on the classes from sea 4
+-- (the brig on; stage 3 plan, commit 5.4, owner's answer 14).
 config.shipClasses = {
 	boat = {
 		seaId = 2,
@@ -501,46 +530,46 @@ config.shipClasses = {
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.16,
-		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4 },
+		cargoFactor = 1.20,
+		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4, captain = 1 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.33,
-		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6 },
+		cargoFactor = 1.34,
+		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6, captain = 1 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.17,
-		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8 },
+		cargoFactor = 1.19,
+		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8, captain = 1 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.17,
-		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1 },
+		cargoFactor = 1.04,
+		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1, captain = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.66,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
+		cargoFactor = 0.57,
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.62,
+		cargoFactor = 0.59,
 		future = true,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.62,
+		cargoFactor = 0.59,
 		future = true,
-		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1 },
+		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 }
 
@@ -630,7 +659,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 1600, 5000, 15000, 44000, 94000, 94000, 94000, 94000 },
+	capacityBySea = { 200, 540, 1600, 4600, 13000, 33000, 91000, 91000, 91000, 91000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

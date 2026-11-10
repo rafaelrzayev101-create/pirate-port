@@ -67,6 +67,8 @@ local Rewards = require("../../src/shared/logic/Rewards")
 local Boss = require("../../src/shared/logic/Boss")
 local Shipyard = require("../../src/shared/logic/Shipyard")
 local Pets = require("../../src/shared/logic/Pets")
+local Captains = require("../../src/shared/logic/Captains")
+local Tavern = require("../../src/shared/logic/Tavern")
 local Slots = require("../../src/shared/logic/Slots")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
@@ -350,6 +352,14 @@ function ReferenceModel.decidedByDamage(data, need: number, cfg, itemDefs): bool
 	return Boss.effectivePower(data, cfg, itemDefs) >= need and Items.fleetPower(data, itemDefs, cfg) < need
 end
 
+-- Whether the captains' skills decide a fight (commit 5.4): the effective
+-- power meets the requirement, without Anne Bonny's and Zheng Shi's
+-- multipliers it falls short.
+function ReferenceModel.decidedBySkill(data, need: number, cfg, itemDefs): boolean
+	local withoutSkills = Items.fleetPower(data, itemDefs, cfg) * (1 + Boss.damageShare(data, cfg, itemDefs))
+	return Boss.effectivePower(data, cfg, itemDefs) >= need and withoutSkills < need
+end
+
 -- Whether a find in the hold that waits for a ship at sea (`waiting`, the
 -- ids «Надеть» ranks for a slot) would raise the fleet's power once worn.
 function ReferenceModel.waitingRaisesPower(data, waiting: { [string]: boolean }, cfg, itemDefs): boolean
@@ -551,6 +561,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- Seas whose boss's first win the boarders' damage decided (the
 		-- bare fleet power fell short then; commit 5.2).
 		bossWonByDamage = {},
+		-- Fights the captains' skills decided (commit 5.4), by sea.
+		bossWonBySkill = {},
+		-- The captains' share of the fleet's income at each gate, and the
+		-- tavern's coins (commit 5.4).
+		captainShareAtGate = {},
 		bossOpenBeforeGate = {},
 		bossEggs = {},
 		-- The warehouse (commit F): the largest fleet return of one
@@ -567,6 +582,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- the departure that first has two worn; nil if never.
 		twoEnginesMinute = nil :: number?,
 		enginesBoughtAtShipyard = 0,
+		tavernBought = 0,
 		-- The worn pets' coins and luck bonuses at each gate (commit 5.3).
 		petsAtGate = {},
 		eggsBought = {},
@@ -860,6 +876,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			if ReferenceModel.decidedByDamage(data, need, cfg, itemDefs) then
 				result.bossWonByDamage[def.seaId] = true
 			end
+			if ReferenceModel.decidedBySkill(data, need, cfg, itemDefs) then
+				result.bossWonBySkill[def.seaId] = true
+			end
 			bossesBeaten[bossId] = true
 			note(`boss {bossId}`)
 			local m = data.seaUnlocked
@@ -900,6 +919,17 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			local before = income()
 			if before > 0 then
 				result.itemShareAtGate[m] = 1 - Ships.fleetIncomePerMinute(data, cfg, {}, priceOf) / before
+			end
+			-- The captains' share of the fleet's income at the gate (commit
+			-- 5.4): the fleet's income with them over without them.
+			if before > 0 then
+				local noCaptains = {}
+				for id, def in itemDefs do
+					if def.kind ~= Captains.KIND then
+						noCaptains[id] = def
+					end
+				end
+				result.captainShareAtGate[m] = 1 - Ships.fleetIncomePerMinute(data, cfg, noCaptains, priceOf) / before
 			end
 			-- The worn pets' bonuses at the gate (commit 5.3).
 			result.petsAtGate[m] = {
@@ -982,13 +1012,28 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local function spent(m: number, kind: string, cost: number)
 		local entry = result.spend[m]
 		if entry == nil then
-			entry = { levels = 0, classes = 0, eggs = 0, shipyard = 0 }
+			entry = { levels = 0, classes = 0, eggs = 0, shipyard = 0, tavern = 0 }
 			result.spend[m] = entry
 		end
 		entry[kind] += cost
 	end
 
+	-- The tavern (commit 5.4): a window of three offers every
+	-- tavern.refreshSeconds of play, rolled on its own generator so it
+	-- doesn't spend the trajectory's main stream.
+	-- Its clock: the play's minutes from a random point of a window, a
+	-- window ahead of the profile's 0, so the first window comes at gate 4
+	-- as in the game (the tick rolls one as soon as the tavern opens).
+	local tavernRng = ReferenceModel.makeLcg(trialSeed * 6113 + 29)
+	local tavernPhase = (1 + tavernRng:NextNumber()) * cfg.tavern.refreshSeconds
+	local function tavernOffers()
+		if Tavern.isOpen(data, cfg) then
+			Tavern.refresh(data, t + tavernPhase, tavernRng, cfg)
+		end
+	end
+
 	local function tryPurchases(returning)
+		tavernOffers()
 		while true do
 			local m = data.seaUnlocked
 			if m < cfg.ftue.upgradesUnlockSea or m > opts.lastSea then
@@ -1032,6 +1077,24 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 						end, function()
 							L.speed -= 1
 						end, L)
+					end
+				end
+				-- The tavern's captains (commit 5.4): each offer by the gain
+				-- where «Надеть» would put it.
+				if Tavern.isOpen(data, cfg) then
+					for _, offer in data.tavern.offers do
+						if not offer.bought then
+							local shipId, slotId = Items.slotFor(data, offer.itemId, "normal", cfg, itemDefs)
+							if shipId ~= nil and slotId ~= nil then
+								local ship = data.ships[shipId]
+								local was = ship.equipped[slotId]
+								consider("tavern", Tavern.price(offer.itemId, data, cfg, itemDefs), function()
+									ship.equipped[slotId] = { id = offer.itemId, variant = "normal" }
+								end, function()
+									ship.equipped[slotId] = was
+								end, offer)
+							end
+						end
 					end
 				end
 				-- The shipyard's engine (commit 5.6b): into the first empty
@@ -1124,6 +1187,13 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			elseif best.kind == "speed" then
 				best.arg.speed += 1
 				spent(m, "levels", best.cost)
+			elseif best.kind == "tavern" then
+				best.arg.bought = true
+				Items.add(data, best.arg.itemId, "normal")
+				mergeAndEquip(best.arg.itemId)
+				note(`tavern {best.arg.itemId}`)
+				spent(m, "tavern", best.cost)
+				result.tavernBought += 1
 			elseif best.kind == "shopEngine" then
 				best.arg.ship.equipped[best.arg.slotId] = { id = "engine_s7_common", variant = "normal" }
 				data.shipyard.enginesBought = Shipyard.bought(data, "engine") + 1
@@ -1351,6 +1421,8 @@ function ReferenceModel.run(opts: Options): {
 			bossValue = result.bossValue,
 			bossWinMinute = result.bossWinMinute,
 			bossWonByDamage = result.bossWonByDamage,
+			bossWonBySkill = result.bossWonBySkill,
+			captainShareAtGate = result.captainShareAtGate,
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
 			fleetReturn = result.fleetReturn,
@@ -1359,6 +1431,7 @@ function ReferenceModel.run(opts: Options): {
 			firstRainbowMinute = result.firstRainbowMinute,
 			twoEnginesMinute = result.twoEnginesMinute,
 			enginesBoughtAtShipyard = result.enginesBoughtAtShipyard,
+			tavernBought = result.tavernBought,
 			petsAtGate = result.petsAtGate,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,

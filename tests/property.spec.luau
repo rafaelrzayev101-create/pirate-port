@@ -69,6 +69,7 @@ local Market = require("../src/shared/logic/Market")
 local VoyageRewards = require("../src/shared/logic/VoyageRewards")
 local Departures = require("../src/shared/logic/Departures")
 local Pets = require("../src/shared/logic/Pets")
+local Tavern = require("../src/shared/logic/Tavern")
 local config = require("../src/shared/data/config")
 -- The game's items plus three speed items (no item in the data has a speed
 -- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
@@ -1305,6 +1306,7 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 	local SHIPS = { "ship_1", "ship_2", "ship_3", "ship_9" }
 	local autoSends, partialWithEngine, autoAfterChest, refits = 0, 0, 0, 0
 	local engineBuys, engineLimitsSeen = 0, 0
+	local tavernBuys = 0
 	for seed = 1, 30 do
 		local data = ProfileSchema.template()
 		data.seaUnlocked = 7
@@ -1327,10 +1329,54 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 			sends += 1
 			carried += data.ships[shipId].voyage.cargo
 		end
+		-- The tavern's purchases by window and slot (commit 5.4).
+		local tavernBought = {}
 		for step = 1, 150 do
 			now += math.random(0, 2400)
 			data.stats.playSeconds += 60
 			local where = `seed {seed} step {step}`
+			-- A rejoin, sometimes to a server whose clock runs up to 10 s
+			-- behind (DECISIONS: servers' clocks differ by seconds): the
+			-- profile copied and migrated, the tavern's window and offers kept.
+			local tavernNow = now
+			if math.random() < 0.1 then
+				local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+				Testkit.expectTrue(ok, `{where}: rejoin`)
+				Testkit.expectTrue(deepEqualTables(loaded.tavern, data.tavern), `{where}: the tavern after a rejoin`)
+				data = loaded
+				tavernNow = now - math.random(0, 10)
+			end
+			-- As TavernService's tick: the window's offers once it turns.
+			Tavern.refresh(data, tavernNow, playRng, config)
+			if math.random() < 0.2 then
+				local window = Tavern.window(tavernNow, config) + pick({ 0, 0, 0, -1, 1 })
+				local args = table.pack(maybe(window), maybe(pick({ 1, 2, 3, 3, 4 })))
+				if RemoteGuard.validate(RemoteSchemas.Tavern_Buy, args) then
+					data.coins += 10_000_000
+					local coinsBefore = data.coins
+					local offer = data.tavern.offers[args[2]]
+					local held = if offer ~= nil then Items.count(data, offer.itemId, "normal") else 0
+					local ok, result = Tavern.buy(data, args[1], args[2], tavernNow, config, items)
+					if ok then
+						local key = `{args[1]}:{args[2]}`
+						Testkit.expectEqual(tavernBought[key], nil, `{where}: an offer bought twice`)
+						tavernBought[key] = true
+						Testkit.expectEqual(
+							coinsBefore - data.coins,
+							result.price,
+							`{where}: the tavern took its price`
+						)
+						Testkit.expectEqual(
+							Items.count(data, result.itemId, "normal"),
+							held + 1,
+							`{where}: the captain`
+						)
+						tavernBuys += 1
+					else
+						Testkit.expectEqual(data.coins, coinsBefore, `{where}: a refused purchase`)
+					end
+				end
+			end
 			local roll = math.random()
 			if roll < 0.25 then
 				local args = table.pack(maybe(pick(SHIPS)))
@@ -1448,6 +1494,7 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 	Testkit.expectTrue(autoAfterChest > 0, "no ship sailed by itself after a chest")
 	Testkit.expectTrue(refits > 0, "no engine went on or off")
 	Testkit.expectTrue(engineBuys > 0, "no engine bought at the shipyard")
+	Testkit.expectTrue(tavernBuys > 0, "no captain bought at the tavern")
 	Testkit.expectTrue(engineLimitsSeen > 0, "no purchase refused at the engine limit")
 end)
 

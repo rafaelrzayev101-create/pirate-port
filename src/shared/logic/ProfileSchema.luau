@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 8
+ProfileSchema.VERSION = 9
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -46,6 +46,7 @@ export type Profile = {
 	boosts: { [string]: { mult: number, expiresAt: number?, departuresLeft: number? } },
 	shipyard: { boardsBought: number, enginesBought: number },
 	pets: { equipped: { [string]: EquippedItem } },
+	tavern: { window: number, offers: { { itemId: string, bought: boolean } } },
 	bosses: { [string]: "available" | "defeated" },
 	bossDays: { [string]: number },
 	rewards: { [string]: "ready" | "claimed" },
@@ -121,6 +122,9 @@ function ProfileSchema.template(): Profile
 		-- Pets worn by the player (commit 5.3): "pet_<n>" -> { id, variant };
 		-- slots open with gates 3, 6, 9 (config.pets.slotsFromSea).
 		pets = { equipped = {} },
+		-- The tavern (commit 5.4): the window its offers belong to
+		-- (floor(os.time() / config.tavern.refreshSeconds)) and the offers.
+		tavern = { window = 0, offers = {} },
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -229,6 +233,11 @@ ProfileSchema.MIGRATIONS = {
 	-- ("pet_<n>" -> { id, variant }); none yet.
 	[7] = function(data: { [string]: any })
 		data.pets = data.pets or { equipped = {} }
+	end,
+	-- v9 (stage 3 plan, commit 5.4): the tavern's window and its offers
+	-- ({ itemId, bought }); none until the first window it sees.
+	[8] = function(data: { [string]: any })
+		data.tavern = data.tavern or { window = 0, offers = {} }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

@@ -412,7 +412,7 @@ t:test("every class has its slot ids; each class has every slot of the class bef
 	local order = { "boat", "sloop", "brig", "frigate", "galleon", "ship_of_the_line", "flagship" }
 	Testkit.expectEqual(
 		table.concat(Slots.ids("brig", config), ","),
-		"cannon_1,cannon_2,cannon_3,cannon_4,crew_1,crew_2,crew_3,crew_4,mast_1,mast_2,plank_1,sail_1,sail_2"
+		"cannon_1,cannon_2,cannon_3,cannon_4,captain_1,crew_1,crew_2,crew_3,crew_4,mast_1,mast_2,plank_1,sail_1,sail_2"
 	)
 	for index = 2, #order do
 		for _, slotId in Slots.ids(order[index - 1], config) do

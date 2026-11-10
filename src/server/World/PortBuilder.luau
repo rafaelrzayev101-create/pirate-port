@@ -610,6 +610,68 @@ function PortBuilder.setDock2(plot: Plot, built: boolean)
 	end
 end
 
+-- The tavern (stage 3 plan, commit 5.4): a building on the plot's right,
+-- opposite the shipyard, from gate 4, with a «Таверна» prompt on its
+-- counter (the client opens the window). Built by code, like the second
+-- dock's arm.
+local TAVERN_BASE = CFrame.new(24, 0, -14)
+function PortBuilder.setTavern(plot: Plot, open: boolean)
+	local tavern = plot.folder:FindFirstChild("Tavern") :: Model?
+	if open and tavern == nil then
+		local model = Instance.new("Model")
+		model.Name = "Tavern"
+		local base = plot.origin * TAVERN_BASE
+		part({
+			Name = "Platform",
+			Size = Vector3.new(14, 1, 12),
+			CFrame = base,
+			Color = PLANKS,
+			Material = Enum.Material.WoodPlanks,
+		}, model)
+		part({
+			Name = "Walls",
+			Size = Vector3.new(12, 7, 8),
+			CFrame = base * CFrame.new(0, 4, -1.5),
+			Color = WOOD,
+			Material = Enum.Material.Wood,
+		}, model)
+		part({
+			Name = "Roof",
+			Size = Vector3.new(14, 0.8, 10),
+			CFrame = base * CFrame.new(0, 7.9, -1.5),
+			Color = DARK_WOOD,
+			Material = Enum.Material.Wood,
+		}, model)
+		local counter = part({
+			Name = "Counter",
+			Size = Vector3.new(8, 3, 2),
+			CFrame = base * CFrame.new(0, 2, 3.5),
+			Color = DARK_WOOD,
+			Material = Enum.Material.Wood,
+		}, model)
+		sign(
+			"Sign",
+			"ТАВЕРНА",
+			base * CFrame.new(0, 9.6, 3.6) * CFrame.Angles(0, math.pi, 0),
+			Vector2.new(7, 2),
+			model
+		)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "TavernPrompt"
+		prompt.ObjectText = Strings.tavern.title
+		prompt.ActionText = Strings.tavern.open
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 14
+		prompt.RequiresLineOfSight = false
+		prompt:SetAttribute("OpensTavern", true)
+		prompt.Parent = counter
+		model.Parent = plot.folder
+		clearGrassUnderModel(model)
+	elseif not open and tavern ~= nil then
+		tavern:Destroy()
+	end
+end
+
 -- The second dock's building site, shown from its gate until it is done.
 -- `readyAt` (os.time) drives the countdown every client draws on it.
 function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)

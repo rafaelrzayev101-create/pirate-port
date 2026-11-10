@@ -10,6 +10,7 @@ local Numbers = require("./Numbers")
 local Slots = require("./Slots")
 local Ships = require("./Ships")
 local Pets = require("./Pets")
+local Captains = require("./Captains")
 
 local Items = {}
 
@@ -461,8 +462,15 @@ function Items.slotFor(data, itemId: string, variant: string, cfg, itemDefs): (s
 				return shipId, slotId
 			end
 			local currentDef = itemDefs[current.id]
-			-- Crew of another role is never replaced, only joined.
-			if currentDef == nil or currentDef.role == def.role then
+			-- Crew of another role is never replaced, only joined; nor a
+			-- captain whose skill works on this ship by one without that
+			-- skill (stage 3 plan, reading 8; commit 5.4).
+			local keepsSkill = currentDef ~= nil
+				and def.kind == Captains.KIND
+				and currentDef.perks ~= nil
+				and Captains.skillWorks(currentDef, data, Ships.routeSea(data, ship, cfg), cfg)
+				and not Captains.sameSkill(def, currentDef)
+			if not keepsSkill and (currentDef == nil or currentDef.role == def.role) then
 				local value = if currentDef then Ships.variantValue(currentDef, current.variant, cfg) else 0
 				local power = if currentDef then Items.power(currentDef, current.variant, cfg) else 0
 				-- Of the items the new one beats in both numbers, the weakest.

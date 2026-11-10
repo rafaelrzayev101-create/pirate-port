@@ -14,6 +14,7 @@
 -- marks a foreign or impossible request (strike); without it the refusal
 -- is an ordinary game one ("ship at sea", "warehouse full").
 
+local Captains = require("./Captains")
 local CostCurve = require("./CostCurve")
 local Pets = require("./Pets")
 local ProfileSchema = require("./ProfileSchema")
@@ -30,7 +31,9 @@ export type RNGLike = {
 export type ItemDef = {
 	id: string,
 	power: number, -- fleet power
-	effect: ("cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck" | "bossDamage" | "petCoins" | "openSpeed")?,
+	effect: (
+		"cargo" | "sailSpeed" | "sailBoost" | "speed" | "luck" | "bossDamage" | "petCoins" | "openSpeed" | "captainMult"
+	)?,
 	value: number?, -- the effect's size
 	[string]: any,
 }
@@ -157,9 +160,13 @@ function Ships.cargoUnits(data, ship, seaId: number, cfg, itemDefs: { [string]: 
 		costCurve.milestoneInterval,
 		costCurve.milestoneFactor
 	)
-	-- The pets' coins multiply every ship's cargo (commit 5.3; x1 with none).
+	-- The pets' coins multiply every ship's cargo (commit 5.3), the captain
+	-- its own ship's (commit 5.4; x1 with none).
 	local petMult = Pets.coinMult(data, itemDefs, cfg)
-	return math.floor(base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier * petMult + 1e-9)
+	local captainMult = Captains.cargoMult(ship, seaId, itemDefs, cfg)
+	return math.floor(
+		base * (1 + Ships.cargoBonus(ship, itemDefs, cfg)) * levelMultiplier * petMult * captainMult + 1e-9
+	)
 end
 
 -- The ship's speed from its items (stage 3 plan, part 2, decision 2):
@@ -178,7 +185,8 @@ end
 function Ships.duration(data, ship, seaId: number, cfg, itemDefs: { [string]: ItemDef }): number
 	local byLevel =
 		Voyage.duration(cfg.seas[seaId].voyageSeconds, Ships.levels(data, ship).speed, cfg.costCurve.timeDecay)
-	return byLevel / (1 + Ships.itemSpeed(ship, itemDefs, cfg))
+	-- Blackbeard's ship to a past sea (commit 5.4): x1.5 faster.
+	return byLevel / (1 + Ships.itemSpeed(ship, itemDefs, cfg)) / Captains.speedMult(ship, data, seaId, itemDefs)
 end
 
 -- The sea a ship sails to: its class's own sea, or the furthest open sea

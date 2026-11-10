@@ -61,11 +61,14 @@ check(
 table.insert(
 	lines,
 	string.format(
-		"| info: sample cards | plank_pine gold «%s»; cannon_bronze_carved «%s»; plank_s2_common «%s»; sail_s7_mythic rainbow «%s» | -- |",
+		"| info: sample cards | plank_pine gold «%s»; cannon_bronze_carved «%s»; plank_s2_common «%s»; sail_s7_mythic rainbow «%s»; captain_s4_common «%s»; captain_s7_legendary «%s»; pet_s4_mythic «%s» | -- |",
 		ItemView.effect("plank_pine", "gold"),
 		ItemView.effect("cannon_bronze_carved", "normal"),
-		string.gsub(ItemView.effect("plank_s2_common", "normal"), "\n", " / "),
-		string.gsub(ItemView.effect("sail_s7_mythic", "rainbow"), "\n", " / ")
+		(string.gsub(ItemView.effect("plank_s2_common", "normal"), "\n", " / ")),
+		(string.gsub(ItemView.effect("sail_s7_mythic", "rainbow"), "\n", " / ")),
+		(string.gsub(ItemView.effect("captain_s4_common", "normal"), "\n", " / ")),
+		(string.gsub(ItemView.effect("captain_s7_legendary", "normal"), "\n", " / ")),
+		(string.gsub(ItemView.effect("pet_s4_mythic", "normal"), "\n", " / "))
 	)
 )
 

@@ -788,6 +788,36 @@ t:test("the validator catches a boarder whose rainbow copy makes the effective p
 	Testkit.expectEqual(#Validate.run(), 0)
 end)
 
+-- Commit 5.4: the tavern's prices and the captains' battle skills.
+t:test("the validator catches a tavern captain sold above its price, a cheap one, battle skills to x5", function()
+	local config = require("../src/shared/data/config")
+	local items = require("../src/shared/data/items")
+	local function found(text: string): boolean
+		local ok, problems = pcall(Validate.run)
+		assert(ok, problems)
+		for _, message in problems do
+			if string.find(message, text, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	local minutes = config.tavern.priceMinutes
+	local saved = minutes.common
+	-- 0.001 minutes: 312 469 -> 5 208 for a common of sea 7, under its sale.
+	minutes.common = 0.001
+	Testkit.expectTrue(found("tavern: captain_s7_common sells for"), "no problem for a sale above the price")
+	Testkit.expectTrue(found("tavern: a common captain of sea 4 is a better buy a coin than the basic egg"))
+	minutes.common = saved
+	-- Zheng Shi at x3 beside Anne Bonny's x2: x6, on two captains.
+	local perks = items.captain_s4_legendary.perks
+	local fleet = perks.fleetPowerMult
+	perks.fleetPowerMult = 3
+	Testkit.expectTrue(found("captains: the strongest battle skills together make the effective power x6"))
+	perks.fleetPowerMult = fleet
+	Testkit.expectEqual(#Validate.run(), 0)
+end)
+
 -- Commit 5.6b: the shipyard's goods -- one of price and priceEggs, boards
 -- and engines only, a price in eggs never a better buy than the egg or the
 -- best first level.

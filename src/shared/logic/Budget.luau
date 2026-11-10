@@ -29,6 +29,9 @@ function Budget.keyOf(kind: string, role: string?): string
 	if kind == "pet" and role ~= nil then
 		return PET_KEY[role] or kind
 	end
+	if kind == "captain" then
+		return "captain"
+	end
 	return if kind == "crew" and role ~= nil then role else kind
 end
 
@@ -48,6 +51,9 @@ function Budget.value(key: string, rarity: string, seaId: number, cfg): number?
 		return cfg.pets.luckCap * budget.valueBase[rarity] / budget.valueBase.mythic
 	elseif key == "petOpen" then
 		return budget.powerBase[rarity] / budget.powerBase.mythic
+	elseif key == "captain" then
+		-- Captains (commit 5.4): a normal mythic x1.5, down the egg step.
+		return cfg.captains.topIncome * budget.valueBase[rarity] / budget.valueBase.mythic
 	end
 	local weight = budget.valueWeight[key]
 	if weight == nil or weight == 0 then
@@ -69,7 +75,7 @@ end
 -- the sails' speed on the ship; a coin pet multiplies every ship's cargo,
 -- so its share of one ship's income is value x checkShips (commit 5.3);
 -- luck, open speed and fleet power bring no cargo.
-function Budget.contribution(def: ItemDef, sailUpper: number, cfg: any?): number
+function Budget.contribution(def: ItemDef, sailUpper: number, cfg: any?, seaId: number?): number
 	local effect = def.effect
 	local value = def.value or 0
 	if effect == "cargo" or effect == "sailSpeed" or effect == "speed" then
@@ -79,6 +85,19 @@ function Budget.contribution(def: ItemDef, sailUpper: number, cfg: any?): number
 	elseif effect == "petCoins" then
 		assert(cfg ~= nil, "a coin pet's share needs cfg (checkShips)")
 		return value * cfg.budget.checkShips
+	elseif effect == "captainMult" then
+		-- A captain multiplies its ship's cargo (commit 5.4); Morgan's +30%
+		-- on top in a sea of emeralds (the egg's sea: his own ship's class
+		-- sails there).
+		local perks = (def :: any).perks
+		local skill = if perks ~= nil
+				and perks.emeraldCargo ~= nil
+				and cfg ~= nil
+				and seaId ~= nil
+				and cfg.seas[seaId].resourceId == "emerald"
+			then perks.emeraldCargo
+			else 0
+		return (1 + value) * (1 + skill) - 1
 	end
 	return 0
 end
@@ -110,7 +129,7 @@ function Budget.eggGain(egg, itemDefs: { [string]: ItemDef }, cfg): number
 		if #list > 0 then
 			local sum = 0
 			for _, itemId in list do
-				sum += Budget.contribution(itemDefs[itemId], sailUpper, cfg)
+				sum += Budget.contribution(itemDefs[itemId], sailUpper, cfg, egg.seaId)
 			end
 			total += chance * sum / #list
 		end

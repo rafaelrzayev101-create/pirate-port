@@ -46,6 +46,13 @@ function ItemView.effect(itemId: string, variant: string): string
 			table.insert(lines, string.format(Strings.items.petCap, NumberFormat.percent(cap)))
 		end
 	end
+	-- A legendary captain's skill (commit 5.4), one line each.
+	for key in def.perks or {} do
+		local skill = Strings.items.skills[key]
+		if skill ~= nil then
+			table.insert(lines, skill)
+		end
+	end
 	local power = Items.power(def, variant, config)
 	if power > 0 then
 		table.insert(lines, string.format(Strings.items.fleetPower, NumberFormat.short(power)))

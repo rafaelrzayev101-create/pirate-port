@@ -714,3 +714,67 @@ tools/play/run_part5_texts.py`: the live egg row of sea 7 «Детали,
 The session's earlier runs logged the check script's own error (fixed)
 and `Pet_Unequip ... wrong_slot` from the script freeing the closed third
 slot (now only the open ones). The warehouse lines wait for 5.4's table.
+
+## Part 5, commit 5.4: captains and the tavern
+
+2026-11-10, Studio through MCP (window 666x374, the 667x375 touch
+emulator), the Studio profile at sea 7.
+
+`python3 tools/play/run_tavern_check.py`: reads the tavern building on
+the server, walks the character to its counter and triggers the prompt
+(InputHoldBegin / InputHoldEnd, as a key does), reads the window, presses
+the first unbought offer's «Купить» and reads it again. Coins through the
+Studio-only Dev remote when short.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the tavern against 315 parts on the plots (but the floor) | x 17.0..31.0, z -20.5..-8.0 from the plot's origin; no overlaps | PASS |
+| behind the docks, off the ships' way to sea | tavern z up to -8.0, dock 1 at z 26.0 | PASS |
+| the «Таверна» prompt on the counter | Таверна / Войти on Counter | PASS |
+| the prompt opens the window | true | PASS |
+| the window's offers | this window's, 3 offers | PASS |
+| the timer | «Новые капитаны через 27:27», 1646 s left | PASS |
+| three offers: a captain of sea 7, common to epic, its name, price, «Купить» / «Куплено» | Старый морской волк льдов · Эпический 5.72M; Боцман льдов · Обычный 312K (x2) | PASS |
+| the offers' buttons at least 44 x 44 | 130 x 52 | PASS |
+| every text at 14 px | 12 labels | PASS |
+| no other buttons (nothing for Robux) | Buy x3, Close | PASS |
+| «Купить»: the offer bought, the captain in the hold, its price once | captain_s7_common at 312469 = the price | PASS |
+| the button says «Куплено» | «Куплено» | PASS |
+| bought again / a past window | offer_bought, offer_expired (no strikes) | PASS |
+
+The window is 599x162 px on the phone: the timer and one offer at a
+time, the rest by scrolling (as «Верфь»). Between two runs the window
+turned (a new window and three new offers from the server's tick).
+
+`python3 tools/play/run_card_lines.py`: 1527 cards, captains among them,
+have their lines (a bonus line, a skill line on the legendaries), every
+text on the find card fits at 14 px -- PASS. The first run found
+Blackbeard's skill «Умение: рейсы в прошлые моря в 1,5 раза быстрее —
+враги там сдаются без боя» too long for the find card's 266x34 label at
+14 px (three lines); measured on that label: «Рейсы в прошлые моря в 1,5
+раза быстрее: враги там сдаются без боя» (reading 8's text) and «Прошлые
+моря ×1,5 быстрее: враги сдаются без боя» don't fit, «Умение: рейсы в
+прошлые моря ×1,5 быстрее» does -- the card says that.
+
+The captain's slot: the tavern's epic captain worn on ship 1 (a ship of
+the line; Ship_Equip, as «Надеть» sends it) shows in «Инвентарь» as the
+row Ship_ship_1_captain_1 -- «Старый морской волк льдов» 317x28, «+6,6%
+груза своего корабля» 317x22, «Снять» 108x48, each fits at 14 px; with it
+worn `run_card_lines.py` reads 141 labels of «Инвентарь» at 14 px -- PASS.
+
+The plan asked for the tavern on a sea-4 profile; it ran on the Studio
+profile at sea 7 (the same window, offers of the furthest sea's captains):
+bringing the profile back to sea 4 would reset it for every other check.
+The tavern's closed state before gate 4 is in `tests/tavern.spec.luau`
+(the building itself only stands from gate 4).
+
+`python3 tools/play/run_warehouse_lines.py` with 5.4's table (after the
+review's fixes and k of seas 4-9 again): «перец: 4600 / 4600» 24 px,
+«железо: 13000 / 13000» 21 px, «изумруды: 33000 / 33000» 18 px, «меха:
+91000 / 91000» 24 px, one line each -- PASS (seas 8-10 info, 15-19 px).
+
+After the review's fixes (the price by the furthest sea, the window only
+forward) `run_tavern_check.py` ran again: 17 checks, all PASS.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+For the owner (3D): the tavern building on the plot's right.

@@ -11,6 +11,8 @@ local icons = require("../../src/shared/data/icons")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local Voyage = require("../../src/shared/logic/Voyage")
 local Budget = require("../../src/shared/logic/Budget")
+local Items = require("../../src/shared/logic/Items")
+local Tavern = require("../../src/shared/logic/Tavern")
 local Boss = require("../../src/shared/logic/Boss")
 
 local Validate = {}
@@ -28,7 +30,10 @@ local KINDS = {
 }
 -- The effect each kind (and crew role) may have, stage 3 plan, part 2,
 -- decision 2. Cannons and gunners have none: fleet power only.
-local EFFECT_OF_KIND = { plank = "cargo", sail = "sailSpeed", mast = "sailBoost", engine = "speed" }
+local EFFECT_OF_KIND =
+	{ plank = "cargo", sail = "sailSpeed", mast = "sailBoost", engine = "speed", captain = "captainMult" }
+-- The skills a legendary captain may have (stage 3 plan, commit 5.4).
+local CAPTAIN_PERKS = { fleetPowerMult = true, bossDamageMult = true, emeraldCargo = true, pastSeaSpeed = true }
 local EFFECT_OF_ROLE = { sailor = "cargo", navigator = "speed", cook = "luck", gunner = false, boarder = "bossDamage" }
 -- A pet's bonus (its role) and its effect (stage 3 plan, commit 5.3).
 local EFFECT_OF_PET = { coins = "petCoins", luck = "luck", openSpeed = "openSpeed" }
@@ -139,6 +144,42 @@ function Validate.run(): { string }
 				problem(`{where}: only crew have a role`)
 			end
 			allowed = EFFECT_OF_KIND[def.kind]
+		end
+		-- Captains (commit 5.4): no fleet power, from sea 4, a normal mythic
+		-- x1.5, skills only on the legendaries of seas 4-7, known keys, and
+		-- no single find makes the effective power x5.
+		if def.kind == "captain" then
+			if def.power ~= 0 then
+				problem(`{where}: a captain has no fleet power`)
+			end
+			if type(def.seaId) == "number" and def.seaId < config.tavern.opensAtSea then
+				problem(`{where}: a captain before sea {config.tavern.opensAtSea}`)
+			end
+			if def.rarity == "mythic" and type(def.value) == "number" then
+				if math.abs(def.value - config.captains.topIncome) > 1e-12 then
+					problem(`{where}: a normal mythic captain gives {def.value}, not {config.captains.topIncome}`)
+				end
+			end
+			if def.perks ~= nil then
+				if def.rarity ~= "legendary" or (type(def.seaId) == "number" and def.seaId > config.launchLastSea) then
+					problem(`{where}: only the legendaries of seas 4-{config.launchLastSea} have a skill`)
+				end
+				local strongest = 1
+				for skill, value in def.perks do
+					if not CAPTAIN_PERKS[skill] then
+						problem(`{where}: unknown skill {tostring(skill)}`)
+					elseif type(value) ~= "number" or value <= 0 then
+						problem(`{where}: skill {skill} must be above 0`)
+					elseif skill == "bossDamageMult" or skill == "fleetPowerMult" then
+						strongest *= value
+					end
+				end
+				if strongest >= 5 then
+					problem(`{where}: its skills make the effective power x{strongest}, a sea's x5 or more`)
+				end
+			end
+		elseif def.perks ~= nil then
+			problem(`{where}: only captains have skills`)
 		end
 		if def.effect ~= nil and def.effect ~= allowed then
 			problem(`{where}: a {def.kind} cannot have the {tostring(def.effect)} effect`)
@@ -354,6 +395,76 @@ function Validate.run(): { string }
 	for seaId = config.pets.slotsFromSea[1], #config.seas do
 		if EFFECT_OF_PET[config.pets.bySea[seaId]] == nil then
 			problem(`pets.bySea[{seaId}]: {tostring(config.pets.bySea[seaId])} is not coins, luck or openSpeed`)
+		end
+	end
+
+	-- The fleet's battle skills (commit 5.4, reading 8): each takes the
+	-- strongest worn, so the two strongest together -- Anne Bonny's and
+	-- Zheng Shi's -- stay under a sea's x5 ("one find never gives x5").
+	local strongestSkill = { bossDamageMult = 1, fleetPowerMult = 1 }
+	for _, def in items do
+		if def.kind == "captain" and type(def.perks) == "table" then
+			for skill in strongestSkill do
+				local value = def.perks[skill]
+				if type(value) == "number" then
+					strongestSkill[skill] = math.max(strongestSkill[skill], value)
+				end
+			end
+		end
+	end
+	local battle = strongestSkill.bossDamageMult * strongestSkill.fleetPowerMult
+	if battle >= 5 then
+		problem(`captains: the strongest battle skills together make the effective power x{battle}, a sea's x5 or more`)
+	end
+
+	-- The tavern (commit 5.4; reading 10): rarities of the pool, a price for
+	-- each; with sea n the furthest, a captain is no better a coin than its
+	-- basic egg (seas 4-7), and with the merge's margin (15 copies -> a
+	-- rainbow x20) below the best first level; in every sea an offer costs
+	-- more than it sells for (no buy-and-sell loop), at its own sea's price,
+	-- the lowest it is sold at.
+	for _, rarity in config.tavern.rarities do
+		local minutes = config.tavern.priceMinutes[rarity]
+		if type(minutes) ~= "number" or minutes <= 0 then
+			problem(`tavern.priceMinutes.{rarity}: must be above 0`)
+		end
+	end
+	for seaId = config.tavern.opensAtSea, config.launchLastSea do
+		local egg = eggs[`egg_s{seaId}_basic`]
+		if egg == nil then
+			continue
+		end
+		local eggPerCoin = Budget.eggGain(egg, items, config) / Budget.eggPrice(egg, config)
+		local margin = config.merge.powerMultiplier[3] / (config.merge.requirements[1] * config.merge.requirements[2])
+		for _, rarity in config.tavern.rarities do
+			local def = items[`captain_s{seaId}_{rarity}`]
+			local minutes = config.tavern.priceMinutes[rarity]
+			if def == nil then
+				problem(`tavern: no captain_s{seaId}_{rarity} to offer`)
+			elseif type(minutes) == "number" and minutes > 0 then
+				local price = Tavern.price(def.id, { seaUnlocked = seaId }, config, items)
+				local perCoin = Budget.contribution(def, 0, config, seaId) / price
+				if perCoin > eggPerCoin then
+					problem(`tavern: a {rarity} captain of sea {seaId} is a better buy a coin than the basic egg`)
+				end
+				if perCoin * margin > Budget.levelGainPerCoin(seaId, config) then
+					problem(`tavern: 15 {rarity} captains of sea {seaId} merged beat the best first level a coin`)
+				end
+			end
+		end
+	end
+
+	for seaId = config.tavern.opensAtSea, #config.seas do
+		for _, rarity in config.tavern.rarities do
+			local itemId = `captain_s{seaId}_{rarity}`
+			local minutes = config.tavern.priceMinutes[rarity]
+			if items[itemId] ~= nil and type(minutes) == "number" and minutes > 0 then
+				local price = Tavern.price(itemId, { seaUnlocked = seaId }, config, items)
+				local sold = Items.sellValue(itemId, "normal", config, items)
+				if sold >= price then
+					problem(`tavern: {itemId} sells for {sold}, its price {price} or more`)
+				end
+			end
 		end
 	end
 

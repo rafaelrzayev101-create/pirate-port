@@ -12,6 +12,7 @@
 
 local Economy = require("./Economy")
 local Items = require("./Items")
+local Captains = require("./Captains")
 local Ships = require("./Ships")
 
 local Boss = {}
@@ -79,21 +80,13 @@ function Boss.damageShare(data, cfg, itemDefs): number
 	return total
 end
 
--- The captains' multipliers against bosses (perk bossDamageMult, e.g.
--- Anne Bonny x2; the tavern, part 5): they multiply, never add to the
--- boarders' share. 1 until captains come.
+-- The captains' multiplier against bosses (perk bossDamageMult: Anne
+-- Bonny x2; commit 5.4): it multiplies, never adds to the boarders' share;
+-- the strongest worn counts.
 function Boss.damageMultiplier(data, itemDefs): number
-	local product = 1
-	for _, ship in data.ships do
-		for _, equipped in ship.equipped do
-			local def = itemDefs[equipped.id]
-			local mult = def and def.perks and def.perks.bossDamageMult
-			if type(mult) == "number" then
-				product *= mult
-			end
-		end
-	end
-	return product
+	-- The strongest worn, not their product (stage 3 plan, reading 8): two
+	-- Anne Bonnys on two ships are x2, not x4.
+	return Captains.fleetMult(data, "bossDamageMult", itemDefs)
 end
 
 -- The fleet's power in a boss's check (owner's answer 7): the power of
@@ -101,9 +94,11 @@ end
 -- damage) x the captains' multipliers. Not rounded: the check compares it
 -- as it is; the bar shows it rounded down, the requirement up.
 function Boss.effectivePower(data, cfg, itemDefs): number
+	-- Zheng Shi (commit 5.4): the fleet's power x1.05, the strongest worn.
 	return Items.fleetPower(data, itemDefs, cfg)
 		* (1 + Boss.damageShare(data, cfg, itemDefs))
 		* Boss.damageMultiplier(data, itemDefs)
+		* Captains.fleetMult(data, "fleetPowerMult", itemDefs)
 end
 
 -- The fleet power a fight needs. A sea's boss: every slot of the sea's

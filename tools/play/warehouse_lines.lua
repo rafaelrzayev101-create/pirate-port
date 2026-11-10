@@ -1,7 +1,7 @@
 -- Play check through Studio's MCP (execute_luau on the Client): do the
 -- warehouse panel's lines still read when a sea's warehouse is full? From
 -- commit F a resource holds up to Ships.capacity of the furthest sea (the
--- table config.warehouse.capacityBySea, 94 000 in seas 7-10); each sea's
+-- table config.warehouse.capacityBySea, 91 000 in seas 7-10); each sea's
 -- line is set full at its own sea's capacity. The panel's labels are TextScaled, so a long line shrinks
 -- instead of being cut: this clones the panel's own line, sets the text of
 -- a full warehouse of every sea and reads the rendered text height. The

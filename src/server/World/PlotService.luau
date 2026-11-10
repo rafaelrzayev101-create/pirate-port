@@ -55,6 +55,8 @@ function PlotService.syncPlot(player: Player)
 		return
 	end
 	PortBuilder.setDock2(plot, data.docks >= 2)
+	-- The tavern from gate 4 (commit 5.4).
+	PortBuilder.setTavern(plot, data.seaUnlocked >= config.tavern.opensAtSea)
 	local dockStatus = Gates.dock2Status(data, config)
 	PortBuilder.setDock2Construction(
 		plot,
@@ -155,6 +157,7 @@ local function release(player: Player)
 	plot.boats:ClearAllChildren()
 	PortBuilder.setDock2(plot, false)
 	PortBuilder.setDock2Construction(plot, nil)
+	PortBuilder.setTavern(plot, false)
 	PortBuilder.setOwnerName(plot, nil)
 	plot.folder:SetAttribute("OwnerUserId", 0)
 end
