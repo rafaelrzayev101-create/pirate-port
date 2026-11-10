@@ -222,10 +222,12 @@ strings.eggs = {
 		egg_s7_gold = "Золотое яйцо льдов",
 	},
 	shopLine = "Мачты, паруса, пушки и экипаж",
-	-- Eggs of seas 2+ hold boards too (owner's answer 3).
-	shopLineBoards = "Доски, мачты, паруса, пушки и экипаж",
-	-- And engines from sea 7 (stage 3 plan, part 5, commit 5.1).
-	shopLineEngines = "Доски, мачты, паруса, двигатели, пушки и экипаж",
+	-- Eggs of seas 2+: boards too (owner's answer 3), engines from sea 7
+	-- (stage 3 plan, part 5, commit 5.1). The whole list -- 36 and 47
+	-- characters -- wraps at 14 px in the row's 239 px on a 667 x 375
+	-- screen, so one short line for every sea from 2 (tools/play/
+	-- part5_texts.lua).
+	shopLineSea = "Детали корабля и экипаж",
 	-- An egg of a past sea: for the catalog, at the furthest sea's price.
 	forCollection = "Для коллекции",
 	pity = "Легендарный гарантирован через %d",

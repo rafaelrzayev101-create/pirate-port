@@ -530,3 +530,50 @@ sea's line full at its own sea's capacity, line 190x24 px:
 | 10 | чёрный жемчуг: 94000 / 94000 | 15 | 1 | info |
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 5, commits 5.1-5.2: engines, boarders; the egg row line
+
+2026-11-10, Studio through MCP (window 666x374), Studio's code synced by
+Rojo (checked in Play: `Strings.eggs.shopLineSea` is the edited text).
+
+`python3 tools/play/run_card_lines.py`: card lines as the item's numbers
+(1257 cards, engines of seas 7-10 and boarders of seas 5-10 included) --
+PASS; the find card's text at every tier fits at 14 px (1257 texts) --
+PASS; «Инвентарь» labels -- PASS.
+
+`python3 tools/play/run_part5_texts.py` (TextScaled's size as it finds
+it; the egg row is the live furthest-sea row `BasicEgg` of the Studio
+profile, sea 3 open, its Line label 239x22 px at this width):
+
+| Check | Box, px | Font size, px | Lines | OK |
+| --- | --- | --- | --- | --- |
+| live egg row of sea 3: its line is the sea's text | «Детали корабля и экипаж» | -- | -- | PASS |
+| live egg row «Детали корабля и экипаж» | 239x22 | 20 | 1 | PASS |
+| egg row «Мачты, паруса, пушки и экипаж» | 239x22 | 16 | 1 | PASS |
+| before the fix «Доски, мачты, паруса, двигатели, пушки и экипаж» | 239x22, 14 px, 2 lines | -- | -- | info |
+| before the fix «Доски, мачты, паруса, пушки и экипаж» | 239x22, 14 px, 2 lines | -- | -- | info |
+| candidate «Детали корабля и экипаж» | 169 of 239 px at 14 px, one line | -- | -- | info |
+| candidate «Детали, экипаж и питомцы» | 176 of 239 px at 14 px, one line | -- | -- | info |
+| candidate «Детали, экипаж, капитаны, питомцы» | 236 of 239 px at 14 px, one line | -- | -- | info |
+| candidate «Детали, экипаж, капитаны и питомцы» | 245 of 239 px at 14 px, too wide | -- | -- | info |
+| boss bar «Сила в бою 999.9K / 1.04M» | 220x25 | 21 | 1 | PASS |
+| boss bar «Сила в бою 1.04M / 1.04M» | 220x25 | 22 | 1 | PASS |
+| boss name «Флагман торговой компании» | 220x32 | 20 | 1 | PASS |
+
+The whole list wrapped into two 14 px lines in a 22 px box at the phone's
+width -- the seas 2-6 line too, which the earlier checks (sea 1's row
+only, `egg_window.lua`) never measured; the first run of this check, on
+the old strings, gave the two FAIL rows that are now the "before the
+fix" info. One short line for every sea from 2 replaces both
+(`fix(eggs): a short egg row line`). The «egg row» line is sea 1's text
+substituted into the live row's box. The live row is sea 3's; seas 2-7
+share its text, and the Line label's width doesn't depend on the sea
+(`EggPanel.eggCard`: only the buttons set it). The Studio window is the phone's
+size now (666x374); a wider window only makes the row wider, so the text
+can only grow.
+
+`python3 tools/play/run_warehouse_lines.py` with the capacities of commit
+5.2 (20 000 / 45 000 / 94 000 in seas 5-7): seas 1-7 PASS at 18-24 px.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external, the
+Rojo plugin's sound).

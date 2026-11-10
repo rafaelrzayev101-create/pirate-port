@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-09 23:47:50 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-10 13:15:17 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
