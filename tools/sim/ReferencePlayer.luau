@@ -628,6 +628,46 @@ local function catalogLines(reference): { string }
 		)
 	end
 	table.insert(lines, "")
+	-- Commit H: the section rewards' coins in the income of the sea they
+	-- arrive in, as the bosses'.
+	table.insert(
+		lines,
+		"The book's rewards (commit H) in the income of the sea they arrive in: the trajectories with one, and the share, median (p10 .. p90) over those."
+	)
+	table.insert(lines, "")
+	table.insert(lines, "| Sea | With a reward | Share of the sea's income, median (p10 .. p90) |")
+	table.insert(lines, "| --- | --- | --- |")
+	-- Every sea the trajectories play, the update seas too (a section's
+	-- reward can come after its sea's gate).
+	for seaIndex = 1, #config.seas do
+		local shares, counted = {}, 0
+		for _, trajectory in reference.trajectories do
+			local income = trajectory.income and trajectory.income[seaIndex] or 0
+			if income > 0 then
+				counted += 1
+				local value = trajectory.catalogValue and trajectory.catalogValue[seaIndex] or 0
+				if value > 0 then
+					table.insert(shares, value / income * 100)
+				end
+			end
+		end
+		if counted > 0 then
+			local spread = if #shares > 0 then ReferenceModel.spreadOf(shares) else nil
+			table.insert(
+				lines,
+				string.format(
+					"| %d | %d of %d | %s |",
+					seaIndex,
+					#shares,
+					counted,
+					if spread
+						then string.format("%.1f%% (%.1f .. %.1f)", spread.median, spread.p10, spread.p90)
+						else "--"
+				)
+			)
+		end
+	end
+	table.insert(lines, "")
 	table.insert(
 		lines,
 		"(b) At the reference: the trajectories that reach each threshold, the minute and the eggs of that sea opened by then."

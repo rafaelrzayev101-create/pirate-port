@@ -127,6 +127,12 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 		for _, inner in reward.rewards do
 			grantOne(data, inner, ctx, granted)
 		end
+	elseif kind == "cosmetic" then
+		-- The book's 100% (commit H): a flag, a figurehead or a title of a
+		-- sea ("flags" / "figureheads" / "titles"), string keys; no power.
+		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
+		data.cosmetics[reward.cosmetic][tostring(reward.seaId)] = true
+		table.insert(granted, { kind = "cosmetic", cosmetic = reward.cosmetic, seaId = reward.seaId })
 	else
 		error(`unknown reward kind {tostring(kind)}`)
 	end

@@ -46,10 +46,38 @@ function Catalog.sections(cfg): { number }
 	return list
 end
 
+-- The rows don't depend on the profile: kept per item table and config
+-- (weak keys), so a check on every sync doesn't sort them again (commit H).
+local rowCache = setmetatable({}, { __mode = "k" }) :: any
+
 -- A section's rows in the book's order: kinds by cfg.catalog.kindOrder,
 -- rarities by the eggs' ladder then secret, ids alphabetically within a
 -- rarity, the three variants of an item together.
 function Catalog.rows(seaId: number, itemDefs, cfg): { { itemId: string, variant: string } }
+	local byConfig = rowCache[itemDefs]
+	if byConfig == nil then
+		byConfig = setmetatable({}, { __mode = "k" })
+		rowCache[itemDefs] = byConfig
+	end
+	local bySea = byConfig[cfg]
+	if bySea == nil then
+		bySea = {}
+		byConfig[cfg] = bySea
+	end
+	local cached = bySea[seaId]
+	if cached == nil then
+		cached = Catalog.buildRows(seaId, itemDefs, cfg)
+		-- Shared by every caller: read-only.
+		for _, row in cached do
+			table.freeze(row)
+		end
+		table.freeze(cached)
+		bySea[seaId] = cached
+	end
+	return cached
+end
+
+function Catalog.buildRows(seaId: number, itemDefs, cfg): { { itemId: string, variant: string } }
 	local kindRank, rarityRank = {}, {}
 	for index, kind in cfg.catalog.kindOrder do
 		kindRank[kind] = index

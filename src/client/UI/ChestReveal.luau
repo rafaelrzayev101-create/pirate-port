@@ -68,6 +68,9 @@ local function describe(parts: { any }): string
 				lines,
 				if (part.count or 1) > 1 then string.format(Strings.chests.items, name, part.count) else name
 			)
+		elseif part.kind == "line" then
+			-- A ready line (the book's cosmetics and title, commit H).
+			table.insert(lines, part.text)
 		elseif part.kind == "boost" then
 			-- A departures boost (the aurora) prints its departures, a timed one its minutes.
 			local amount = if part.departures ~= nil then part.departures else part.durationMinutes
@@ -156,6 +159,88 @@ function ChestReveal.queue(chestId: string, parts: { any }, delaySeconds: number
 	end)
 end
 
+-- The book's section rewards (commit H) wait in a queue of their own:
+-- after every chest card and its eggs, egg ceremonies and boss fights, so
+-- a reward never shows before the find it came with. Chest eggs keep
+-- waiting for chest cards only (no wait on this queue: no deadlock).
+local bookWaiting: { { title: string, parts: { any }, at: number } } = {}
+local bookWorking = false
+local bookBlockers: { () -> boolean } = {}
+local BOOK_DELAY_SECONDS = 0.6
+
+function ChestReveal.addBookBlocker(isBlocked: () -> boolean)
+	table.insert(bookBlockers, isBlocked)
+end
+
+-- A book card is coming or on screen (the away window waits for it too).
+function ChestReveal.bookBusy(): boolean
+	return #bookWaiting > 0 or bookWorking
+end
+
+local function bookBlocked(): boolean
+	if ChestReveal.busy() or blocker() then
+		return true
+	end
+	for _, isBlocked in bookBlockers do
+		if isBlocked() then
+			return true
+		end
+	end
+	return false
+end
+
+-- Shows a card with its own title (the book's reward).
+local function showTitled(title: string, parts: { any })
+	token += 1
+	local mine = token
+	titleLabel.Text = title
+	titleLabel.TextColor3 = Theme.gold
+	linesLabel.Text = describe(parts)
+	card.Visible = true
+	card.Size = UDim2.fromOffset(CARD_WIDTH * 5 / 6, CARD_HEIGHT * 5 / 6)
+	TweenService
+		:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT) })
+		:Play()
+	Juice.play("chime", 1.15)
+	Juice.flash(Theme.gold, 0.3)
+	for _, part in parts do
+		if part.kind == "coins" then
+			Juice.coins(part.amount)
+		end
+	end
+	task.delay(ChestReveal.SHOW_SECONDS, function()
+		if mine == token then
+			card.Visible = false
+		end
+	end)
+end
+
+function ChestReveal.queueBook(title: string, parts: { any })
+	table.insert(bookWaiting, { title = title, parts = parts, at = os.clock() + BOOK_DELAY_SECONDS })
+	if bookWorking then
+		return
+	end
+	bookWorking = true
+	task.spawn(function()
+		while #bookWaiting > 0 do
+			local entry = bookWaiting[1]
+			while os.clock() < entry.at or bookBlocked() or ChestReveal.isShowing() do
+				task.wait(0.1)
+			end
+			table.remove(bookWaiting, 1)
+			local ok, err = pcall(showTitled, entry.title, entry.parts)
+			if not ok then
+				warn(`[ChestReveal] book card failed: {err}`)
+			end
+			-- Its time on screen before the next one.
+			while ChestReveal.isShowing() do
+				task.wait(0.1)
+			end
+		end
+		bookWorking = false
+	end)
+end
+
 function ChestReveal.init()
 	titleLabel = make("TextLabel", {
 		Position = UDim2.fromOffset(16, 12),
@@ -207,6 +292,24 @@ function ChestReveal.init()
 	State.onEvent(function(event)
 		if event.kind == "chest" then
 			ChestReveal.queue(event.chest, event.parts or {}, ChestReveal.DELAY_SECONDS)
+		elseif event.kind == "catalog_reward" then
+			local catalog = Strings.catalog
+			local parts: { any } = { { kind = "coins", amount = event.coins or 0 } }
+			if event.cosmetic == "flag" then
+				table.insert(parts, { kind = "line", text = catalog.rewardFlag })
+			elseif event.cosmetic == "figurehead" then
+				table.insert(parts, { kind = "line", text = catalog.rewardFigurehead })
+			end
+			if event.pct == 100 then
+				table.insert(
+					parts,
+					{ kind = "line", text = string.format(catalog.rewardTitle, catalog.titles[event.seaId] or "") }
+				)
+			end
+			ChestReveal.queueBook(
+				string.format(catalog.reward, Strings.seaNames[event.seaId] or "", event.pct or 0),
+				parts
+			)
 		elseif event.kind == "cargo" and event.mutation ~= nil then
 			Juice.toast(if event.mutation == "gold" then Strings.chests.golden else Strings.chests.rainbow)
 			Juice.play("chord", if event.mutation == "gold" then 1 else 1.2)

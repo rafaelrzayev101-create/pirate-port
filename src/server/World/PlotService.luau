@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PortBuilder = require(script.Parent.PortBuilder)
 local Gates = require(ReplicatedStorage:WaitForChild("Shared").logic.Gates)
+local CatalogRewards = require(ReplicatedStorage:WaitForChild("Shared").logic.CatalogRewards)
 local config = require(ReplicatedStorage:WaitForChild("Shared").data.config)
 local BoatBuilder = require(script.Parent.BoatBuilder)
 local PlayerData = require(script.Parent.Parent.Services.PlayerData)
@@ -88,6 +89,12 @@ function PlotService.syncPlot(player: Player)
 		if model ~= nil then
 			local hull = ship.equipped.plank_1
 			BoatBuilder.setHull(model, if hull then hull.variant else nil)
+			-- The book's flag and figurehead (commit H), on every sync.
+			BoatBuilder.setCosmetics(
+				model,
+				CatalogRewards.worn(data, "flags"),
+				CatalogRewards.worn(data, "figureheads")
+			)
 			-- Clients animate boats from these (VoyageView).
 			local voyage = ship.voyage
 			model:SetAttribute("DepartedAt", if voyage then voyage.departedAt else nil)

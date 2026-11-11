@@ -382,6 +382,12 @@ function EggWindow.init()
 	ChestReveal.setBlocker(function()
 		return playing
 	end)
+	-- The book's reward waits for ceremonies, the eggs queued and the
+	-- chest eggs still waiting for their chest (commit H).
+	local chestEggsWaiting = 0
+	ChestReveal.addBookBlocker(function()
+		return playing or #queue > 0 or chestEggsWaiting > 0
+	end)
 
 	local function enqueue(event)
 		if playing then
@@ -398,12 +404,14 @@ function EggWindow.init()
 		-- comes before the chest's in the same sync, so wait a frame for the
 		-- chest to register, then until its card has come and gone.
 		if event.source == "chest" then
+			chestEggsWaiting += 1
 			task.spawn(function()
 				task.wait()
 				while ChestReveal.busy() do
 					task.wait(0.1)
 				end
 				enqueue(event)
+				chestEggsWaiting -= 1
 			end)
 		else
 			enqueue(event)

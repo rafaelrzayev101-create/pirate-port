@@ -36,7 +36,11 @@ local checked = false
 local claiming = false
 
 local function busy(): boolean
-	return Panel.anyOpen() or EggWindow.isPlaying() or ChestReveal.busy() or BossView.isFighting()
+	return Panel.anyOpen()
+		or EggWindow.isPlaying()
+		or ChestReveal.busy()
+		or ChestReveal.bookBusy()
+		or BossView.isFighting()
 end
 
 -- Waits until nothing has been busy for a moment: an egg from a chest

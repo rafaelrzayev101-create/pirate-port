@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Onboarding = require(Shared.logic.Onboarding)
+local Catalog = require(Shared.logic.Catalog)
 local NumberFormat = require(Shared.logic.NumberFormat)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
@@ -93,7 +94,14 @@ local function goalText(goal, data): string
 		local name = Strings.shipClassesLower[goal.classId] or Strings.shipClasses[goal.classId] or ""
 		return string.format(texts[if goal.track == "speed" then "level_speed" else "level_cargo"], name)
 	elseif goal.id == "catalog" then
-		return string.format(texts.catalog, Strings.seaNames[goal.seaId] or "", math.floor((goal.progress or 0) * 100))
+		-- N% of the whole section (rounded down); the bar runs to the
+		-- nearest threshold (commit H).
+		local found, total = Catalog.progress(data, goal.seaId, items, config)
+		return string.format(
+			texts.catalog,
+			Strings.seaNames[goal.seaId] or "",
+			if total > 0 then math.floor(found * 100 / total) else 0
+		)
 	elseif goal.id == "save_for_rebuild" then
 		local key = if goal.waiting then "save_for_rebuild_waiting" else goal.id
 		return string.format(texts[key], Strings.shipClassesLower[goal.classId] or "")

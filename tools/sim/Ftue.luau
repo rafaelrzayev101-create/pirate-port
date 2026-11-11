@@ -30,6 +30,7 @@ local Items = require("../../src/shared/logic/Items")
 local Gates = require("../../src/shared/logic/Gates")
 local Boss = require("../../src/shared/logic/Boss")
 local Catalog = require("../../src/shared/logic/Catalog")
+local CatalogRewards = require("../../src/shared/logic/CatalogRewards")
 local Rewards = require("../../src/shared/logic/Rewards")
 local FtueEvents = require("../../src/shared/logic/FtueEvents")
 local SeaEvents = require("../../src/shared/logic/SeaEvents")
@@ -455,6 +456,25 @@ function Ftue.simulate(opts: Options)
 		-- The server's clock is os.time(): whole seconds.
 		local now = T0 + math.floor(t)
 		data.stats.playSeconds = t
+		-- The section rewards (commit H), as the server checks them on its
+		-- syncs (every 5 s of play here): none may come before 10:00.
+		if t % 5 == 0 then
+			for _, given in
+				CatalogRewards.grantDue(data, cfg, items, {
+					rng = player.eggRng,
+					cfg = cfg,
+					eggs = player.eggs,
+					items = items,
+					now = now,
+				})
+			do
+				marks.catalogRewards = marks.catalogRewards or {}
+				table.insert(marks.catalogRewards, { t = t, seaId = given.seaId, pct = given.pct })
+			end
+		end
+		if t >= FTUE_END_SECONDS and marks.book10 == nil then
+			marks.book10 = (Catalog.progress(data, 1, items, cfg))
+		end
 		-- The book at 15:00 (commit G), once.
 		if t >= SCENARIO_END_SECONDS and marks.book15 == nil then
 			local found1, total1 = Catalog.progress(data, 1, items, cfg)
@@ -912,6 +932,9 @@ function Ftue.run()
 	-- The book at 15:00 and the sea-2 boss (commit G), 300 seeds, one player.
 	local sea1Rows, bookShares, bossPowers, bossMinutes = {}, {}, {}, {}
 	local bossOpened, bossBeaten, bookPlayers, sea1Total = 0, 0, 0, 0
+	-- Commit H: catalog rewards before 10:00 (none allowed) and by 15:00;
+	-- sea 1's rows at 10:00.
+	local rewardsEarly, rewardsBy15, sea1At10 = 0, 0, {}
 	for seed = 1, 300 do
 		local played = Ftue.simulate({ seed = seed, design = "current" } :: any)[1]
 		local book = played.marks.book15
@@ -923,6 +946,17 @@ function Ftue.run()
 			table.insert(bossPowers, book.power)
 		end
 		bossOpened += if played.marks.seaBossOpen and played.marks.seaBossOpen.monkey_king then 1 else 0
+		for _, given in played.marks.catalogRewards or {} do
+			if given.t < FTUE_END_SECONDS then
+				rewardsEarly += 1
+			end
+			if given.t <= SCENARIO_END_SECONDS then
+				rewardsBy15 += 1
+			end
+		end
+		if played.marks.book10 ~= nil then
+			table.insert(sea1At10, played.marks.book10)
+		end
 		local won = played.marks.seaBossWin and played.marks.seaBossWin.monkey_king
 		if won ~= nil then
 			bossBeaten += 1
@@ -933,6 +967,8 @@ function Ftue.run()
 	table.sort(bookShares)
 	table.sort(bossPowers)
 	table.sort(bossMinutes)
+	table.sort(sea1At10)
+	local rewardsOk = rewardsEarly == 0
 	local bossNeed = Boss.requiredPower(config.bosses.monkey_king, config, items)
 	-- No egg candidate is chosen before gate 3 (sea 2) or before 10:00.
 	local eggsChosen = {}
@@ -1113,6 +1149,15 @@ function Ftue.run()
 			if #sea1Rows > 0 and sea1Total > 0 then percentile(sea1Rows, 0.5) / sea1Total * 100 else 0,
 			if #sea1Rows > 0 then percentile(sea1Rows, 0.1) else 0,
 			if #sea1Rows > 0 then percentile(sea1Rows, 0.9) else 0
+		),
+		string.format(
+			"| No catalog reward before 10:00 (commit H; sea 1's rows at 10:00, median, of %d; its 25%% at %d) | %d before 10:00, %d by 15:00 (300 players); %d rows | none before 10:00 | %s |",
+			sea1Total,
+			math.ceil(25 * sea1Total / 100),
+			rewardsEarly,
+			rewardsBy15,
+			if #sea1At10 > 0 then percentile(sea1At10, 0.5) else 0,
+			verdict(rewardsOk)
 		),
 		string.format(
 			"| The whole book at 15:00, median (p10 .. p90) | %.2f%% (%.2f .. %.2f), %d players | -- | info |",
@@ -1477,6 +1522,7 @@ function Ftue.run()
 		and seaEventsOk
 		and seaBossesOk
 		and boundOk
+		and rewardsOk
 	table.insert(lines, `Overall: **{verdict(passed)}**`)
 	table.insert(lines, "")
 	return { markdown = table.concat(lines, "\n"), passed = passed }

@@ -1,10 +1,12 @@
 -- Player profiles on ProfileStore (SPEC_SYSTEMS §3, §10) and their
 -- replication to the owning client through State_Sync.
 --
--- Only the server changes a profile, always through PlayerData.update, so
--- every change reaches the client. Sync is a delta at section level: each
--- flush sends the top-level profile sections that differ from what the
--- client last got, plus queued `events` for popups and sounds.
+-- Only the server changes a profile, through PlayerData.update or a
+-- before-sync hook (PlayerData.beforeSync: the book's section rewards,
+-- commit H), so every change reaches the client. Sync is a delta at
+-- section level: each flush runs the before-sync hooks, then sends the
+-- top-level profile sections that differ from what the client last got,
+-- plus queued `events` for popups and sounds.
 --
 -- Studio writes to a separate store (STORE_NAME .. "_Studio"), so Play
 -- tests never touch live player data.
@@ -40,6 +42,9 @@ local loadedListeners: { Listener } = {}
 local resetListeners: { Listener } = {}
 local unloadListeners: { (player: Player) -> () } = {}
 local beforeReleaseHooks: { (player: Player, data: any) -> () } = {}
+-- Hooks run on every flush before the sections are compared; what they
+-- change and the events they push go out in the same State_Sync.
+local beforeSyncHooks: { (player: Player, data: any) -> () } = {}
 local playCarry: { [Player]: number } = {}
 
 local function deepEqual(a: any, b: any): boolean
@@ -68,6 +73,13 @@ local function flush(player: Player, full: boolean?)
 	local profile = profiles[player]
 	if profile == nil then
 		return
+	end
+	-- The before-sync hooks (a failing one never stops the sync).
+	for _, hook in beforeSyncHooks do
+		local ok, err = pcall(hook, player, profile.Data)
+		if not ok then
+			warn(`[PlayerData] before-sync hook failed for {player.Name}: {err}`)
+		end
 	end
 	local sent = lastSent[player] or {}
 	local changed = {}
@@ -214,6 +226,12 @@ end
 
 function PlayerData.onUnloading(listener: (player: Player) -> ())
 	table.insert(unloadListeners, listener)
+end
+
+-- Registers a hook run on every flush, before the delta (commit H). It
+-- must not yield; PlayerData.pushEvent from it joins the same sync.
+function PlayerData.beforeSync(hook: (player: Player, data: ProfileSchema.Profile) -> ())
+	table.insert(beforeSyncHooks, hook)
 end
 
 -- `hook(player, data)` changes the profile as its session ends, inside

@@ -385,6 +385,15 @@ config.catalog = {
 	kindOrder = { "plank", "mast", "sail", "engine", "cannon", "crew", "captain", "pet" },
 	startMarks = { "mast_spruce", "sail_burlap", "cannon_bronze", "crew_sailor" },
 	hidden = { plank_pine = { rainbow = true } },
+	-- The section rewards (commit H; owner's answers 10-11): at 25 / 50 /
+	-- 75 / 100% of sea n's section, coins of `gateShare` of the gate into
+	-- sea n + 1; at 100% also the sea's cosmetic -- a flag or a figurehead,
+	-- by turns -- and the title «Знаток <моря>». No power, cargo or speed.
+	rewards = {
+		thresholds = { 25, 50, 75, 100 },
+		gateShare = { 0.05, 0.10, 0.15, 0.20 },
+	},
+	cosmetics = { "flag", "figurehead", "flag", "figurehead", "flag", "figurehead", "flag" },
 }
 
 -- The last sea of the launch (CLAUDE.md: seas 1-7 now, 8-10 come with
@@ -519,7 +528,8 @@ config.ftue = {
 -- 5-9 again with the boarders of seas 5+, commit 5.2; seas 7-9 again with
 -- the shipyard's engine, commit 5.6b; seas 3-9 again with the pets of
 -- seas 3+, commit 5.3; seas 4-9 again with the captains and the tavern of
--- seas 4+, commit 5.4 (after its review's fixes to the tavern): seas in order,
+-- seas 4+, commit 5.4 (after its review's fixes to the tavern); seas 6-9
+-- again with the book's section rewards, commit H: seas in order,
 -- the median time to the next gate on T(n), seeds 444,
 -- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
@@ -568,20 +578,20 @@ config.shipClasses = {
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.57,
+		cargoFactor = 0.59,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.59,
+		cargoFactor = 0.58,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.59,
+		cargoFactor = 0.58,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},

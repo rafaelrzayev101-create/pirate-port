@@ -833,3 +833,53 @@ through Catalog.mark) the check ran again, all PASS, and with one more:
 | the ceremony without / with a mythic crab | 1.25 / 0.64 s | info |
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 4, commit H: section rewards
+
+2026-11-11, Studio through MCP (window 666x374, the 667x375 touch
+emulator), the Studio profile at sea 7. `python3
+tools/play/run_catalog_rewards_check.py`: the rows come from the
+Studio-only Dev_GrantItem; the timeline is what the screen showed
+(the chest card's title, the egg window) every 0.05 s, with the events.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| sea 1 at 18 of 74: nothing yet | 18 of 74; no catalog key | PASS |
+| one more row: 25%, 50 coins, the key | catalog_s1_25; the event «s1 25% 50»; coins +50 | PASS |
+| the card «Каталог: Тихая бухта · 25%» | 0.7 s after the event, on screen 3 s | PASS |
+| sea 7 one row short, a forced gold chest until its egg's find is a new row (4 voyages): chest card -> ceremony -> the book's card | 4.9 s «Золотой сундук!», 8.0 s the next card, 11.0 s the egg's ceremony, 14.4 s «Каталог: Ледяное море · 25%» -- though the reward's event came first, with the chest's and the egg's in one sync | PASS |
+| sea 4 one row short, the first win over its boss (it opened 480 s into the run): fight -> the boss's chest -> the book's card | the fight's event at 0.1 s, 5.5 s «Сундук торгового флагмана!», 8.5 s «Каталог: Острова пряностей · 25%» | PASS |
+| seas 1-2 at 100%: every threshold paid, the cosmetics | flags:1, figureheads:2, titles:1, titles:2 | PASS |
+| on both ships the flag of sea 1, the figurehead of sea 2; the title | Flag recoloured (sea 1's blue), Figurehead shown (sea 2); «Знаток Банановых островов» 18 px over the head | PASS |
+| Play again: nothing paid twice; the flag and figurehead still on the rebuilt models | no catalog_reward this session | PASS |
+| the goal bar after sea 7 (coins under the cheapest level): «Каталог: Ледяное море N%», the bar to the next threshold | «Каталог: Ледяное море · 25%», «45 / 90» (25% paid, 50% at 90 rows) | PASS |
+
+The path «a threshold passed before commit H, paid at the load» can't
+be played: Rojo gives Studio commit H's code at once, there is no profile
+from before it. `tests/catalog_rewards.spec.luau` («not lost») and the
+property test's «left before the sync» cover it.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+For the owner (3D): the flag of a sea on the ships, the figurehead on the
+bow, the title over the head.
+
+After the review of commit H: the code's figurehead stood inside the
+placeholder's bow wedge and was made on a live model at the 100% (clients
+move ship models themselves, so it lagged behind a ship at sea). It is
+now built hidden with the model, on the bow's flat top at its tip, and
+`setCosmetics` only shows and colours it. `python3
+tools/play/run_figurehead_check.py`:
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| each ship's Figurehead, built with its model, touches neither Bow nor Hull | touching 0 on ship 1 and ship 2 | PASS |
+| at the bow's tip, on its top | z 11.95 from the Hull's centre (the tip at 12.50), y 1.52, the Hull's own turn | PASS |
+| sea 4's section filled to 100% in the session (108 rows): the figurehead of sea 4 shows on the live models, the offset still the build's | figureheads 2 and 4, titles 1, 2, 4; same z, y, turn | PASS |
+| the title fits its board (340 x 26) | «Знаток Островов пряностей» fits true | PASS |
+
+A ship at sea at that moment couldn't be had: after the check's level
+purchases ship 1's voyage takes a second or two and it was always back.
+The figurehead comes with the model, so it moves with it on every
+client.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).

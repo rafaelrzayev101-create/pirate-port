@@ -394,6 +394,10 @@ function BossView.isFighting(): boolean
 end
 
 function BossView.init()
+	-- The book's reward waits for a fight and the chest it brings (commit H).
+	ChestReveal.addBookBlocker(function()
+		return fighting or pendingFight
+	end)
 	fightButton = Hud.addAction("Fight", Strings.bosses.fight, 0, function()
 		local bossId = shownId
 		if bossId == nil then

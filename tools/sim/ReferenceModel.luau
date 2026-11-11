@@ -70,6 +70,7 @@ local Pets = require("../../src/shared/logic/Pets")
 local Captains = require("../../src/shared/logic/Captains")
 local Tavern = require("../../src/shared/logic/Tavern")
 local Catalog = require("../../src/shared/logic/Catalog")
+local CatalogRewards = require("../../src/shared/logic/CatalogRewards")
 local Slots = require("../../src/shared/logic/Slots")
 local itemsData = require("../../src/shared/data/items")
 local eggsData = require("../../src/shared/data/eggs")
@@ -560,6 +561,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- by section: { [threshold] = { minute, eggs } } (commit G).
 		eggsOpenedByEggSea = {},
 		catalogThresholds = {},
+		-- The book's reward coins by the sea they arrive in (commit H).
+		catalogValue = {},
 		-- Hold copies «Надеть» or a merge would still take at a gate (the
 		-- model's own check: 0 when every find is handled).
 		missedAtGate = 0,
@@ -647,12 +650,32 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				bookCounted[rowKey] = true
 				if Catalog.counted(def, variant, cfg) then
 					bookFound[seaId] += 1
-					local share = bookFound[seaId] / bookTotal[seaId]
 					for _, threshold in ReferenceModel.CATALOG_THRESHOLDS do
 						local marks = result.catalogThresholds[seaId]
-						if share >= threshold - 1e-9 and marks[threshold] == nil then
+						local pct = math.floor(threshold * 100 + 0.5)
+						if
+							CatalogRewards.reached(bookFound[seaId], bookTotal[seaId], pct)
+							and marks[threshold] == nil
+						then
 							marks[threshold] = { minute = t / 60, eggs = result.eggsOpenedByEggSea[seaId] or 0 }
 						end
+					end
+					-- The section rewards (commit H): the coins into the
+					-- reference's own purse, by the sea they arrive in.
+					local granted = CatalogRewards.grantDue(data, cfg, itemDefs, {
+						rng = rng,
+						cfg = cfg,
+						eggs = eggDefs,
+						items = itemDefs,
+						now = t,
+						seaId = data.seaUnlocked,
+					})
+					for _, given in granted do
+						data.coins -= given.coins
+						coins += given.coins
+						local m = data.seaUnlocked
+						result.catalogValue[m] = (result.catalogValue[m] or 0) + given.coins
+						result.income[m] = (result.income[m] or 0) + given.coins
 					end
 				end
 			end
@@ -1477,6 +1500,7 @@ function ReferenceModel.run(opts: Options): {
 			eggsOpened = result.eggsOpened,
 			eggsOpenedBySea = result.eggsOpenedBySea,
 			catalogThresholds = result.catalogThresholds,
+			catalogValue = result.catalogValue,
 			bossValue = result.bossValue,
 			bossWinMinute = result.bossWinMinute,
 			bossWonByDamage = result.bossWonByDamage,

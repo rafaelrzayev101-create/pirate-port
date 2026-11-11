@@ -15,6 +15,7 @@
 
 local Boss = require("./Boss")
 local Catalog = require("./Catalog")
+local CatalogRewards = require("./CatalogRewards")
 local Gates = require("./Gates")
 local Items = require("./Items")
 local Shipyard = require("./Shipyard")
@@ -212,22 +213,30 @@ end
 -- After the last sea of the launch (owner's answer 5, stage 3 plan): the
 -- cheapest cargo or speed level of the fleet's furthest class, cargo on a
 -- tie. Its button opens the shipyard once the coins are there.
--- The furthest sea's section of the book while short of 100% (commit G);
--- pressing it opens the book there.
+-- The furthest sea's section of the book while a threshold of its
+-- rewards is still to come (commits G and H): the progress runs to the
+-- nearest one not granted yet (ceil(pct x rows / 100) rows); pressing it
+-- opens the book there.
 local function catalogGoal(data, cfg, itemDefs): Goal?
 	local seaId = math.min(data.seaUnlocked, cfg.launchLastSea)
 	local found, total = Catalog.progress(data, seaId, itemDefs, cfg)
-	if total == 0 or found >= total then
+	if total == 0 then
 		return nil
 	end
-	return {
-		id = "catalog",
-		seaId = seaId,
-		progress = found / total,
-		current = found,
-		target = total,
-		action = { kind = "open_catalog", args = { seaId } },
-	}
+	for _, pct in cfg.catalog.rewards.thresholds do
+		if data.rewards[CatalogRewards.key(seaId, pct)] ~= "claimed" then
+			local target = math.ceil(pct * total / 100)
+			return {
+				id = "catalog",
+				seaId = seaId,
+				progress = math.clamp(found / target, 0, 1),
+				current = found,
+				target = target,
+				action = { kind = "open_catalog", args = { seaId } },
+			}
+		end
+	end
+	return nil
 end
 
 local function levelGoal(data, cfg): Goal?

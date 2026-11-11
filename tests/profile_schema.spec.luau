@@ -107,16 +107,16 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectEqual(ProfileSchema.VERSION, 10)
+		Testkit.expectEqual(ProfileSchema.VERSION, 11)
 		Testkit.expectTrue(
 			deepEqual(result, expected),
-			"v1 -> v10 changed more than lastLeftAt, market, boosts and autoSell"
+			"v1 -> v11 changed more than lastLeftAt, market, boosts and autoSell"
 		)
 	end
 )
 
 t:test(
-	"a played version-2 profile becomes version 10 with an empty market, idle event boosts and auto-sell off",
+	"a played version-2 profile becomes version 11 with an empty market, idle event boosts and auto-sell off",
 	function()
 		local data = playedProfile()
 		data.version = 2
@@ -136,7 +136,7 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectTrue(deepEqual(result, expected), "v2 -> v10 changed more than market, boosts and autoSell")
+		Testkit.expectTrue(deepEqual(result, expected), "v2 -> v11 changed more than market, boosts and autoSell")
 	end
 )
 
@@ -164,7 +164,7 @@ t:test("a played version-3 profile gets idle caravan and aurora boosts, auto-sel
 	Testkit.expectTrue(deepEqual(migrated.boosts.aurora, IDLE), "the migration sets aurora")
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v3 -> v10 changed more than the event boosts and autoSell")
+	Testkit.expectTrue(deepEqual(result, expected), "v3 -> v11 changed more than the event boosts and autoSell")
 	Testkit.expectEqual(result.rewards.first_entry_s2, nil, "no first-entry event for a profile past its gate")
 end)
 
@@ -188,7 +188,7 @@ t:test("a played version-4 profile gets auto-sell off and nothing else (the auro
 	)
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v4 -> v10 changed more than autoSell")
+	Testkit.expectTrue(deepEqual(result, expected), "v4 -> v11 changed more than autoSell")
 	Testkit.expectEqual(result.settings.musicVolume, 0.2)
 end)
 
@@ -209,7 +209,7 @@ t:test("a played version-5 profile: the aurora counts departures, idle; nothing 
 	Testkit.expectTrue(deepEqual(migrated.boosts.aurora, IDLE_AURORA), "the migration sets the aurora")
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v5 -> v10 changed more than the aurora")
+	Testkit.expectTrue(deepEqual(result, expected), "v5 -> v11 changed more than the aurora")
 	Testkit.expectEqual(result.boosts.aurora.expiresAt, nil, "no minutes left on the aurora")
 end)
 
@@ -225,7 +225,7 @@ t:test("a played version-6 profile: each open sea entered now, no win days; noth
 	expected.bossDays = {}
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v6 -> v10 changed more than seaEnteredAt and bossDays")
+	Testkit.expectTrue(deepEqual(result, expected), "v6 -> v11 changed more than seaEnteredAt and bossDays")
 end)
 
 t:test("a played version-7 profile: no pets worn yet; nothing else changes (commit 5.3)", function()
@@ -237,7 +237,7 @@ t:test("a played version-7 profile: no pets worn yet; nothing else changes (comm
 	expected.pets = { equipped = {} }
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v7 -> v10 changed more than the pets")
+	Testkit.expectTrue(deepEqual(result, expected), "v7 -> v11 changed more than the pets")
 	-- The migration alone sets them, without the template's reconcile.
 	local bare = playedProfile()
 	bare.pets = nil
@@ -254,7 +254,7 @@ t:test("a played version-8 profile: an empty tavern; nothing else changes (commi
 	expected.tavern = { window = 0, offers = {} }
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v8 -> v10 changed more than the tavern")
+	Testkit.expectTrue(deepEqual(result, expected), "v8 -> v11 changed more than the tavern")
 	local bare = playedProfile()
 	bare.tavern = nil
 	ProfileSchema.MIGRATIONS[8](bare)
@@ -272,13 +272,32 @@ t:test("a played version-9 profile: no NEW rows, no mutations seen; nothing else
 	expected.mutationCatalog = {}
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v9 -> v10 changed more than the book's fields")
+	Testkit.expectTrue(deepEqual(result, expected), "v9 -> v11 changed more than the book's fields")
 	local bare = playedProfile()
 	bare.catalogNew = nil
 	bare.mutationCatalog = nil
 	ProfileSchema.MIGRATIONS[9](bare)
 	Testkit.expectTrue(
 		deepEqual(bare.catalogNew, {}) and deepEqual(bare.mutationCatalog, {}),
+		"by the migration itself"
+	)
+end)
+
+t:test("a played version-10 profile: no cosmetics yet; nothing else changes (commit H)", function()
+	local data = playedProfile()
+	data.version = 10
+	data.cosmetics = nil
+	local expected = ProfileSchema.deepCopy(data)
+	expected.version = ProfileSchema.VERSION
+	expected.cosmetics = { flags = {}, figureheads = {}, titles = {} }
+	local ok, result = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectTrue(deepEqual(result, expected), "v10 -> v11 changed more than the cosmetics")
+	local bare = playedProfile()
+	bare.cosmetics = nil
+	ProfileSchema.MIGRATIONS[10](bare)
+	Testkit.expectTrue(
+		deepEqual(bare.cosmetics, { flags = {}, figureheads = {}, titles = {} }),
 		"by the migration itself"
 	)
 end)

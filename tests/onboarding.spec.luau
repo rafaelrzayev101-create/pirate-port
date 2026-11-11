@@ -226,6 +226,10 @@ local function fullBook(data)
 	for _, row in Catalog.rows(7, items, config) do
 		Catalog.mark(data, row.itemId, row.variant)
 	end
+	-- Its rewards paid (commit H): no threshold left for the goal.
+	for _, pct in config.catalog.rewards.thresholds do
+		data.rewards[`catalog_s7_{pct}`] = "claimed"
+	end
 	return data
 end
 
@@ -276,9 +280,26 @@ t:test("after sea 7: a level the coins reach, else the catalog of sea 7 while sh
 	Testkit.expectEqual(goal.seaId, 7)
 	local found, total = Catalog.progress(data, 7, items, config)
 	Testkit.expectEqual(found, 1)
+	Testkit.expectEqual(total, 180)
 	Testkit.expectEqual(goal.current, found)
-	Testkit.expectEqual(goal.target, total)
-	Testkit.expectClose(goal.progress, 1 / 180, 1e-12)
+	-- To the nearest threshold not granted: 25% of 180 rows = 45 (commit H).
+	Testkit.expectEqual(goal.target, 45)
+	Testkit.expectClose(goal.progress, 1 / 45, 1e-12)
+	-- 40 rows found: still to 45.
+	for _, row in Catalog.rows(7, items, config) do
+		if
+			Catalog.counted(items[row.itemId], row.variant, config)
+			and (Catalog.progress(data, 7, items, config)) < 40
+		then
+			Catalog.mark(data, row.itemId, row.variant)
+		end
+	end
+	Testkit.expectEqual(goalOf(data).current, 40)
+	Testkit.expectEqual(goalOf(data).target, 45)
+	-- 25% granted: to 50%, 90 rows.
+	data.rewards.catalog_s7_25 = "claimed"
+	Testkit.expectEqual(goalOf(data).target, 90)
+	data.rewards.catalog_s7_25 = nil
 	Testkit.expectEqual(goal.action.kind, "open_catalog")
 	Testkit.expectEqual(goal.action.args[1], 7)
 	-- Coins for the cheapest level: the level, with «Верфь».

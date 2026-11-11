@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 10
+ProfileSchema.VERSION = 11
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -43,6 +43,9 @@ export type Profile = {
 	-- (v10, stage 3 plan, commit G).
 	catalogNew: { [string]: boolean },
 	mutationCatalog: { [string]: { gold: boolean, rainbow: boolean } },
+	-- The book's 100% rewards by sea ("<n>" -> true): flags, figureheads,
+	-- titles (v11, commit H); no power, cargo or speed.
+	cosmetics: { flags: { [string]: boolean }, figureheads: { [string]: boolean }, titles: { [string]: boolean } },
 	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
 	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
@@ -132,6 +135,7 @@ function ProfileSchema.template(): Profile
 		tavern = { window = 0, offers = {} },
 		catalogNew = {},
 		mutationCatalog = {},
+		cosmetics = { flags = {}, figureheads = {}, titles = {} },
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -253,6 +257,11 @@ ProfileSchema.MIGRATIONS = {
 	[9] = function(data: { [string]: any })
 		data.catalogNew = data.catalogNew or {}
 		data.mutationCatalog = data.mutationCatalog or {}
+	end,
+	-- v11 (stage 3 plan, commit H): the book's cosmetics, none yet (the
+	-- thresholds reached before are paid at the first check after load).
+	[10] = function(data: { [string]: any })
+		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

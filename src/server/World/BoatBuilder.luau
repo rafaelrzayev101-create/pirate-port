@@ -73,6 +73,9 @@ function BoatBuilder.build(name: string, pivot: CFrame, classId: string?): Model
 		model = BoatBuilder.placeholder(name, pivot, class)
 	end
 	model:SetAttribute("Class", class)
+	-- The book's figurehead (commit H), hidden until earned: built with the
+	-- model, so every client gets it with the ship and moves it with it.
+	BoatBuilder.ensureFigurehead(model)
 	return model
 end
 
@@ -188,6 +191,79 @@ function BoatBuilder.setHull(model: Model, variant: string?)
 	end
 	for _, piece in trims do
 		piece.Color = color
+	end
+end
+
+-- The book's cosmetics (stage 3 plan, commit H): a sea's colour for its
+-- flag and figurehead, seas 1-7 (world colours live with the builders).
+BoatBuilder.SEA_COLORS = {
+	Color3.fromRGB(70, 150, 220),
+	Color3.fromRGB(240, 200, 50),
+	Color3.fromRGB(240, 120, 150),
+	Color3.fromRGB(200, 90, 40),
+	Color3.fromRGB(120, 120, 135),
+	Color3.fromRGB(40, 170, 100),
+	Color3.fromRGB(170, 220, 250),
+}
+
+-- The model's Figurehead part, hidden: a hand-made model's own, else one of
+-- code standing on the bow's flat top at its tip (the placeholder's Bow is
+-- a wedge flipped so its top is flat; with no Bow, just ahead of the Hull).
+-- Called by BoatBuilder.build before the model goes into the world.
+function BoatBuilder.ensureFigurehead(model: Model)
+	local figurehead = Parts.find(model, "Figurehead")
+	if figurehead == nil then
+		local hull = model.PrimaryPart
+		if hull == nil then
+			return
+		end
+		local size = Vector3.new(0.8, 1.4, 1)
+		local offset
+		local bow = Parts.find(model, "Bow")
+		if bow ~= nil then
+			local center = hull.CFrame:ToObjectSpace(bow.CFrame).Position
+			local top = center.Y + bow.Size.Y / 2
+			local tip = center.Z + bow.Size.Z / 2
+			offset = CFrame.new(0, top + size.Y / 2 + 0.02, tip - size.Z / 2 - 0.05)
+		else
+			offset = CFrame.new(0, hull.Size.Y * 0.35, hull.Size.Z / 2 + size.Z / 2)
+		end
+		figurehead = part({
+			Name = "Figurehead",
+			Size = size,
+			CFrame = hull.CFrame * offset,
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+		}, model)
+	end
+	(figurehead :: BasePart).Transparency = 1
+end
+
+-- Puts the worn flag and figurehead on a ship's model, or takes them off:
+-- the flag recolours the model's own Flag part (a placeholder's on its
+-- first mast, a hand-made model's own); the figurehead shows the model's
+-- Figurehead part (built hidden with the model) in the sea's colour. Seas
+-- nil: the flag back to its own colour, the figurehead hidden.
+function BoatBuilder.setCosmetics(model: Model, flagSea: number?, figureheadSea: number?)
+	local flag = Parts.find(model, "Flag")
+	if flag ~= nil then
+		local own = flag:GetAttribute("OwnColor")
+		if own == nil then
+			own = flag.Color
+			flag:SetAttribute("OwnColor", own)
+		end
+		flag.Color = if flagSea ~= nil then BoatBuilder.SEA_COLORS[flagSea] or own else own
+		flag:SetAttribute("CatalogSea", flagSea)
+	end
+	local figurehead = Parts.find(model, "Figurehead")
+	if figurehead ~= nil then
+		if figureheadSea == nil then
+			figurehead.Transparency = 1
+		else
+			figurehead.Transparency = 0
+			figurehead.Color = BoatBuilder.SEA_COLORS[figureheadSea] or figurehead.Color
+			figurehead:SetAttribute("CatalogSea", figureheadSea)
+		end
 	end
 end
 

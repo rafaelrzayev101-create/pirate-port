@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-11 01:12:37 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-11 04:19:26 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -41,6 +41,7 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | Bosses of seas 2-7 open before 10:00 (players) | 0 of 300 | 0 | PASS |
 | Frozen list 10:00 to 15:00 = re-derived (commit G) | rebuild -> speed -> speed -> speed -> speed -> cargo -> cargo -> cargo | identical | PASS |
 | The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | 7 of 74, 9.5% (7 .. 7) | about 10% (SPEC_ENGAGEMENT §2) | info |
+| No catalog reward before 10:00 (commit H; sea 1's rows at 10:00, median, of 74; its 25% at 19) | 0 before 10:00, 0 by 15:00 (300 players); 7 rows | none before 10:00 | PASS |
 | The whole book at 15:00, median (p10 .. p90) | 0.84% (0.84 .. 0.94), 300 players | -- | info |
 | The sea-2 boss by 15:00: opened at 11:00.0 / beaten (players), the win's minute; effective power at 15:00 vs its requirement, median (p10 .. p90) | 300 / 0 of 300, none; 5 (5 .. 10) vs 80 | -- | info |
 | Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.48% vs 5.6%; sea 3 2.13% vs 3.3% (on the sloop, 84% of the fleet's coins) | below | PASS |

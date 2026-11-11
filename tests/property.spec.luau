@@ -71,6 +71,7 @@ local Departures = require("../src/shared/logic/Departures")
 local Pets = require("../src/shared/logic/Pets")
 local Tavern = require("../src/shared/logic/Tavern")
 local Catalog = require("../src/shared/logic/Catalog")
+local CatalogRewards = require("../src/shared/logic/CatalogRewards")
 local config = require("../src/shared/data/config")
 -- The game's items plus three speed items (no item in the data has a speed
 -- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
@@ -364,6 +365,8 @@ local unequips, swapsTried, forgedSlots = 0, 0, 0
 local petMoves, petWornMerges = 0, 0
 -- Commit G: the NEW rows Catalog_Seen cleared.
 local catalogSeenCleared = 0
+-- Commit H: the section rewards paid, and paid by a load's check.
+local catalogPaid, catalogPaidAtRejoin = 0, 0
 -- Steps that touched a ship back with its cargo and kept its voyage (5.6a).
 local readyKept = 0
 -- Replacements and «Снять» done on a ship back with its cargo (5.6a).
@@ -390,8 +393,17 @@ local luckyEggs = 0
 local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
-	-- The book's start marks, as every profile load gives (commit G).
+	-- The book's start marks, as every profile load gives (commit G); sea
+	-- 1's section at 18 of 74, so a find reaches its 25% (commit H).
 	Catalog.startMarks(data, config)
+	for _, row in Catalog.rows(1, items, config) do
+		if (Catalog.progress(data, 1, items, config)) >= 18 then
+			break
+		end
+		if Catalog.counted(items[row.itemId], row.variant, config) then
+			Catalog.mark(data, row.itemId, row.variant)
+		end
+	end
 	-- A few copies of the speed and cook test items, to equip and merge.
 	for _, id in SPEED_TEST_ITEMS do
 		Items.add(data, id, "normal", math.random(1, 4))
@@ -414,6 +426,10 @@ local function runSequence(seed: number)
 	-- One-off events, counted by the test itself.
 	local scriptedKey = config.ftue.quietEvents.scriptedChest.key
 	local grantsByKey: { [string]: number } = {}
+	-- Commit H: the book's section rewards granted, by key; the roll of
+	-- "left before the sync", apart from math.random.
+	local catalogKeys: { [string]: number } = {}
+	local syncRoll = seed * 7919 + 1
 	local freeEggOpens = 0
 	local voyageChestsRolled, voyageChestsGranted = 0, 0
 	local firstSales = 0
@@ -498,6 +514,37 @@ local function runSequence(seed: number)
 			return 0
 		end
 		return entry.S * 0.95 ^ (math.max(0, now - entry.at) / 60)
+	end
+
+	-- The section rewards as the server checks them on a sync (commit H):
+	-- each key once, the coins exactly the thresholds', and after it a
+	-- threshold reached is a threshold paid (nothing lost).
+	local function serverCheck(context: string, atRejoin: boolean)
+		local where = `seed {seed}, {context}`
+		local coinsBefore = data.coins
+		local granted = CatalogRewards.grantDue(data, config, items, ctx(nil))
+		local expected = 0
+		for _, given in granted do
+			local key = CatalogRewards.key(given.seaId, given.pct)
+			catalogKeys[key] = (catalogKeys[key] or 0) + 1
+			Testkit.expectEqual(catalogKeys[key], 1, `{where}: {key} granted more than once`)
+			local index = table.find(config.catalog.rewards.thresholds, given.pct) :: number
+			expected += CatalogRewards.coins(given.seaId, index, config)
+			catalogPaid += 1
+			catalogPaidAtRejoin += if atRejoin then 1 else 0
+		end
+		Testkit.expectEqual(data.coins - coinsBefore, expected, `{where}: the book's coins`)
+		for _, seaId in Catalog.sections(config) do
+			local found, total = Catalog.progress(data, seaId, items, config)
+			for _, pct in config.catalog.rewards.thresholds do
+				local key = CatalogRewards.key(seaId, pct)
+				Testkit.expectEqual(
+					data.rewards[key] == "claimed",
+					CatalogRewards.reached(found, total, pct),
+					`{where}: {key} paid vs reached ({found} of {total})`
+				)
+			end
+		end
 	end
 
 	local function check(context: string)
@@ -717,6 +764,8 @@ local function runSequence(seed: number)
 			end
 		end
 		data = loaded
+		-- The first full sync on load checks the rewards (commit H).
+		serverCheck("rejoin", true)
 		firstSaleAt = nil
 		rejoinedSinceFishSale = true
 		local due = Warehouse.firstSaleDue(data, config)
@@ -1123,6 +1172,21 @@ local function runSequence(seed: number)
 				end
 			end
 		end
+		-- The server's sync after the request -- or the player left before
+		-- it: a rejoin at once, whose load pays what the request reached.
+		-- (Its own generator: the main stream stays as it was.)
+		syncRoll = (syncRoll * 1103515245 + 12345) % 2147483648
+		if syncRoll / 2147483648 < 0.85 then
+			serverCheck(`step {step} ({name}) sync`, false)
+		else
+			-- The load alone (copy, migrate, start marks, its full sync):
+			-- the leave's departures would draw on the main stream.
+			local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+			Testkit.expectTrue(ok, `seed {seed}: the profile did not load back`)
+			Catalog.startMarks(loaded, config)
+			data = loaded
+			serverCheck(`step {step} ({name}) left before the sync`, true)
+		end
 		check(`step {step} ({name})`)
 		-- "NEW" is set only with a new mark, cleared only by Catalog_Seen
 		-- of its section (commit G).
@@ -1251,6 +1315,8 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(speedyMerges > 0, "no sequence merged a speed item")
 	Testkit.expectTrue(luckyEggs > 0, "no egg was bought with a cook's luck")
 	Testkit.expectTrue(catalogSeenCleared > 0, "no Catalog_Seen cleared a NEW row")
+	Testkit.expectTrue(catalogPaid > 0, "no section reward was paid")
+	Testkit.expectTrue(catalogPaidAtRejoin > 0, "no section reward was paid by a load's check")
 end)
 
 -- Owner's answer 5: random gate requests (garbage included) from two seas
