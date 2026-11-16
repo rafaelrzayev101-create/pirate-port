@@ -31,6 +31,43 @@ local itemDefs = require("../../src/shared/data/items")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 local CatalogEggs = require("./CatalogEggs")
+
+-- Commit K: each reference run's and measure's time to the console, never
+-- to the report (it must not depend on the machine).
+local function timed<T>(label: string, run: () -> T): T
+	local started = os.clock()
+	local result = run()
+	print(string.format("[time] %6.1f s  %s", os.clock() - started, label))
+	return result
+end
+local function timedRun(opts)
+	local keys = {}
+	for key, value in opts do
+		if type(value) ~= "table" and type(value) ~= "function" then
+			table.insert(keys, `{key}={tostring(value)}`)
+		end
+	end
+	table.sort(keys)
+	return timed(`reference run {table.concat(keys, " ")}`, function()
+		return ReferenceModel.run(opts)
+	end)
+end
+
+-- Commit K: the section's runs and measures are jobs of tools/sim/Parallel
+-- built by key (JOBS, filled below the helpers, each on its own seeds);
+-- RESULTS holds what the pool brought, and got() builds a missing one here.
+local JOBS: { [string]: () -> any } = {}
+local RESULTS: { [string]: any } = {}
+local function got(key: string): any
+	local value = RESULTS[key]
+	if value == nil then
+		local build = JOBS[key]
+		assert(build ~= nil, `ReferencePlayer: no job {key}`)
+		value = build()
+		RESULTS[key] = value
+	end
+	return value
+end
 local eggDefs = require("../../src/shared/data/eggs")
 
 local ReferencePlayer = {}
@@ -661,7 +698,7 @@ local function catalogLines(reference): { string }
 	-- The table's rows; with `forge` the forge's kind change (commit 5.5).
 	local function measureRows(forge: boolean)
 		for seaId = 1, config.launchLastSea do
-			local measured = CatalogEggs.run(seaId, 200, 7000 + seaId, 5_000_000, config, itemDefs, eggDefs, forge)
+			local measured = got(`catalog:{seaId}:{tostring(forge)}`)
 			local cells = {}
 			local perHour = Economy.eggPrice(seaId, "basic", config) / Economy.incomePerMinute(seaId, config) / 60
 			local function hours(eggCount: number): string
@@ -901,7 +938,7 @@ end
 -- (checked); and the config holds the table re-derived on seeds 444
 -- (tools/sim/WarehouseCapacity.luau, checked, as Ftue checks its tuned numbers).
 local function warehouseLines(reference): ({ string }, boolean)
-	local derived = WarehouseCapacity.tableOf(WarehouseCapacity.run(config), config)
+	local derived = WarehouseCapacity.tableOf(got("warehouse"), config)
 	local held = config.warehouse.capacityBySea
 	local tableOk = #derived == #held
 	for seaIndex, capacity in derived do
@@ -974,16 +1011,11 @@ local function warehouseLines(reference): ({ string }, boolean)
 	return lines, passed
 end
 
-local function sim7Lines(options, reference, noEvents): { string }
+local function sim7Lines(reference, noEvents): { string }
 	local LAST = 7
-	local gifts = ReferenceModel.run(options({ timeGifts = true, lastSea = LAST }))
-	local fromQuiet = ReferenceModel.run(options({
-		timeGifts = true,
-		giftClock = "fromQuiet",
-		scenarioGate2Seconds = SCENARIO_SEA1_MINUTES * 60,
-		lastSea = LAST,
-	}))
-	local giftsNoEvents = ReferenceModel.run(options({ timeGifts = true, events = false, lastSea = LAST }))
+	local gifts = got("gifts")
+	local fromQuiet = got("giftsFromQuiet")
+	local giftsNoEvents = got("giftsNoEvents")
 
 	-- Minutes of seas 2-6 (gate 2 to gate 7) of one trajectory, or nil.
 	local function seas2to6(trajectory): number?
@@ -1051,9 +1083,14 @@ local function sim7Lines(options, reference, noEvents): { string }
 				table.insert(chestOfGate7, trajectory.giftChestValue / gate7 * 100)
 			end
 		end
-		local total = 0
-		for _, value in trajectory.giftValue do
-			total += value
+		-- By sea in order: a dictionary's order differs after the pool.
+		local total, seas = 0, {}
+		for seaIndex in trajectory.giftValue do
+			table.insert(seas, seaIndex)
+		end
+		table.sort(seas)
+		for _, seaIndex in seas do
+			total += trajectory.giftValue[seaIndex]
 		end
 		if total > 0 then
 			table.insert(chestOfAll, trajectory.giftChestValue / total * 100)
@@ -1138,51 +1175,146 @@ local function sim7Lines(options, reference, noEvents): { string }
 	return lines
 end
 
-function ReferencePlayer.run()
-	local function options(extra: { [string]: any })
-		local opts = {
-			costFn = gameCost(config),
-			resetLevelsPerSea = true,
-			canPurchase = true,
-			seedBase = REFERENCE_SEED,
-			trials = TRIALS,
-			lastSea = LAST_SEA_TO_SIMULATE,
-			cfg = config,
-		}
-		for key, value in extra do
-			opts[key] = value
-		end
-		return opts
+-- The reference runs' options: run (b)'s, changed by `extra`.
+local function options(extra: { [string]: any })
+	local opts = {
+		costFn = gameCost(config),
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = REFERENCE_SEED,
+		trials = TRIALS,
+		lastSea = LAST_SEA_TO_SIMULATE,
+		cfg = config,
+	}
+	for key, value in extra do
+		opts[key] = value
 	end
+	return opts
+end
 
-	local reference = ReferenceModel.run(options({}))
-	local noLevels = ReferenceModel.run(options({ canPurchase = false, seedBase = 111 }))
+-- The jobs, with their cost here in seconds (the pool starts the dearest
+-- first). Run (b), the comparison runs, §11 sims 7 and 8, the item book's
+-- measures and the warehouse table.
+local COSTS: { [string]: number } = {}
+local ORDER: { string } = {}
+local function job(key: string, cost: number, build: () -> any)
+	JOBS[key] = build
+	COSTS[key] = cost
+	table.insert(ORDER, key)
+end
+job("reference", 80, function()
+	return timedRun(options({}))
+end)
+job("noLevels", 17, function()
+	return timedRun(options({ canPurchase = false, seedBase = 111 }))
+end)
+job("flatPersistent", 28, function()
 	local flat = config.disprovenFlatCost
-	local flatPersistent = ReferenceModel.run(options({
+	return timedRun(options({
 		costFn = function(level, _seaIndex)
 			return math.ceil(CostCurve.cost(level, flat.baseCost, flat.growth))
 		end,
 		resetLevelsPerSea = false,
 		seedBase = 333,
 	}))
-	local noEvents = ReferenceModel.run(options({ events = false }))
+end)
+job("noEvents", 100, function()
+	return timedRun(options({ events = false }))
+end)
+job("closestFit", 77, function()
 	local closestCfg = table.clone(config)
 	closestCfg.economy = table.clone(config.economy)
 	closestCfg.economy.shipUnitsPerMinute = CLOSEST_FIT_R
-	local closestFit = ReferenceModel.run(options({ cfg = closestCfg, costFn = gameCost(closestCfg) }))
-	-- The seas' first-entry events (stage 3 plan, part 3, decision 2), for
-	-- information: run (b) without them at the same k (to sea 7).
-	local noSeaEvents = ReferenceModel.run(options({ seaEvents = false, lastSea = 7 }))
-	-- The bosses opening at T(n)/2 (owner question 12), at the same k.
+	return timedRun(options({ cfg = closestCfg, costFn = gameCost(closestCfg) }))
+end)
+-- The seas' first-entry events (stage 3 plan, part 3, decision 2), for
+-- information: run (b) without them at the same k (to sea 7).
+job("noSeaEvents", 47, function()
+	return timedRun(options({ seaEvents = false, lastSea = 7 }))
+end)
+-- The bosses opening at T(n)/2 (owner question 12), at the same k.
+job("bossesAtHalf", 52, function()
 	local halfCfg = table.clone(config)
 	halfCfg.bossRules = table.clone(config.bossRules)
 	halfCfg.bossRules.openAfterSeaTimes = 0.5
-	local bossesAtHalf =
-		ReferenceModel.run(options({ cfg = halfCfg, costFn = gameCost(halfCfg), lastSea = config.launchLastSea }))
-	-- Without the boarders' boss damage in the check (commit 5.2), on the
-	-- same seeds and as far: a shorter run would leave the bosses opening
-	-- after its last gate unbeaten.
-	local bareBosses = ReferenceModel.run(options({ bossDamage = false }))
+	return timedRun(options({ cfg = halfCfg, costFn = gameCost(halfCfg), lastSea = config.launchLastSea }))
+end)
+-- Without the boarders' boss damage in the check (commit 5.2), on the
+-- same seeds and as far: a shorter run would leave the bosses opening
+-- after its last gate unbeaten.
+job("bareBosses", 79, function()
+	return timedRun(options({ bossDamage = false }))
+end)
+-- §11 sim 8: never rebuilds, to sea 9 with a cap on play.
+job("never", 352, function()
+	return timedRun(
+		options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES, trials = NEVER_REBUILD_TRIALS })
+	)
+end)
+local SKIP_COST = { [3] = 3, [4] = 6, [5] = 10, [6] = 24, [7] = 43, [8] = 61, [9] = 93 }
+for seaIndex = 3, LAST_SEA_TO_SIMULATE do
+	job(`skip:{seaIndex}`, SKIP_COST[seaIndex] or 60, function()
+		return timedRun(options({ skipClassSea = seaIndex, lastSea = seaIndex }))
+	end)
+end
+-- §11 sim 7: the gifts for play time, to sea 7.
+-- (sim7Lines reads them to its LAST, 7.)
+job("gifts", 32, function()
+	return timedRun(options({ timeGifts = true, lastSea = 7 }))
+end)
+job("giftsFromQuiet", 29, function()
+	return timedRun(options({
+		timeGifts = true,
+		giftClock = "fromQuiet",
+		scenarioGate2Seconds = SCENARIO_SEA1_MINUTES * 60,
+		lastSea = 7,
+	}))
+end)
+job("giftsNoEvents", 38, function()
+	return timedRun(options({ timeGifts = true, events = false, lastSea = 7 }))
+end)
+-- The item book's measure (a), and (a') with the forge (commit 5.5).
+for _, forge in { false, true } do
+	for seaId = 1, config.launchLastSea do
+		job(`catalog:{seaId}:{tostring(forge)}`, 5 + 2 * seaId, function()
+			return timed(`catalog measure sea {seaId} forge={tostring(forge)}`, function()
+				return CatalogEggs.run(seaId, 200, 7000 + seaId, 5_000_000, config, itemDefs, eggDefs, forge)
+			end)
+		end)
+	end
+end
+job("warehouse", 61, function()
+	return timed("warehouse table (seeds 444)", function()
+		return WarehouseCapacity.run(config)
+	end)
+end)
+
+function ReferencePlayer.jobs(): { { module: string, key: string, cost: number } }
+	local list = {}
+	for _, key in ORDER do
+		table.insert(list, { module = "ReferencePlayer", key = key, cost = COSTS[key] })
+	end
+	return list
+end
+
+function ReferencePlayer.job(key: string): any
+	local build = JOBS[key]
+	assert(build ~= nil, `ReferencePlayer: no job {key}`)
+	return build()
+end
+
+-- The section; `results` (by job key) from Parallel.run, the rest built
+-- here.
+function ReferencePlayer.run(results: { [string]: any }?)
+	RESULTS = if results ~= nil then table.clone(results) else {}
+	local reference = got("reference")
+	local noLevels = got("noLevels")
+	local flatPersistent = got("flatPersistent")
+	local noEvents = got("noEvents")
+	local closestFit = got("closestFit")
+	local noSeaEvents = got("noSeaEvents")
+	local bossesAtHalf = got("bossesAtHalf")
+	local bareBosses = got("bareBosses")
 
 	-- §11 sim 8: no variant is faster than the reference by the median.
 	local sim8Lines = {
@@ -1194,9 +1326,7 @@ function ReferencePlayer.run()
 	local sim8Passed = true
 	-- Never rebuilds: to sea 9 with a cap on play; a trajectory that did not
 	-- open a gate in time counts as never there (the padded median).
-	local never = ReferenceModel.run(
-		options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES, trials = NEVER_REBUILD_TRIALS })
-	)
+	local never = got("never")
 	local neverParts, neverOk = {}, true
 	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
 		local variant, base = rowOf(never, seaIndex), rowOf(reference, seaIndex)
@@ -1226,7 +1356,7 @@ function ReferencePlayer.run()
 		)
 	)
 	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
-		local skipped = ReferenceModel.run(options({ skipClassSea = seaIndex, lastSea = seaIndex }))
+		local skipped = got(`skip:{seaIndex}`)
 		local variant, base = rowOf(skipped, seaIndex), rowOf(reference, seaIndex)
 		local ok = variant.reached == TRIALS and variant.medianMinutes >= base.medianMinutes
 		sim8Passed = sim8Passed and ok
@@ -1418,7 +1548,7 @@ function ReferencePlayer.run()
 	for _, line in sim8Lines do
 		table.insert(lines, line)
 	end
-	for _, line in sim7Lines(options, reference, noEvents) do
+	for _, line in sim7Lines(reference, noEvents) do
 		table.insert(lines, line)
 	end
 

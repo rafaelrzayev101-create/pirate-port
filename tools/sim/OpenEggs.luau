@@ -84,12 +84,44 @@ local function simulatePityHitRate(tier: string, seed: number)
 	return reachedGuarantee / PLAYER_COUNT
 end
 
-function OpenEggs.run()
+-- Commit K: each tier's shares and pity are a job of tools/sim/Parallel
+-- on its own seed (costs: seconds here, the dearest first).
+local PITY_COST = { basic = 115, silver = 30, gold = 10 }
+function OpenEggs.jobs(): { { module: string, key: string, cost: number } }
+	local list = {}
+	for _, tier in TIERS do
+		table.insert(list, { module = "OpenEggs", key = `rarity:{tier}`, cost = 3 })
+		table.insert(list, { module = "OpenEggs", key = `pity:{tier}`, cost = PITY_COST[tier] })
+	end
+	return list
+end
+
+function OpenEggs.job(key: string): any
+	local kind, tier = string.match(key, "^(%a+):(%a+)$")
+	assert(tier ~= nil and table.find(TIERS, tier) ~= nil, `OpenEggs: no job {key}`)
+	if kind == "rarity" then
+		local counts, goldenCount = simulateRarityDistribution(tier, 1000 + #tier)
+		return { counts = counts, golden = goldenCount }
+	end
+	assert(kind == "pity", `OpenEggs: no job {key}`)
+	return simulatePityHitRate(tier, 2000 + #tier)
+end
+
+-- The section; `results` (by job key) from Parallel.run, or computed here.
+function OpenEggs.run(results: { [string]: any }?)
+	local function got(key: string): any
+		local value = if results ~= nil then results[key] else nil
+		if value == nil then
+			value = OpenEggs.job(key)
+		end
+		return value
+	end
 	local lines = { "## Eggs: rarity shares and pity guarantee", "" }
 	local passed = true
 
 	for _, tier in TIERS do
-		local counts, goldenCount = simulateRarityDistribution(tier, 1000 + #tier)
+		local shares = got(`rarity:{tier}`)
+		local counts, goldenCount = shares.counts, shares.golden
 		local expected = config.eggs.chances[tier]
 
 		table.insert(lines, `### {tier} egg (N = {OPEN_COUNT})`)
@@ -147,7 +179,7 @@ function OpenEggs.run()
 	table.insert(lines, "| --- | --- | --- | --- |")
 	for _, tier in TIERS do
 		local guaranteeAfter = config.eggs.pity[tier].guaranteeAfter
-		local hitRate = simulatePityHitRate(tier, 2000 + #tier)
+		local hitRate = got(`pity:{tier}`)
 		local ok = math.abs(hitRate - PITY_TARGET) <= PITY_TOLERANCE
 		passed = passed and ok
 		table.insert(
@@ -166,12 +198,4 @@ function OpenEggs.run()
 	return { markdown = table.concat(lines, "\n"), passed = passed }
 end
 
-local result = OpenEggs.run()
-print(result.markdown)
-print(if result.passed then "OpenEggs: PASS" else "OpenEggs: FAIL")
-
-return {
-	run = function()
-		return result
-	end,
-}
+return OpenEggs

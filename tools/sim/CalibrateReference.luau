@@ -2,8 +2,10 @@
 -- decision 6; SPEC_SYSTEMS §1, §11 sim 3): for seas 3-9 in order, a
 -- bisection on k of the sea's class on [0.25, 4], 12 steps, rounded to
 -- 0.01, so that the reference player's median time to the next gate lands
--- on T(n). Seeds 444 (200 trajectories); the +/-20% verdict is on the
--- report's seeds 222 (ReferencePlayer), so it is not met by construction.
+-- on T(n). Seeds 444, 50 trajectories (the owner's rule of 2026-11-16:
+-- fitting on 50 seeds, 200 for the final report only; commit K); the
+-- +/-20% verdict is on the report's seeds 222, 200 trajectories
+-- (ReferencePlayer), so it is not met by construction.
 -- Sea 2 is the boat's (k = 1 for good) and is not fitted. The class of sea
 -- 10 takes sea 9's k (validate). r = 84 and c0 = 10 stay (owner).
 --
@@ -27,7 +29,7 @@ local Ships = require("../../src/shared/logic/Ships")
 local config = require("../../src/shared/data/config")
 local ReferenceModel = require("./ReferenceModel")
 
-local TRIALS = tonumber(process.args[1]) or 200
+local TRIALS = tonumber(process.args[1]) or 50
 local FROM_SEA = tonumber(process.args[2]) or 3
 local SEED = 444
 -- The floor 0.25 (0.5 until commit 5.1): the engines of seas 7+ sped seas

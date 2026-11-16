@@ -7,15 +7,62 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 
-local openEggs = require("./OpenEggs").run()
-local mergeChains = require("./MergeChains").run()
-local gateTiming = require("./GateTiming").run()
-local chestPity = require("./ChestPity").run()
-local referencePlayer = require("./ReferencePlayer").run()
-local eggStream = require("./EggStream").run()
-local marketCrowding = require("./MarketCrowding").run()
-local sensitivity = require("./Sensitivity").run()
-local ftueEstimate = require("./FtueEstimate").run()
+-- Commit K: the heavy sections' jobs (OpenEggs, ReferencePlayer,
+-- EggStream) go first, in one pool of child processes (--jobs J, default
+-- min(4, cores); tools/sim/Parallel); then every section writes its part
+-- from their results, in the report's order. Each section's time and the
+-- total go to the console, never to the report; a warning past five
+-- minutes (the owner's rule: at most ten on the auditor's machine, about
+-- twice as slow as the owner's).
+local Parallel = require("./Parallel")
+local OpenEggs = require("./OpenEggs")
+local ReferencePlayer = require("./ReferencePlayer")
+local EggStream = require("./EggStream")
+
+local started = os.clock()
+local function timedSection(name: string, run: () -> any)
+	local from = os.clock()
+	local result = run()
+	print(string.format("[time] %6.1f s  section %s", os.clock() - from, name))
+	return result
+end
+local jobCount = Parallel.jobCount()
+local jobs = {}
+for _, list in { OpenEggs.jobs(), ReferencePlayer.jobs(), EggStream.jobs() } do
+	for _, job in list do
+		table.insert(jobs, job)
+	end
+end
+local pooled = timedSection(`jobs ({#jobs} in a pool of {jobCount})`, function()
+	return Parallel.run(jobs, jobCount)
+end)
+local openEggs = timedSection("OpenEggs", function()
+	return OpenEggs.run(pooled.OpenEggs)
+end)
+local mergeChains = timedSection("MergeChains", function()
+	return require("./MergeChains").run()
+end)
+local gateTiming = timedSection("GateTiming", function()
+	return require("./GateTiming").run()
+end)
+local chestPity = timedSection("ChestPity", function()
+	return require("./ChestPity").run()
+end)
+local referencePlayer = timedSection("ReferencePlayer", function()
+	return ReferencePlayer.run(pooled.ReferencePlayer)
+end)
+local eggStream = timedSection("EggStream", function()
+	return EggStream.run({ results = pooled.EggStream })
+end)
+local marketCrowding = timedSection("MarketCrowding", function()
+	return require("./MarketCrowding").run()
+end)
+local sensitivity = timedSection("Sensitivity", function()
+	return require("./Sensitivity").run()
+end)
+local ftueEstimate = timedSection("FtueEstimate", function()
+	return require("./FtueEstimate").run()
+end)
 
 local sections = {
 	openEggs,
@@ -63,7 +110,12 @@ end
 local report = table.concat(bodyParts, "\n")
 fs.writeFile("reports/stage1.md", report)
 
+local total = os.clock() - started
 print("")
+print(string.format("[time] %6.1f s  RunAll in all (%d:%02d)", total, total // 60, total % 60))
+if total > 300 then
+	print("WARNING: RunAll took over 5:00 here -- the owner's rule is 10:00 on a machine twice as slow")
+end
 print(`RunAll: {if allPassed then "PASS" else "FAIL"} -- wrote reports/stage1.md`)
 
 if not allPassed then

@@ -880,7 +880,49 @@ local function insideShare(list: { number }, target: number, tolerance: number):
 	return inside / #list
 end
 
-function Ftue.run()
+-- Commit K: the run's distributions are jobs of tools/sim/Parallel, each
+-- on its own seeds (1 .. SEEDS), with their cost here in seconds.
+local function distributionOf(key: string): any
+	if key == "current" or key == "random" or key == "none" then
+		return { design = key }
+	elseif key == "worst" then
+		return { design = "current", worstEggs = true }
+	end
+	local side, count = string.match(key, "^(%a+):(%d+)$")
+	assert(side == "before" or side == "after", `Ftue: no job {key}`)
+	local players = tonumber(count) :: number
+	return if side == "before"
+		then { design = "current", players = players, seaOneMarket = "server" }
+		else { design = "current", players = players }
+end
+
+function Ftue.jobs(): { { module: string, key: string, cost: number } }
+	local list = {}
+	for _, key in { "current", "random", "none", "worst" } do
+		table.insert(list, { module = "Ftue", key = key, cost = 12 })
+	end
+	for _, count in CROWD_SIZES do
+		table.insert(list, { module = "Ftue", key = `before:{count}`, cost = 2.4 * count * count + 10 })
+		if count > 1 then
+			table.insert(list, { module = "Ftue", key = `after:{count}`, cost = 2.4 * count * count + 10 })
+		end
+	end
+	return list
+end
+
+function Ftue.job(key: string): any
+	return Ftue.distribution(distributionOf(key) :: any, SEEDS)
+end
+
+-- The report; `results` (by job key) from Parallel.run, the rest here.
+function Ftue.run(results: { [string]: any }?)
+	local function got(key: string): any
+		local value = if results ~= nil then results[key] else nil
+		if value == nil then
+			value = Ftue.job(key)
+		end
+		return value
+	end
 	local boost = config.ftue.boost
 	local boardPrice = config.shipyard.goods.plank_pine.price
 	local chest = config.ftue.quietEvents.scriptedChest
@@ -889,19 +931,17 @@ function Ftue.run()
 	local tunedPrice = Ftue.boardPriceFor(tunedBoost)
 	local tunedMultiple, tunedGate3, tried = Ftue.tuneChest(tunedBoost, tunedPrice, chest.vMultiple)
 
-	local current = Ftue.distribution({ design = "current" } :: any, SEEDS)
-	local random = Ftue.distribution({ design = "random" } :: any, SEEDS)
-	local none = Ftue.distribution({ design = "none" } :: any, SEEDS)
-	local worst = Ftue.distribution({ design = "current", worstEggs = true } :: any, SEEDS)
+	local current = got("current")
+	local random = got("random")
+	local none = got("none")
+	local worst = got("worst")
 	-- Newcomers on one server, before edit 10 (one fish market per server)
 	-- and now (each player's own fish market); banana is shared in both.
 	local crowds = {}
 	for _, count in CROWD_SIZES do
 		crowds[count] = {
-			before = Ftue.distribution({ design = "current", players = count, seaOneMarket = "server" } :: any, SEEDS),
-			after = if count == 1
-				then current
-				else Ftue.distribution({ design = "current", players = count } :: any, SEEDS),
+			before = got(`before:{count}`),
+			after = if count == 1 then current else got(`after:{count}`),
 		}
 	end
 	local crowd = crowds[CHECKED_CROWD].after
@@ -1532,9 +1572,19 @@ if process.env.FTUE_NO_REPORT == "1" then
 	return Ftue
 end
 
-local result = Ftue.run()
+-- Commit K: the distributions in the pool (--jobs J), the time to the
+-- console, never to the report.
+local started = os.clock()
+local Parallel = require("./Parallel")
+-- With one job Ftue counts here: Parallel.call would require this script
+-- again as a module (the main script isn't in require's cache).
+local jobCount = Parallel.jobCount()
+local pooled = if jobCount > 1 then Parallel.run(Ftue.jobs(), jobCount).Ftue else nil
+local result = Ftue.run(pooled)
 fs.writeFile("reports/stage2_ftue.md", result.markdown)
 print(result.markdown)
+local total = os.clock() - started
+print(string.format("[time] %6.1f s  Ftue in all (%d:%02d)", total, total // 60, total % 60))
 print(
 	if result.passed then "Ftue: PASS -- wrote reports/stage2_ftue.md" else "Ftue: FAIL -- wrote reports/stage2_ftue.md"
 )

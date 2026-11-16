@@ -409,7 +409,36 @@ export type SectionOptions = {
 	-- The eggs' seas (default 2 .. launchLastSea) and tiers (all three).
 	seas: { number }?,
 	tiers: { string }?,
+	-- Results by job key from tools/sim/Parallel (the game's data only).
+	results: { [string]: Result }?,
 }
+
+-- Commit K: every pair of the section is a job of tools/sim/Parallel on
+-- the game's data ("<tier>:<sea>"; its own seed, as measure reseeds).
+function EggStream.jobs(): { { module: string, key: string, cost: number } }
+	local cfg = require("../../src/shared/data/config")
+	local list = {}
+	for _, tier in EggStream.TIERS do
+		for seaId = 2, math.min(cfg.launchLastSea, #cfg.seas) do
+			table.insert(list, { module = "EggStream", key = `{tier}:{seaId}`, cost = 3 })
+		end
+	end
+	return list
+end
+
+function EggStream.job(key: string): Result
+	local tier, sea = string.match(key, "^(%a+):(%d+)$")
+	assert(tier ~= nil, `EggStream: no job {key}`)
+	local cfg = require("../../src/shared/data/config")
+	local eggDefs = require("../../src/shared/data/eggs")
+	local furthest = math.min(cfg.launchLastSea, #cfg.seas)
+	return EggStream.measure(
+		eggDefs[`egg_s{sea}_{tier}`],
+		eggDefs[`egg_s{furthest}_{tier}`],
+		require("../../src/shared/data/items"),
+		cfg
+	)
+end
 
 -- RunAll's section: every pair (s, f = launchLastSea) of the launch's
 -- seas and tiers -- the bound on a pool's gain halves a sea (the egg's
@@ -452,7 +481,8 @@ function EggStream.run(options: SectionOptions?)
 		for _, seaId in seas do
 			local egg = eggDefs[`egg_s{seaId}_{tier}`]
 			if egg ~= nil and at ~= nil then
-				local result = EggStream.measure(egg, at, itemDefs, cfg, { trials = opts.trials })
+				local given = if opts.results ~= nil then opts.results[`{tier}:{seaId}`] else nil
+				local result = given or EggStream.measure(egg, at, itemDefs, cfg, { trials = opts.trials })
 				passed = passed and result.ratio <= 1
 				if result.ratio > worst.ratio then
 					worst = { ratio = result.ratio, label = `{tier} egg of sea {seaId}` }
