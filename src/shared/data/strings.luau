@@ -270,6 +270,26 @@ strings.tavern = {
 	done = "%s теперь в трюме",
 }
 
+-- The forge (stage 3 plan, commit 5.5).
+strings.forge = {
+	title = "Кузница",
+	open = "Войти",
+	close = "Закрыть",
+	closed = "Кузница откроется с ворот %d",
+	tabRarity = "Редкость",
+	tabKind = "Вид",
+	rarityHint = "Поднять на ступень: копия из трюма, до эпической",
+	kindHint = "Три копии одного моря, редкости и варианта — в одну выбранную",
+	arrow = "→ %s",
+	noneRarity = "В трюме нечего поднять",
+	noneKind = "Нет трёх таких копий (капитаны не перековываются)",
+	-- A kind group: sea, rarity, " · <variant>" (empty for normal), copies.
+	group = "Море %d · %s%s: %d",
+	give = "Отдать: %s",
+	reforge = "Взять",
+	done = "%s теперь в трюме",
+}
+
 -- The pets window (stage 3 plan, commit 5.3).
 strings.pets = {
 	title = "Питомцы",

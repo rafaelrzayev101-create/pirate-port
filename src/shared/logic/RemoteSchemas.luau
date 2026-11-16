@@ -25,4 +25,6 @@ return {
 	Pet_Unequip = { G.id }, -- slot
 	Tavern_Buy = { G.positiveInteger, G.positiveInteger }, -- window, slot (commit 5.4)
 	Catalog_Seen = { G.positiveInteger }, -- seaId (commit G)
+	Forge_Rarity = { G.id, G.variant }, -- itemId, variant (commit 5.5)
+	Forge_Kind = { G.id, G.id, G.id, G.variant, G.id }, -- itemA, itemB, itemC, variant, targetId (commit 5.5)
 } :: { [string]: { RemoteGuard.Validator } }

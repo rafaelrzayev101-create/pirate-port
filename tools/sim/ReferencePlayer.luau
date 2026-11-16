@@ -570,6 +570,81 @@ local function captainLines(reference): { string }
 	return lines
 end
 
+-- Commit 5.5: the forge -- kind changes and rarity ups per trajectory,
+-- the kind changes of copies of a sea past the furthest, the forge's share
+-- of the coins spent in its seas; validate's worst rarity up against the
+-- best first level. The owner's egg check with the kind change and the
+-- slot limit is EggStream's own section (owner's answer 19).
+local function forgeLines(reference): { string }
+	local Validate = require("../validate/Validate")
+	local lines = { "### The forge (stage 3 commit 5.5; info)", "" }
+	local kinds, past, ups, shares = {}, 0, {}, {}
+	local allKinds = 0
+	for _, trajectory in reference.trajectories do
+		table.insert(kinds, trajectory.forgeKinds or 0)
+		table.insert(ups, trajectory.forgeRarity or 0)
+		allKinds += trajectory.forgeKinds or 0
+		past += trajectory.forgeKindsPastSea or 0
+		local forge, all = 0, 0
+		for seaIndex = config.forge.opensAtSea, config.launchLastSea do
+			local spend = trajectory.spend[seaIndex]
+			if spend ~= nil then
+				forge += spend.forge or 0
+				all += spend.levels + spend.classes + spend.eggs + (spend.shipyard or 0) + (spend.tavern or 0) + (spend.forge or 0)
+			end
+		end
+		if all > 0 then
+			table.insert(shares, forge / all * 100)
+		end
+	end
+	local k, u = ReferenceModel.spreadOf(kinds), ReferenceModel.spreadOf(ups)
+	table.insert(
+		lines,
+		string.format(
+			"Kind changes a trajectory: median %.0f (p10 .. p90 %.0f .. %.0f), %.0f%% of them of copies of a sea past the furthest; rarity ups: median %.0f (p10 .. p90 %.0f .. %.0f).",
+			k.median,
+			k.p10,
+			k.p90,
+			if allKinds > 0 then past / allKinds * 100 else 0,
+			u.median,
+			u.p10,
+			u.p90
+		)
+	)
+	if #shares > 0 then
+		local share = ReferenceModel.spreadOf(shares)
+		table.insert(lines, "")
+		table.insert(
+			lines,
+			string.format(
+				"The forge takes a median %.1f%% (p10 .. p90 %.1f .. %.1f) of the coins spent in seas %d-%d.",
+				share.median,
+				share.p10,
+				share.p90,
+				config.forge.opensAtSea,
+				config.launchLastSea
+			)
+		)
+	end
+	local problems = {}
+	Validate.forgeProblems(function(message)
+		table.insert(problems, message)
+	end)
+	local worst = Validate.forgeWorstRarity
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"validate: the best rarity up a coin is %.2f of the best first level (%s); %d problem(s).",
+			worst.ratio,
+			worst.label,
+			#problems
+		)
+	)
+	table.insert(lines, "")
+	return lines
+end
+
 -- Commit G: the book's thresholds 25 / 50 / 75 / 100% of each launch
 -- sea's section at the reference -- the trajectories that reach each, the
 -- minute of play (median, p10-p90) and the eggs of that sea opened by
@@ -583,50 +658,66 @@ local function catalogLines(reference): { string }
 		"| Section | Rows | 25% | 50% | 75% | 100% |",
 		"| --- | --- | --- | --- | --- | --- |",
 	}
-	for seaId = 1, config.launchLastSea do
-		local measured = CatalogEggs.run(seaId, 200, 7000 + seaId, 5_000_000, config, itemDefs, eggDefs)
-		local cells = {}
-		local perHour = Economy.eggPrice(seaId, "basic", config) / Economy.incomePerMinute(seaId, config) / 60
-		local function hours(eggCount: number): string
-			local value = eggCount * perHour
-			return if value < 10 then string.format("%.1f", value) else string.format("%.0f", value)
-		end
-		for _, threshold in CatalogEggs.THRESHOLDS do
-			local list = measured.eggs[threshold]
-			if #list > 0 then
-				local spread = ReferenceModel.spreadOf(list)
-				table.insert(
-					cells,
-					string.format(
-						"%.0f (%.0f .. %.0f) eggs; %s h (%s .. %s)",
-						spread.median,
-						spread.p10,
-						spread.p90,
-						hours(spread.median),
-						hours(spread.p10),
-						hours(spread.p90)
+	-- The table's rows; with `forge` the forge's kind change (commit 5.5).
+	local function measureRows(forge: boolean)
+		for seaId = 1, config.launchLastSea do
+			local measured = CatalogEggs.run(seaId, 200, 7000 + seaId, 5_000_000, config, itemDefs, eggDefs, forge)
+			local cells = {}
+			local perHour = Economy.eggPrice(seaId, "basic", config) / Economy.incomePerMinute(seaId, config) / 60
+			local function hours(eggCount: number): string
+				local value = eggCount * perHour
+				return if value < 10 then string.format("%.1f", value) else string.format("%.0f", value)
+			end
+			for _, threshold in CatalogEggs.THRESHOLDS do
+				local list = measured.eggs[threshold]
+				if #list > 0 then
+					local spread = ReferenceModel.spreadOf(list)
+					table.insert(
+						cells,
+						string.format(
+							"%.0f (%.0f .. %.0f) eggs; %s h (%s .. %s)",
+							spread.median,
+							spread.p10,
+							spread.p90,
+							hours(spread.median),
+							hours(spread.p10),
+							hours(spread.p90)
+						)
 					)
+				else
+					table.insert(cells, "--")
+				end
+				if measured.capped[threshold] > 0 then
+					cells[#cells] ..= string.format(", %d past the cap", measured.capped[threshold])
+				end
+			end
+			table.insert(
+				lines,
+				string.format(
+					"| %d | %d | %s | %s | %s | %s |",
+					seaId,
+					measured.total,
+					cells[1],
+					cells[2],
+					cells[3],
+					cells[4]
 				)
-			else
-				table.insert(cells, "--")
-			end
-			if measured.capped[threshold] > 0 then
-				cells[#cells] ..= string.format(", %d past the cap", measured.capped[threshold])
-			end
-		end
-		table.insert(
-			lines,
-			string.format(
-				"| %d | %d | %s | %s | %s | %s |",
-				seaId,
-				measured.total,
-				cells[1],
-				cells[2],
-				cells[3],
-				cells[4]
 			)
-		)
+		end
 	end
+	measureRows(false)
+	table.insert(lines, "")
+	for _, line in
+		{
+			"(a') The same with the forge's kind change (commit 5.5), free, after every egg: three spare copies of a rarity and variant -- of items whose three rows are all found, no captains -- into a row of that rarity and variant not found yet. While gold and rainbow rows count, spare copies are rare (a rainbow row takes 15 copies), so the change barely moves the book.",
+			"",
+			"| Section | Rows | 25% | 50% | 75% | 100% |",
+			"| --- | --- | --- | --- | --- | --- |",
+		}
+	do
+		table.insert(lines, line)
+	end
+	measureRows(true)
 	table.insert(lines, "")
 	-- Commit H: the section rewards' coins in the income of the sea they
 	-- arrive in, as the bosses'.
@@ -1312,6 +1403,9 @@ function ReferencePlayer.run()
 		table.insert(lines, line)
 	end
 	for _, line in captainLines(reference) do
+		table.insert(lines, line)
+	end
+	for _, line in forgeLines(reference) do
 		table.insert(lines, line)
 	end
 	for _, line in catalogLines(reference) do

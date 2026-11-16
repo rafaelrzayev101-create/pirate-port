@@ -121,15 +121,20 @@ end
 -- its tier at luck 1, uniform over the pool's items of each rarity, each
 -- in an empty slot (the upper bound), with the golden drop's bonus
 -- (2% x (3 - 1)). The secret roll (1 in 50 000) and the pity are left out.
-function Budget.eggGain(egg, itemDefs: { [string]: ItemDef }, cfg): number
-	local sailUpper = Budget.sailUpper(egg, itemDefs, cfg)
+-- `at` (default the egg itself): the same tier's egg of the furthest sea,
+-- whose ships wear the find -- an egg of a sea past sells at the furthest
+-- sea's price (owner's answer 2), its mast boosts sails on the furthest
+-- sea's class, its captain sails there (stage 3 plan, «5.5 по ответу 19»).
+function Budget.eggGain(egg, itemDefs: { [string]: ItemDef }, cfg, at: any?): number
+	local where = at or egg
+	local sailUpper = Budget.sailUpper(where, itemDefs, cfg)
 	local total = 0
 	for rarity, chance in cfg.eggs.chances[egg.tier] do
 		local list = egg.pool[rarity] or {}
 		if #list > 0 then
 			local sum = 0
 			for _, itemId in list do
-				sum += Budget.contribution(itemDefs[itemId], sailUpper, cfg, egg.seaId)
+				sum += Budget.contribution(itemDefs[itemId], sailUpper, cfg, where.seaId)
 			end
 			total += chance * sum / #list
 		end
@@ -155,10 +160,13 @@ function Budget.levelGainPerCoin(seaId: number, cfg): number
 	return cfg.budget.checkShips * math.max(cargoStep, speedStep) / CostCurve.upgradePrice(0, seaId, curve)
 end
 
--- The owner's check for one egg: its gain a coin over the best level's (<= 1).
-function Budget.checkRatio(egg, itemDefs: { [string]: ItemDef }, cfg): number
-	local perCoin = Budget.eggGain(egg, itemDefs, cfg) / Budget.eggPrice(egg, cfg)
-	return perCoin / Budget.levelGainPerCoin(egg.seaId, cfg)
+-- The owner's check for one egg: its gain a coin over the best level's (<= 1),
+-- with `at` the furthest sea's egg of the same tier (its price, its sea's
+-- level and ships; default the egg's own sea).
+function Budget.checkRatio(egg, itemDefs: { [string]: ItemDef }, cfg, at: any?): number
+	local where = at or egg
+	local perCoin = Budget.eggGain(egg, itemDefs, cfg, where) / Budget.eggPrice(where, cfg)
+	return perCoin / Budget.levelGainPerCoin(where.seaId, cfg)
 end
 
 return Budget

@@ -25,9 +25,10 @@ t:test("with slow speed levels the cargo level is the best one: the bound falls 
 	local egg = eggs.egg_s2_basic
 	local bound = Budget.levelGainPerCoin(2, cfg) * Budget.eggPrice(egg, cfg)
 	Testkit.expectClose(bound, 2 * (2 ^ (1 / 25) - 1) * 556 / 100, 1e-12)
-	-- 2.39 (3.1 before boarders diluted the pool with no income, commit 5.2;
-	-- 2.68 before the seahorses, luck only, commit 5.3).
-	Testkit.expectTrue(Budget.checkRatio(eggs.egg_s7_basic, items, cfg) > 2.2, "sea 7's egg over that bound")
+	-- 1.92 with the mast's weight 0.65 («5.5 по ответу 19»; 2.39 before it,
+	-- 3.1 before boarders diluted the pool with no income, commit 5.2; 2.68
+	-- before the seahorses, luck only, commit 5.3).
+	Testkit.expectTrue(Budget.checkRatio(eggs.egg_s7_basic, items, cfg) > 1.8, "sea 7's egg over that bound")
 end)
 
 t:test("the bound of sea 7's basic egg: 2 x 0.1 x 1 735 938 / 10^7 = 0.0347", function()
@@ -71,20 +72,25 @@ t:test("luck and fleet power bring no cargo", function()
 	Testkit.expectEqual(Budget.contribution({ kind = "cannon", rarity = "rare" }, 1), 0)
 end)
 
-t:test("the temporary numbers keep every egg on sale within the owner's check, the tightest near 90%", function()
-	-- (the bound: the best first level, owner's answer 4)
+t:test("every egg on sale keeps within the owner's check at every furthest sea, the tightest near 90%", function()
+	-- (the bound: the best first level, owner's answer 4; an egg of a sea
+	-- past at the furthest sea's price, answer 2)
 	local worst = 0
 	for _, egg in eggs do
 		if egg.seaId >= 2 and not egg.future then
-			local ratio = Budget.checkRatio(egg, items, config)
-			Testkit.expectTrue(ratio <= 1, `{egg.id}: {ratio}`)
-			worst = math.max(worst, ratio)
+			for furthest = egg.seaId, config.launchLastSea do
+				local ratio = Budget.checkRatio(egg, items, config, eggs[`egg_s{furthest}_{egg.tier}`])
+				Testkit.expectTrue(ratio <= 1, `{egg.id} at sea {furthest}: {ratio}`)
+				worst = math.max(worst, ratio)
+			end
 		end
 	end
-	-- Sea 7's basic egg: about 90% until boarders (no income) took a share
-	-- of seas 5-7's pools (commit 5.2), 75% then, 67% with the seahorses
-	-- (luck, no income; commit 5.3).
-	Testkit.expectTrue(worst > 0.6 and worst <= 0.92, `the tightest egg at {worst} of the bound`)
+	-- Sea 2's basic egg at sea 7's price, 0.854 with the mast's weight 0.65
+	-- (1.006 before it; «5.5 по ответу 19»). Its own sea's eggs were the
+	-- tightest before: sea 7's, about 90% until boarders (no income) took a
+	-- share of seas 5-7's pools (commit 5.2), 75% then, 67% with the
+	-- seahorses (commit 5.3).
+	Testkit.expectTrue(worst > 0.8 and worst <= 0.92, `the tightest pair at {worst} of the bound`)
 end)
 
 t:test("the rule: a sea-3 rare sail and a sea-4 gunner", function()
@@ -113,6 +119,38 @@ t:test("a captain's share: a mythic +50%; Morgan (1 + 0.5/2.75) x 1.3 - 1 in sea
 	Testkit.expectClose(Budget.contribution(items.captain_s6_legendary, 0, config, 7), 0.5 / 2.75, 1e-12)
 	-- Without the sea, no skill counted.
 	Testkit.expectClose(Budget.contribution(items.captain_s6_legendary, 0, config), 0.5 / 2.75, 1e-12)
+end)
+
+-- Stage 3 plan, «5.5 по ответу 19»: an egg of a sea past at the furthest
+-- sea's price, worn on that sea's ships.
+t:test("a pair: sea 2's egg with sea 7 the furthest -- sea 7's price, level, ships and sails", function()
+	local old, at = eggs.egg_s2_basic, eggs.egg_s7_basic
+	-- `at` the egg itself is the plain check.
+	Testkit.expectClose(Budget.checkRatio(at, items, config, at), Budget.checkRatio(at, items, config), 1e-15)
+	Testkit.expectClose(Budget.eggGain(old, items, config, old), Budget.eggGain(old, items, config), 1e-15)
+	-- Sea 2's mast boosts the ship of the line's three sails, not the
+	-- sloop's one.
+	local sails = Budget.sailUpper(at, items, config)
+	Testkit.expectClose(sails, 3 * items.sail_s7_mythic.value, 1e-12)
+	Testkit.expectClose(sails, 3 * Budget.sailUpper(old, items, config), 1e-12)
+	local gain = 0
+	for rarity, chance in config.eggs.chances.basic do
+		local list = old.pool[rarity] or {}
+		local sum = 0
+		for _, itemId in list do
+			sum += Budget.contribution(items[itemId], sails, config, 7)
+		end
+		gain += if #list > 0 then chance * sum / #list else 0
+	end
+	gain *= 1 + config.eggs.goldenItemChance * (config.merge.powerMultiplier[2] - 1)
+	Testkit.expectClose(Budget.eggGain(old, items, config, at), gain, 1e-15)
+	Testkit.expectClose(
+		Budget.checkRatio(old, items, config, at),
+		gain / Budget.eggPrice(at, config) / Budget.levelGainPerCoin(7, config),
+		1e-12
+	)
+	-- The hardest pair, sea 2's denser pool, above sea 7's own egg.
+	Testkit.expectTrue(Budget.checkRatio(old, items, config, at) > Budget.checkRatio(at, items, config))
 end)
 
 return t

@@ -369,13 +369,22 @@ function Validate.run(): { string }
 			problem(`budget.valueBase: a rainbow {RARITIES[index]} (x20) beats a plain {RARITIES[index + 3]}`)
 		end
 	end
+	-- The owner's check on every pair: an egg of sea s with sea f >= s the
+	-- furthest sells at f's price of its tier (answer 2) and is worn on
+	-- f's ships (stage 3 plan, «5.5 по ответу 19»).
+	local lastSea = math.min(config.launchLastSea, #config.seas)
 	for key, egg in eggs do
 		if egg.seaId >= 2 and not egg.future then
-			local ratio = Budget.checkRatio(egg, items, config)
-			if ratio > 1 + 1e-9 then
-				problem(
-					`eggs.{key}: income a coin {string.format("%.2f", ratio)}x the best first level's (owner's check)`
-				)
+			for furthest = egg.seaId, lastSea do
+				local at = eggs[`egg_s{furthest}_{egg.tier}`]
+				if at ~= nil then
+					local ratio = Budget.checkRatio(egg, items, config, at)
+					if ratio > 1 + 1e-9 then
+						problem(
+							`eggs.{key}: income a coin {string.format("%.2f", ratio)}x the best first level's with sea {furthest} the furthest (owner's check)`
+						)
+					end
+				end
 			end
 		end
 	end
@@ -467,6 +476,9 @@ function Validate.run(): { string }
 			end
 		end
 	end
+
+	-- The forge (commit 5.5; owner's answers 15 and 17).
+	Validate.forgeProblems(problem)
 
 	-- Shipyard goods and ship classes.
 	for goodsId, goods in config.shipyard.goods do
@@ -943,6 +955,97 @@ function Validate.run(): { string }
 	end
 
 	return problems
+end
+
+-- The forge (commit 5.5; owner's answers 15 and 17; stage 3 plan,
+-- answers 11-16 reading 11):
+--   * its config: a gate it opens at, a top rarity of the ladder, a price
+--     above 0, at least two copies a kind change;
+--   * one item a sea, kind, role and rarity (Forge.rarityTarget's index);
+--   * a rarity up a coin no better than the best first level (the owner's
+--     check, answers 3-4) for every item of sea s <= the furthest sea f,
+--     f from the forge's gate to the launch's last sea, every variant --
+--     the gain is the target's share of a ship's income over the copy's
+--     (it could be worn as it is), the variant's merge tier on both;
+--   * a rarity up costs more than the sale gains (no buy-and-sell loop),
+--     at the lowest price the item meets (f = its sea or the forge's gate).
+-- The owner's egg check with the free kind change and the slot limit is a
+-- simulation (tools/sim/EggStream, a section of RunAll; owner's answer 19).
+function Validate.forgeProblems(problem: (string) -> ())
+	local Forge = require("../../src/shared/logic/Forge")
+	local forge = config.forge
+	if type(forge.opensAtSea) ~= "number" or forge.opensAtSea < 2 or forge.opensAtSea > config.launchLastSea then
+		problem(`forge.opensAtSea: a gate of the launch's seas`)
+	end
+	if table.find(config.eggs.rarityOrder, forge.topRarity) == nil then
+		problem(`forge.topRarity: {tostring(forge.topRarity)} is not on the rarity ladder`)
+		-- The checks below climb that ladder.
+		return
+	end
+	if type(forge.rarityPriceEggs) ~= "number" or forge.rarityPriceEggs <= 0 then
+		problem("forge.rarityPriceEggs: must be above 0")
+	end
+	if type(forge.kindInputs) ~= "number" or forge.kindInputs < 2 or forge.kindInputs % 1 ~= 0 then
+		problem("forge.kindInputs: a whole number, 2 or more")
+	end
+	local seen = {}
+	for itemId, def in items do
+		if not def.future and def.seaId ~= nil then
+			local key = `{def.seaId}|{def.kind}|{def.role or "-"}|{def.rarity}`
+			if seen[key] ~= nil then
+				problem(`items: {seen[key]} and {itemId} share sea, kind, role and rarity (the forge's step)`)
+			end
+			seen[key] = itemId
+		end
+	end
+
+	local function tierOf(variant: string): number
+		return config.merge.powerMultiplier[table.find(Items.VARIANTS, variant) :: number]
+	end
+	-- An item's share worn on the furthest sea's ships: its mast boosts the
+	-- sails of that sea's class, its captain sails there (as Budget.eggGain
+	-- with `at`; stage 3 plan, «5.5 по ответу 19»).
+	local function shareOf(itemId: string, furthest: number): number
+		local def = items[itemId]
+		local egg = eggs[`egg_s{furthest}_basic`]
+		local sailUpper = if egg ~= nil then Budget.sailUpper(egg, items, config) else 0
+		return Budget.contribution(def, sailUpper, config, furthest)
+	end
+	local worst = { ratio = 0, label = "" }
+	for itemId, def in items do
+		local target = Forge.rarityTarget(itemId, config, items)
+		if target ~= nil and def.seaId <= math.min(config.launchLastSea, #config.seas) then
+			for _, variant in Items.VARIANTS do
+				local lowest = math.max(def.seaId, forge.opensAtSea)
+				local cheapest = Forge.rarityPrice(itemId, variant, { seaUnlocked = lowest }, config, items) :: number
+				local sold = Items.sellValue(target, variant, config, items)
+					- Items.sellValue(itemId, variant, config, items)
+				if sold >= cheapest then
+					problem(
+						`forge: {itemId} ({variant}) up a rarity sells for {sold} more, its price {cheapest} or less`
+					)
+				end
+				for furthest = lowest, math.min(config.launchLastSea, #config.seas) do
+					local gain = shareOf(target, furthest) - shareOf(itemId, furthest)
+					local price =
+						Forge.rarityPrice(itemId, variant, { seaUnlocked = furthest }, config, items) :: number
+					local ratio = gain * tierOf(variant) / price / Budget.levelGainPerCoin(furthest, config)
+					if ratio > worst.ratio then
+						worst = { ratio = ratio, label = `{itemId} ({variant}) in sea {furthest}` }
+					end
+					if ratio > 1 then
+						problem(
+							`forge: {itemId} ({variant}) up a rarity in sea {furthest} beats the best first level a coin (x{string.format(
+								"%.2f",
+								ratio
+							)})`
+						)
+					end
+				end
+			end
+		end
+	end
+	Validate.forgeWorstRarity = worst
 end
 
 return Validate

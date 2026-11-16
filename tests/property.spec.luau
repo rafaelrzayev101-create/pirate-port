@@ -57,6 +57,7 @@ local Warehouse = require("../src/shared/logic/Warehouse")
 local Shipyard = require("../src/shared/logic/Shipyard")
 local EggShop = require("../src/shared/logic/EggShop")
 local Items = require("../src/shared/logic/Items")
+local Forge = require("../src/shared/logic/Forge")
 local Economy = require("../src/shared/logic/Economy")
 local Gates = require("../src/shared/logic/Gates")
 local Boss = require("../src/shared/logic/Boss")
@@ -1452,6 +1453,21 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 	local autoSends, partialWithEngine, autoAfterChest, refits = 0, 0, 0, 0
 	local engineBuys, engineLimitsSeen = 0, 0
 	local tavernBuys = 0
+	-- The forge (commit 5.5; plan 5.5: both Remotes in the play with
+	-- rejoins) on its own stream, so the sequence's other rolls keep theirs;
+	-- coins for its price come with each call (net nothing), copies of
+	-- sea 7 it alone uses go into the hold.
+	local forgeState = 5501
+	local function forgeRoll(): number
+		forgeState = (forgeState * 1103515245 + 12345) % 2147483648
+		return forgeState / 2147483648
+	end
+	local function forgePick<T>(list: { T }): T
+		return list[1 + math.floor(forgeRoll() * #list)]
+	end
+	local FORGE_IN = { "plank_s7_common", "plank_s7_common", "cannon_s7_rare", "mast_s7_rare", "plank_pine", "nope", 7 }
+	local FORGE_OUT = { "plank_s7_rare", "mast_s7_rare", "cannon_s7_rare", "captain_s7_rare", "crew_cook_s7_secret", 7 }
+	local forgeUps, forgeKinds = 0, 0
 	for seed = 1, 30 do
 		local data = ProfileSchema.template()
 		data.seaUnlocked = 7
@@ -1521,6 +1537,46 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 						Testkit.expectEqual(data.coins, coinsBefore, `{where}: a refused purchase`)
 					end
 				end
+			end
+			if forgeRoll() < 0.2 then
+				for _ = 1, 3 do
+					Items.add(data, forgePick({ "plank_s7_common", "cannon_s7_rare", "mast_s7_rare" }), "normal")
+				end
+				local enginesBefore = Shipyard.bought(data, "engine")
+				local wornBefore = ProfileSchema.deepCopy(data.ships)
+				local coinsBefore = data.coins
+				if forgeRoll() < 0.5 then
+					local args = table.pack(forgePick(FORGE_IN), forgePick({ "normal", "normal", "gold", "golden" }))
+					if RemoteGuard.validate(RemoteSchemas.Forge_Rarity, args) then
+						local price = Forge.rarityPrice(args[1], args[2], data, config, items) or 0
+						data.coins += price
+						local ok, result = Forge.upRarity(data, args[1], args[2], config, items)
+						if ok then
+							forgeUps += 1
+							Testkit.expectEqual(result.price, price, `{where}: the forge's price`)
+						end
+						Testkit.expectEqual(
+							data.coins,
+							coinsBefore + (if ok then 0 else price),
+							`{where}: the forge took its price exactly`
+						)
+						data.coins = coinsBefore
+					end
+				else
+					local a = forgePick(FORGE_IN)
+					local args = table.pack(a, a, forgePick(FORGE_IN), "normal", forgePick(FORGE_OUT))
+					if RemoteGuard.validate(RemoteSchemas.Forge_Kind, args) then
+						local ok = Forge.reforge(data, { args[1], args[2], args[3] }, args[4], args[5], config, items)
+						forgeKinds += if ok then 1 else 0
+						Testkit.expectEqual(data.coins, coinsBefore, `{where}: the kind change is free`)
+					end
+				end
+				Testkit.expectEqual(
+					Shipyard.bought(data, "engine"),
+					enginesBefore,
+					`{where}: the forge moved enginesBought`
+				)
+				Testkit.expectTrue(deepEqualTables(data.ships, wornBefore), `{where}: the forge took a worn copy`)
 			end
 			local roll = math.random()
 			if roll < 0.25 then
@@ -1641,6 +1697,7 @@ t:test("random engine play in sea 7: an unloaded ship with an engine sails again
 	Testkit.expectTrue(engineBuys > 0, "no engine bought at the shipyard")
 	Testkit.expectTrue(tavernBuys > 0, "no captain bought at the tavern")
 	Testkit.expectTrue(engineLimitsSeen > 0, "no purchase refused at the engine limit")
+	Testkit.expectTrue(forgeUps > 0 and forgeKinds > 0, `the forge in sea 7: {forgeUps} up, {forgeKinds} kind`)
 end)
 
 -- Commit E: random fights at a sea's boss with rejoins and clocks moving
@@ -1695,5 +1752,133 @@ t:test("random boss fights: the first win once, repeats at most once a UTC day",
 	end
 	Testkit.expectTrue(wins > 0 and repeats > 0, "no first win or no repeat")
 end)
+
+-- Commit 5.5: random forge play in seas 5-7 -- both Remotes through
+-- RemoteGuard (garbage too), copies of every kind in the hold (the pine,
+-- secrets, captains, worn copies), rejoins between. The forge opens at
+-- gate 5 and the shared request list stays in seas 1-4 (Gate_Unlock 1-4),
+-- so the Remotes are here and in the sea 7 engine play above (voyages,
+-- claims, the shipyard, the tavern, rejoins with the send on leave).
+t:test(
+	"random forge play: coins down by the price exactly, 1 -> 1 and 3 -> 1 copies, no pine or secret made",
+	function()
+		math.randomseed(55)
+		local IDS = {
+			"plank_s5_common",
+			"plank_s5_common",
+			"mast_s5_common",
+			"pet_s5_common",
+			"crew_cook_s5_common",
+			"captain_s5_common",
+			"plank_s5_rare",
+			"cannon_s5_rare",
+			"plank_s5_epic",
+			"plank_s2_common",
+			"sail_s2_common",
+			"plank_s7_uncommon",
+			"plank_pine",
+			"crew_navigator_s5_secret",
+			"crew_cook_s7_secret",
+			"mast_spruce",
+			"nope_item",
+		}
+		local ups, kinds, strikes, short = 0, 0, 0, 0
+		local function held(data): number
+			local total = 0
+			for _, entry in data.inventory do
+				total += entry.normal + entry.gold + entry.rainbow
+			end
+			return total
+		end
+		local function pineCopies(data): number
+			local entry = data.inventory.plank_pine
+			return if entry then entry.normal + entry.gold + entry.rainbow else 0
+		end
+		for seed = 1, 40 do
+			local data = ProfileSchema.template()
+			data.seaUnlocked = pick({ 5, 6, 7 })
+			data.coins = pick({ 0, 1e6, 1e9, 1e12 })
+			for _ = 1, 30 do
+				local itemId = pick(IDS)
+				if items[itemId] ~= nil then
+					Items.add(data, itemId, pick({ "normal", "normal", "gold", "rainbow" }), math.random(1, 3))
+				end
+			end
+			data.ships.ship_1.equipped.mast_1 = { id = "mast_s5_common", variant = "normal" }
+			local worn = ProfileSchema.deepCopy(data.ships)
+			for step = 1, 120 do
+				local where = `seed {seed} step {step}`
+				if math.random() < 0.08 then
+					local ok, loaded = ProfileSchema.migrate(ProfileSchema.deepCopy(data))
+					Testkit.expectTrue(ok, `{where}: rejoin`)
+					data = loaded
+				end
+				if math.random() < 0.05 then
+					data.coins += pick({ 1e6, 1e9 })
+				end
+				local coinsBefore, heldBefore, pineBefore = data.coins, held(data), pineCopies(data)
+				local ok, result, invalid
+				if math.random() < 0.5 then
+					local args = table.pack(maybe(pick(IDS)), maybe(pick(VARIANTS)))
+					if not RemoteGuard.validate(RemoteSchemas.Forge_Rarity, args) then
+						continue
+					end
+					ok, result, invalid = Forge.upRarity(data, args[1], args[2], config, items)
+					if ok then
+						ups += 1
+						Testkit.expectEqual(coinsBefore - data.coins, result.price, `{where}: the price`)
+						Testkit.expectEqual(held(data), heldBefore, `{where}: one copy for one`)
+						Testkit.expectEqual(items[result.itemId].seaId, items[result.from].seaId, `{where}: the sea`)
+					end
+				else
+					local args = table.pack(
+						maybe(pick(IDS)),
+						maybe(pick(IDS)),
+						maybe(pick(IDS)),
+						maybe(pick(VARIANTS)),
+						maybe(pick(IDS))
+					)
+					if math.random() < 0.6 then
+						-- Mostly three copies of one group, so changes succeed.
+						local base = pick(IDS)
+						local targets = if items[base] then Forge.kindTargets(base, config, items) else {}
+						if #targets > 0 then
+							args = table.pack(base, base, pick(targets), pick({ "normal", "gold" }), pick(targets))
+						end
+					end
+					if not RemoteGuard.validate(RemoteSchemas.Forge_Kind, args) then
+						continue
+					end
+					ok, result, invalid =
+						Forge.reforge(data, { args[1], args[2], args[3] }, args[4], args[5], config, items)
+					if ok then
+						kinds += 1
+						Testkit.expectEqual(data.coins, coinsBefore, `{where}: free`)
+						Testkit.expectEqual(held(data), heldBefore - 2, `{where}: three for one`)
+						Testkit.expectTrue(items[result.itemId].kind ~= "captain", `{where}: a captain made`)
+					end
+				end
+				if ok then
+					Testkit.expectTrue(items[result.itemId].rarity ~= "secret", `{where}: a secret made`)
+					Testkit.expectTrue(Catalog.has(data, result.itemId, result.variant), `{where}: the book`)
+				else
+					Testkit.expectEqual(data.coins, coinsBefore, `{where}: a refusal took coins`)
+					Testkit.expectEqual(held(data), heldBefore, `{where}: a refusal took copies`)
+					strikes += if invalid then 1 else 0
+					short += if result == "not_enough_coins" then 1 else 0
+				end
+				Testkit.expectEqual(pineCopies(data), pineBefore, `{where}: the forge moved pine copies`)
+				Testkit.expectTrue(deepEqualTables(data.ships, worn), `{where}: a worn copy was taken`)
+				for itemId, entry in data.inventory do
+					for _, variant in Items.VARIANTS do
+						Testkit.expectTrue(entry[variant] >= 0, `{where}: {itemId}.{variant} below zero`)
+					end
+				end
+			end
+		end
+		Testkit.expectTrue(ups > 0 and kinds > 0, `forge actions: {ups} rarity, {kinds} kind`)
+		Testkit.expectTrue(strikes > 0 and short > 0, `refusals: {strikes} strikes, {short} short of coins`)
+	end
+)
 
 return t

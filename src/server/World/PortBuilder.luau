@@ -672,6 +672,83 @@ function PortBuilder.setTavern(plot: Plot, open: boolean)
 	end
 end
 
+-- The forge (stage 3 plan, commit 5.5): a stone smithy at the plot's back
+-- right, behind the tavern and clear of the warehouse, from gate 5, with
+-- an anvil, a hearth and a chimney, and a «Кузница» prompt on the anvil
+-- (the client opens the window). Built by code, like the tavern.
+local FORGE_BASE = CFrame.new(24, 0, -36)
+local EMBER = Color3.fromRGB(230, 110, 40)
+function PortBuilder.setForge(plot: Plot, open: boolean)
+	local forge = plot.folder:FindFirstChild("Forge") :: Model?
+	if open and forge == nil then
+		local model = Instance.new("Model")
+		model.Name = "Forge"
+		local base = plot.origin * FORGE_BASE
+		part({
+			Name = "Platform",
+			Size = Vector3.new(14, 1, 12),
+			CFrame = base,
+			Color = STONE,
+			Material = Enum.Material.Slate,
+		}, model)
+		part({
+			Name = "Walls",
+			Size = Vector3.new(12, 6, 7),
+			CFrame = base * CFrame.new(0, 3.5, -2),
+			Color = STONE,
+			Material = Enum.Material.Cobblestone,
+		}, model)
+		part({
+			Name = "Roof",
+			Size = Vector3.new(14, 0.8, 9),
+			CFrame = base * CFrame.new(0, 6.9, -2),
+			Color = ROOF,
+			Material = Enum.Material.Slate,
+		}, model)
+		part({
+			Name = "Chimney",
+			Size = Vector3.new(2, 6, 2),
+			CFrame = base * CFrame.new(4, 9.5, -3.5),
+			Color = STONE,
+			Material = Enum.Material.Brick,
+		}, model)
+		part({
+			Name = "Hearth",
+			Size = Vector3.new(3, 1.2, 2),
+			CFrame = base * CFrame.new(-3, 1.1, 2.6),
+			Color = EMBER,
+			Material = Enum.Material.Neon,
+		}, model)
+		local anvil = part({
+			Name = "Anvil",
+			Size = Vector3.new(3, 2, 1.6),
+			CFrame = base * CFrame.new(2, 1.5, 3.2),
+			Color = IRON,
+			Material = Enum.Material.Metal,
+		}, model)
+		sign(
+			"Sign",
+			"КУЗНИЦА",
+			base * CFrame.new(0, 8.6, 2.6) * CFrame.Angles(0, math.pi, 0),
+			Vector2.new(7, 2),
+			model
+		)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "ForgePrompt"
+		prompt.ObjectText = Strings.forge.title
+		prompt.ActionText = Strings.forge.open
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 14
+		prompt.RequiresLineOfSight = false
+		prompt:SetAttribute("OpensForge", true)
+		prompt.Parent = anvil
+		model.Parent = plot.folder
+		clearGrassUnderModel(model)
+	elseif not open and forge ~= nil then
+		forge:Destroy()
+	end
+end
+
 -- The second dock's building site, shown from its gate until it is done.
 -- `readyAt` (os.time) drives the countdown every client draws on it.
 function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)

@@ -69,6 +69,7 @@ local Shipyard = require("../../src/shared/logic/Shipyard")
 local Pets = require("../../src/shared/logic/Pets")
 local Captains = require("../../src/shared/logic/Captains")
 local Tavern = require("../../src/shared/logic/Tavern")
+local Forge = require("../../src/shared/logic/Forge")
 local Catalog = require("../../src/shared/logic/Catalog")
 local CatalogRewards = require("../../src/shared/logic/CatalogRewards")
 local Slots = require("../../src/shared/logic/Slots")
@@ -105,6 +106,7 @@ export type Options = {
 	buyEggs: boolean?, -- the basic egg of the furthest sea in the purchase list; default true
 	bosses: boolean?, -- the bosses of seas 2-7 (commit E); default true
 	bossDamage: boolean?, -- the boarders' boss damage in the check (commit 5.2); default true
+	forge: boolean?, -- the forge from gate 5 (commit 5.5); default true
 	items: { [string]: any }?, -- item definitions (tests); default src/shared/data/items
 	eggs: { [string]: any }?, -- egg definitions (tests); default src/shared/data/eggs
 	maxMinutes: number?, -- a trajectory stops after this much play
@@ -597,6 +599,11 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		twoEnginesMinute = nil :: number?,
 		enginesBoughtAtShipyard = 0,
 		tavernBought = 0,
+		-- The forge (commit 5.5): kind changes (and those of copies of a sea
+		-- past the furthest), rarity ups; the coins go to spend[m].forge.
+		forgeKinds = 0,
+		forgeKindsPastSea = 0,
+		forgeRarity = 0,
 		-- The worn pets' coins and luck bonuses at each gate (commit 5.3).
 		petsAtGate = {},
 		eggsBought = {},
@@ -622,6 +629,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	-- changes of what is worn and of classes, for the egg's cached
 	-- expectation.
 	local equipVersion = 0
+	-- Finds handled (commit 5.5): the forge's kind change looks again when
+	-- this or equipVersion moved.
+	local holdVersion = 0
 	-- The book's sections (commit G): counted rows found, by section, and
 	-- the thresholds' minutes with the eggs of the sea opened by then.
 	local bookTotal, bookFound, bookCounted = {}, {}, {}
@@ -685,6 +695,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	-- replacement waits for a ship at sea to dock.
 	local waiting: { [string]: boolean } = {}
 	local function mergeAndEquip(itemId: string)
+		holdVersion += 1
 		noteBook(itemId)
 		local changed, touched, rainbows = ReferenceModel.mergeAndEquip(data, itemId, cfg, itemDefs, t)
 		noteBook(itemId)
@@ -1048,6 +1059,13 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 					math.min(result.minIncomeRatioBoosted, after * saleBoost() / (before * boostBefore))
 			end
 			seaStart = t
+			-- A new pet slot (gates 3, 6, 9; commit 5.3): «Надеть» offers the
+			-- hold's pets again, and what «Надеть» answered before is stale
+			-- (the forge's caches, commit 5.5).
+			if Pets.slotCount(m + 1, cfg) > Pets.slotCount(m, cfg) then
+				equipVersion += 1
+				equipAll()
+			end
 			if data.seaUnlocked == 2 then
 				gate2At = t
 				local second = { class = ProfileSchema.FIRST_SHIP_CLASS, equipped = {}, crew = {} }
@@ -1092,7 +1110,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	local function spent(m: number, kind: string, cost: number)
 		local entry = result.spend[m]
 		if entry == nil then
-			entry = { levels = 0, classes = 0, eggs = 0, shipyard = 0, tavern = 0 }
+			entry = { levels = 0, classes = 0, eggs = 0, shipyard = 0, tavern = 0, forge = 0 }
 			result.spend[m] = entry
 		end
 		entry[kind] += cost
@@ -1112,8 +1130,213 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		end
 	end
 
+	-- The forge (commit 5.5; stage 3 plan, 5.5): its targets by item, kept
+	-- (static data).
+	local useForge = opts.forge ~= false
+	local kindTargetsOf: { [string]: { string } } = {}
+	local function kindTargets(itemId: string): { string }
+		local list = kindTargetsOf[itemId]
+		if list == nil then
+			list = Forge.kindTargets(itemId, cfg, itemDefs)
+			kindTargetsOf[itemId] = list
+		end
+		return list
+	end
+	local rarityTargetOf: { [string]: string | false } = {}
+	local function rarityTarget(itemId: string): string?
+		local target = rarityTargetOf[itemId]
+		if target == nil then
+			target = Forge.rarityTarget(itemId, cfg, itemDefs) or false
+			rarityTargetOf[itemId] = target
+		end
+		return if target then target else nil
+	end
+	-- Where «Надеть» would put a result and what it adds: fleet income a
+	-- minute, then fleet power. Ship items only: the model leaves pets as
+	-- results out (a slower reference, an upper bound of time).
+	local function resultGain(
+		itemId: string,
+		variant: string,
+		baseIncome: number,
+		basePower: number
+	): (number, number, string?, string?)
+		if itemDefs[itemId].kind == Pets.KIND then
+			return 0, 0, nil, nil
+		end
+		local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+		if shipId == nil or slotId == nil then
+			return 0, 0, nil, nil
+		end
+		local ship = data.ships[shipId]
+		local was = ship.equipped[slotId]
+		ship.equipped[slotId] = { id = itemId, variant = variant }
+		local gainIncome = income() - baseIncome
+		local gainPower = Items.fleetPower(data, itemDefs, cfg) - basePower
+		ship.equipped[slotId] = was
+		return gainIncome, gainPower, shipId, slotId
+	end
+	-- A copy «Надеть» finds no place for (pets: no pet slot it beats).
+	-- «Надеть» reads only what is worn and the classes, so the answer
+	-- holds until equipVersion moves.
+	local idleSeen: { [string]: boolean } = {}
+	local idleVersion = -1
+	local function idle(itemId: string, variant: string): boolean
+		if idleVersion ~= equipVersion then
+			idleSeen, idleVersion = {}, equipVersion
+		end
+		local key = `{itemId}.{variant}`
+		local known = idleSeen[key]
+		if known ~= nil then
+			return known
+		end
+		local answer = if itemDefs[itemId].kind == Pets.KIND
+			then Pets.bestSlot(data, itemId, variant, cfg, itemDefs) == nil
+			else Items.slotFor(data, itemId, variant, cfg, itemDefs) == nil
+		idleSeen[key] = answer
+		return answer
+	end
+	-- Groups whose every target found no slot, at the equipVersion of the
+	-- look: none can till something worn changes.
+	local noTarget: { [string]: number } = {}
+	-- «Надеть»'s slot for a result, kept until equipVersion moves.
+	local slotSeen: { [string]: { string } | false } = {}
+	local slotVersion = -1
+	local function slotOf(itemId: string, variant: string): (string?, string?)
+		if slotVersion ~= equipVersion then
+			slotSeen, slotVersion = {}, equipVersion
+		end
+		local key = `{itemId}.{variant}`
+		local known = slotSeen[key]
+		if known == nil then
+			local shipId, slotId = Items.slotFor(data, itemId, variant, cfg, itemDefs)
+			known = if shipId ~= nil and slotId ~= nil then { shipId, slotId } else false
+			slotSeen[key] = known
+		end
+		if known then
+			return known[1], known[2]
+		end
+		return nil, nil
+	end
+	-- The hold's item ids in order, kept until a find is handled.
+	local holdIdsSeen: { string } = {}
+	local holdIdsVersion = -1
+	local function holdIds(): { string }
+		if holdIdsVersion ~= holdVersion then
+			holdIdsSeen = {}
+			for itemId in data.inventory do
+				table.insert(holdIdsSeen, itemId)
+			end
+			table.sort(holdIdsSeen)
+			holdIdsVersion = holdVersion
+		end
+		return holdIdsSeen
+	end
+	-- The kind change, free: copies in the hold «Надеть» found no slot
+	-- for, three of one sea, rarity and variant (no captains), into the
+	-- item «Надеть» would put with the most income, then fleet power; the
+	-- most numerous copies given first. Again until none helps. Runs when
+	-- the hold or what is worn changed since its last look.
+	local forgeLooked = -1
+	local function forgeKinds()
+		if not useForge or not Forge.isOpen(data, cfg) or forgeLooked == holdVersion + equipVersion then
+			return
+		end
+		for _ = 1, 100 do
+			local groups, keys = {}, {}
+			local ids = {}
+			for itemId in data.inventory do
+				table.insert(ids, itemId)
+			end
+			table.sort(ids)
+			-- Copies by group first (counts only): «Надеть» is asked only in a
+			-- group with enough copies.
+			local totals = {}
+			for _, itemId in ids do
+				if #kindTargets(itemId) > 0 then
+					local def = itemDefs[itemId]
+					for _, variant in Items.VARIANTS do
+						local key = `{def.seaId}|{def.rarity}|{variant}`
+						totals[key] = (totals[key] or 0) + Items.count(data, itemId, variant)
+					end
+				end
+			end
+			for _, itemId in ids do
+				for _, variant in Items.VARIANTS do
+					local count = Items.count(data, itemId, variant)
+					local def = itemDefs[itemId]
+					if
+						count > 0
+						and #kindTargets(itemId) > 0
+						and (totals[`{def.seaId}|{def.rarity}|{variant}`] or 0) >= cfg.forge.kindInputs
+						and idle(itemId, variant)
+					then
+						local key = `{def.seaId}|{def.rarity}|{variant}`
+						local group = groups[key]
+						if group == nil then
+							group = { variant = variant, copies = {}, total = 0, first = itemId, seaId = def.seaId }
+							groups[key] = group
+							table.insert(keys, key)
+						end
+						table.insert(group.copies, { itemId = itemId, count = count })
+						group.total += count
+					end
+				end
+			end
+			local changed = false
+			for _, key in keys do
+				local group = groups[key]
+				if group.total >= cfg.forge.kindInputs and noTarget[key] ~= equipVersion then
+					local best, bestIncome, bestPower = nil, 0, 0
+					local baseIncome, basePower = income(), Items.fleetPower(data, itemDefs, cfg)
+					for _, targetId in kindTargets(group.first) do
+						local gainIncome, gainPower, shipId = resultGain(targetId, group.variant, baseIncome, basePower)
+						if
+							shipId ~= nil
+							and (gainIncome > bestIncome or (gainIncome == bestIncome and gainPower > bestPower))
+						then
+							best, bestIncome, bestPower = targetId, gainIncome, gainPower
+						end
+					end
+					if best == nil then
+						noTarget[key] = equipVersion
+					else
+						table.sort(group.copies, function(a, b)
+							if a.count ~= b.count then
+								return a.count > b.count
+							end
+							return a.itemId < b.itemId
+						end)
+						local inputs = {}
+						for _, copy in group.copies do
+							for _ = 1, copy.count do
+								if #inputs < cfg.forge.kindInputs then
+									table.insert(inputs, copy.itemId)
+								end
+							end
+						end
+						local ok = Forge.reforge(data, inputs, group.variant, best, cfg, itemDefs)
+						assert(ok, `the reference's kind change into {best} refused`)
+						result.forgeKinds += 1
+						if group.seaId < data.seaUnlocked then
+							result.forgeKindsPastSea += 1
+						end
+						note(`forge kind {best}`)
+						mergeAndEquip(best)
+						changed = true
+						break
+					end
+				end
+			end
+			if not changed then
+				break
+			end
+		end
+		forgeLooked = holdVersion + equipVersion
+	end
+
 	local function tryPurchases(returning)
 		tavernOffers()
+		forgeKinds()
 		while true do
 			local m = data.seaUnlocked
 			if m < cfg.ftue.upgradesUnlockSea or m > opts.lastSea then
@@ -1173,6 +1396,36 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 								end, function()
 									ship.equipped[slotId] = was
 								end, offer)
+							end
+						end
+					end
+				end
+				-- The forge's rarity up (commit 5.5): each hold copy with a
+				-- step, by the gain where «Надеть» would put the result
+				-- (ship items, as resultGain).
+				if useForge and Forge.isOpen(data, cfg) then
+					for _, itemId in holdIds() do
+						local target = rarityTarget(itemId)
+						if target ~= nil and itemDefs[target].kind ~= Pets.KIND then
+							for _, variant in Items.VARIANTS do
+								-- The price first: the step is dear, most copies are out
+								-- of reach and need no «Надеть».
+								local price = if Items.count(data, itemId, variant) > 0
+									then Forge.rarityPrice(itemId, variant, data, cfg, itemDefs) :: number
+									else math.huge
+								local shipId, slotId = nil, nil
+								if coins >= price then
+									shipId, slotId = slotOf(target, variant)
+								end
+								if shipId ~= nil and slotId ~= nil then
+									local ship = data.ships[shipId]
+									local was = ship.equipped[slotId]
+									consider("forgeRarity", price, function()
+										ship.equipped[slotId] = { id = target, variant = variant }
+									end, function()
+										ship.equipped[slotId] = was
+									end, { from = itemId, itemId = target, variant = variant })
+								end
 							end
 						end
 					end
@@ -1274,6 +1527,19 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				note(`tavern {best.arg.itemId}`)
 				spent(m, "tavern", best.cost)
 				result.tavernBought += 1
+			elseif best.kind == "forgeRarity" then
+				local arg = best.arg
+				-- The game's own action; the reference keeps its coins in
+				-- `coins` (paid above), so the profile holds just the price.
+				local held = data.coins
+				data.coins = best.cost
+				local ok = Forge.upRarity(data, arg.from, arg.variant, cfg, itemDefs)
+				assert(ok and data.coins == 0, `the reference's rarity up of {arg.from} refused`)
+				data.coins = held
+				mergeAndEquip(arg.itemId)
+				note(`forge rarity {arg.itemId}`)
+				spent(m, "forge", best.cost)
+				result.forgeRarity += 1
 			elseif best.kind == "shopEngine" then
 				best.arg.ship.equipped[best.arg.slotId] = { id = "engine_s7_common", variant = "normal" }
 				data.shipyard.enginesBought = Shipyard.bought(data, "engine") + 1
@@ -1515,6 +1781,9 @@ function ReferenceModel.run(opts: Options): {
 			twoEnginesMinute = result.twoEnginesMinute,
 			enginesBoughtAtShipyard = result.enginesBoughtAtShipyard,
 			tavernBought = result.tavernBought,
+			forgeKinds = result.forgeKinds,
+			forgeKindsPastSea = result.forgeKindsPastSea,
+			forgeRarity = result.forgeRarity,
 			petsAtGate = result.petsAtGate,
 			missedAtGate = result.missedAtGate,
 			eggsBought = result.eggsBought,

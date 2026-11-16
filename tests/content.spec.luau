@@ -804,7 +804,7 @@ t:test("the validator catches a tavern captain sold above its price, a cheap one
 	end
 	local minutes = config.tavern.priceMinutes
 	local saved = minutes.common
-	-- 0.001 minutes: 312 469 -> 5 208 for a common of sea 7, under its sale.
+	-- 0.001 minutes: 338 508 -> 5 208 for a common of sea 7, under its sale.
 	minutes.common = 0.001
 	Testkit.expectTrue(found("tavern: captain_s7_common sells for"), "no problem for a sale above the price")
 	Testkit.expectTrue(found("tavern: a common captain of sea 4 is a better buy a coin than the basic egg"))
@@ -885,5 +885,122 @@ t:test("the validator catches broken shipyard goods", function()
 	end
 	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
 end)
+
+t:test("the owner's check on pairs: an old egg at the furthest sea's price; the tavern against the egg", function()
+	local config = require("../src/shared/data/config")
+	local items = require("../src/shared/data/items")
+	local function messages(): { string }
+		local ok, problems = pcall(Validate.run)
+		Testkit.expectTrue(ok, tostring(problems))
+		return if ok then problems else {}
+	end
+	local function has(list: { string }, ...: string): boolean
+		local texts = { ... }
+		for _, message in list do
+			local all = true
+			for _, text in texts do
+				all = all and string.find(message, text, 1, true) ~= nil
+			end
+			if all then
+				return true
+			end
+		end
+		return false
+	end
+	-- The masts before «5.5 по ответу 19» (weight 1): sea 2's basic egg
+	-- passes in its own sea and fails with sea 7 the furthest (1.006).
+	local weights = config.budget.valueWeight
+	local weight = weights.mast
+	local values = {}
+	for itemId, def in items do
+		if def.kind == "mast" and def.value ~= nil then
+			values[itemId] = def.value
+			def.value = def.value / weight
+		end
+	end
+	weights.mast = 1
+	local before = messages()
+	weights.mast = weight
+	for itemId, value in values do
+		items[itemId].value = value
+	end
+	Testkit.expectTrue(has(before, "eggs.egg_s2_basic:", "with sea 7 the furthest"), "the pair not reported")
+	Testkit.expectTrue(not has(before, "eggs.egg_s2_basic:", "with sea 2 the furthest"), "its own sea reported")
+	-- The tavern's prices before it: a captain beats the weaker egg.
+	local minutes = config.tavern.priceMinutes
+	local prices = table.clone(minutes)
+	minutes.common, minutes.uncommon, minutes.rare, minutes.epic = 0.06, 0.15, 0.4, 1.1
+	local tavern = messages()
+	for rarity, value in prices do
+		minutes[rarity] = value
+	end
+	Testkit.expectTrue(
+		has(tavern, "captain of sea 5 is a better buy a coin than the basic egg"),
+		"the old tavern prices not reported"
+	)
+	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+end)
+
+t:test(
+	"the validator catches a broken forge: its top rarity, price, inputs; a rarity up dearer than its sale",
+	function()
+		local config = require("../src/shared/data/config")
+		local forge = config.forge
+		local saved = table.clone(forge)
+		local cases = {
+			{ "topRarity", "legend", "forge.topRarity" },
+			{ "rarityPriceEggs", 0, "forge.rarityPriceEggs" },
+			{ "kindInputs", 1, "forge.kindInputs" },
+			-- A step far too cheap: a rarity up beats the best first level and
+			-- sells for more than it costs.
+			{ "rarityPriceEggs", 0.001, "beats the best first level" },
+			{ "rarityPriceEggs", 0.001, "sells for" },
+		}
+		for _, case in cases do
+			forge[case[1]] = case[2]
+			local ok, problems = pcall(Validate.run)
+			for key, value in saved do
+				forge[key] = value
+			end
+			Testkit.expectTrue(ok, `{case[1]}: {tostring(problems)}`)
+			local found = false
+			for _, message in (if ok then problems else {}) :: { string } do
+				found = found or string.find(message, case[3], 1, true) ~= nil
+			end
+			Testkit.expectTrue(found, `{case[1]} = {tostring(case[2])}: «{case[3]}» not reported`)
+		end
+		local items = require("../src/shared/data/items")
+		-- A rarity up worn on the furthest sea's ships: sea 2's masts at
+		-- x4.5 pass in sea 5 (two sails) and beat the bound in sea 7 (three).
+		local masts = {}
+		for itemId, def in items do
+			if def.kind == "mast" and def.seaId == 2 and def.value ~= nil then
+				masts[itemId] = def.value
+				def.value *= 4.5
+			end
+		end
+		local okMasts, mastProblems = pcall(Validate.run)
+		for itemId, value in masts do
+			items[itemId].value = value
+		end
+		local inSeven = false
+		for _, message in (if okMasts then mastProblems else {}) :: { string } do
+			inSeven = inSeven
+				or string.find(message, "forge: mast_s2_common (rainbow) up a rarity in sea 7", 1, true) ~= nil
+		end
+		Testkit.expectTrue(okMasts and inSeven, "a sea-2 mast's rarity up in sea 7 not reported")
+		-- Two items on one step: the forge's target would not be one.
+		items.plank_s5_twin = table.clone(items.plank_s5_common)
+		items.plank_s5_twin.id = "plank_s5_twin"
+		local ok, problems = pcall(Validate.run)
+		items.plank_s5_twin = nil
+		local twin = false
+		for _, message in (if ok then problems else {}) :: { string } do
+			twin = twin or string.find(message, "share sea, kind, role and rarity", 1, true) ~= nil
+		end
+		Testkit.expectTrue(ok and twin, "two items on one step not reported")
+		Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+	end
+)
 
 return t

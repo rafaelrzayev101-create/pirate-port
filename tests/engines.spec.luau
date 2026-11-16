@@ -87,8 +87,9 @@ t:test("sea 7's basic egg with engines stays within the owner's check", function
 	-- 0.863 with engines (0.892 before them), 0.755 once boarders hold an
 	-- eighth of sea 7's pool and bring no income (commit 5.2), 0.671 with
 	-- the seahorses (luck, no income; commit 5.3), 0.631 with the captains
-	-- (small bonuses; commit 5.4).
-	Testkit.expectClose(ratio, 0.631, 1e-3)
+	-- (small bonuses; commit 5.4), 0.539 with the mast's weight 0.65
+	-- (commit 5.5, «5.5 по ответу 19»).
+	Testkit.expectClose(ratio, 0.539, 1e-3)
 end)
 
 -- Commit 5.6: a ship with an engine leaves again once a claim unloads it.

@@ -92,20 +92,25 @@ config.items = {
 -- a sea, and inside a sea no rarity is above x10 the common one ("one
 -- lucky find doesn't replace a sea"): common 2 ... legendary 13 (x6.5),
 -- mythic and secret 20 (x10). The rare of sea 1 is 5 (a cannon 10), so
--- the crab's requirement 3 rests on the free egg's find as before. Value
--- numbers are TEMPORARY until commit D fits them:
+-- the crab's requirement 3 rests on the free egg's find as before.
 -- valueGrowth = 1 (owner's answer 4: income effects are percents, they
 -- don't grow x5 a sea): the percent table is the same in every sea, set
--- by sea 7 -- the owner's check: an egg's expected income gain a coin is
--- no more than the best first level's, cargo or speed ("levels by
--- CostCurve"; Budget.levelGainPerCoin), and level prices grow x10 a sea
--- against x5 for eggs. A rarity step of 2.75 keeps a rainbow copy (x20)
--- below a plain copy three rarities up (20 <= 2.75^3). valueBase put the
--- basic egg at about 90% of the check's bound in its tightest sea (sea 7,
--- 3.1% of a ship's cargo); with the boarders (no income) in seas 5-7's
--- pools it is at 75.5% (2.6%; budget.spec), not tuned back up (stage 3
--- part 5, commit 5.2). Sea 3's basic egg (2.5%) stays below the first ten
--- minutes' ceiling (3.3% on the sloop, Ftue). A
+-- by the hardest egg -- the owner's check: an egg's expected income gain
+-- a coin is no more than the best first level's, cargo or speed ("levels
+-- by CostCurve"; Budget.levelGainPerCoin), and level prices grow x10 a sea
+-- against x5 for eggs. An egg of a sea past sells at the furthest sea's
+-- price (answer 2), so the hardest pair is an old pool in sea 7: sea 2's
+-- basic egg (four of six items with income) on sea 7's ships of the line
+-- (stage 3 plan, «5.5 по ответу 19»). The mast's weight 0.65 (was 1)
+-- holds it with the forge's free kind change and the slot limit at 0.89
+-- of the bound (tools/sim/EggStream in RunAll; one find, no forge: 0.85).
+-- A rarity step of 2.75 keeps a rainbow copy (x20) below a plain copy
+-- three rarities up (20 <= 2.75^3). valueBase put sea 7's basic egg at
+-- about 90% of the bound in its own sea (3.1% of a ship's cargo, commit
+-- D); with the boarders, seahorses and captains of the pools and the
+-- mast's weight 0.65 it is at 0.539 (1.87%; engines.spec). Sea 3's basic
+-- egg (1.98%) stays below the first ten minutes' ceiling (3.3% on the
+-- sloop, Ftue). A
 -- mast's share grows with the sails' speed too (Budget.sailUpper), so the
 -- check rises faster than valueBase. Weight 0 =
 -- no effect (cannons, gunners: fleet power only); boards weigh more (one
@@ -127,7 +132,7 @@ config.budget = {
 	},
 	valueWeight = {
 		plank = 3,
-		mast = 1,
+		mast = 0.65,
 		sail = 1,
 		cannon = 0,
 		sailor = 1,
@@ -189,14 +194,29 @@ config.captains = {
 -- egg's shares among them, new every refreshSeconds by the UTC clock (no
 -- paid refresh). A captain costs priceMinutes of the reference income of
 -- its sea (Economy.incomePerMinute) -- no better a coin than the sea's
--- basic egg in seas 4-7 (the tightest, sea 5: at least 0.051 / 0.139 /
--- 0.382 / 1.051; validate checks it).
+-- basic egg in seas 4-7 (validate checks it). Raised with the mast's
+-- weight 0.65 (stage 3 plan, «5.5 по ответу 19»): a captain at most 0.94
+-- of the basic egg a coin, the tightest seas 5 and 7.
 config.tavern = {
 	opensAtSea = 4,
 	refreshSeconds = 1800,
 	offers = 3,
 	rarities = { "common", "uncommon", "rare", "epic" },
-	priceMinutes = { common = 0.06, uncommon = 0.15, rare = 0.4, epic = 1.1 },
+	priceMinutes = { common = 0.065, uncommon = 0.17, rare = 0.46, epic = 1.27 },
+}
+
+-- The forge (stage 3 plan, answers 11-16 reading 11; owner's answers 15
+-- and 17): from gate 5, two actions, neither random. A rarity up one step
+-- (to `topRarity` at most) for rarityPriceEggs x the furthest open sea's
+-- basic egg / P(that rarity or better) x the variant's copies (1, 3, 15 --
+-- as its merge), rounded to the nearest coin, for an item of any sea (the
+-- old eggs' rule, answer 2). A kind for free: `kindInputs` copies of one
+-- sea, rarity and variant into one chosen item of the same; no captains.
+config.forge = {
+	opensAtSea = 5,
+	rarityPriceEggs = 2,
+	topRarity = "epic",
+	kindInputs = 3,
 }
 
 -- Pets (stage 3 plan, answers 11-16, readings 1-5; owner's answer 13): one
@@ -529,9 +549,12 @@ config.ftue = {
 -- the shipyard's engine, commit 5.6b; seas 3-9 again with the pets of
 -- seas 3+, commit 5.3; seas 4-9 again with the captains and the tavern of
 -- seas 4+, commit 5.4 (after its review's fixes to the tavern); seas 6-9
--- again with the book's section rewards, commit H: seas in order,
--- the median time to the next gate on T(n), seeds 444,
--- 200 trajectories; the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
+-- again with the book's section rewards, commit H; seas 5-9 again with
+-- the forge of seas 5+ and the mast's weight 0.65, commit 5.5, seas 3-9:
+-- seas in order, the median time to the next gate on T(n), seeds 444,
+-- 50 trajectories (the owner's rule of 2026-11-16: fitting on 50 seeds,
+-- 200 for the final report only; 200 before it); the class of sea 10
+-- takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
 -- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
@@ -548,50 +571,50 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 1.08,
+		cargoFactor = 1.13,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.20,
+		cargoFactor = 1.26,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4, captain = 1 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.34,
+		cargoFactor = 1.36,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6, captain = 1 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.19,
+		cargoFactor = 1.26,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8, captain = 1 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.04,
+		cargoFactor = 1.00,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1, captain = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.59,
+		cargoFactor = 0.71,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.58,
+		cargoFactor = 0.60,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.58,
+		cargoFactor = 0.60,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
@@ -683,7 +706,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 1600, 4600, 13000, 33000, 91000, 91000, 91000, 91000 },
+	capacityBySea = { 200, 540, 2800, 7900, 22000, 55000, 90000, 90000, 90000, 90000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

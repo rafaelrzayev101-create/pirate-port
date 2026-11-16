@@ -31,12 +31,12 @@ local function seaFour(coins: number)
 end
 
 t:test("prices: minutes of the furthest sea's reference income, rounded like an egg's", function()
-	-- A common captain in sea 4: 0.06 x 41 662.5 = 2 499.75 -> 2 500.
+	-- A common captain in sea 4: 0.065 x 41 662.5 = 2 708.06 -> 2 708.
 	Testkit.expectClose(Economy.incomePerMinute(4, config), 41662.5, 1e-9)
-	Testkit.expectEqual(Tavern.price("captain_s4_common", seaFour(0), config, items), 2500)
-	Testkit.expectEqual(Tavern.price("captain_s4_epic", seaFour(0), config, items), 45829)
+	Testkit.expectEqual(Tavern.price("captain_s4_common", seaFour(0), config, items), 2708)
+	Testkit.expectEqual(Tavern.price("captain_s4_epic", seaFour(0), config, items), 52911)
 	-- Rolled in sea 4, bought after gate 5 in the same window: sea 5's
-	-- price, 0.06 x 208 312.5 = 12 498.75 -> 12 499.
+	-- price, 0.065 x 208 312.5 = 13 540.31 -> 13 540.
 	local data = seaFour(1e6)
 	Tavern.refresh(data, T0, seeded(1), config)
 	data.seaUnlocked = 5
@@ -49,17 +49,17 @@ t:test("prices: minutes of the furthest sea's reference income, rounded like an 
 	assert(slot ~= nil, "seed 1 rolls a common captain")
 	local ok, result = Tavern.buy(data, data.tavern.window, slot, T0, config, items)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectEqual(result.price, 12499)
-	Testkit.expectEqual(data.coins, 1e6 - 12499)
+	Testkit.expectEqual(result.price, 13540)
+	Testkit.expectEqual(data.coins, 1e6 - 13540)
 end)
 
 t:test(
-	"an offer costs more than it sells for: 45 829 vs 27 775 (sea 4 epic), 312 469 vs 173 594 (sea 7 common)",
+	"an offer costs more than it sells for: 52 911 vs 27 775 (sea 4 epic), 338 508 vs 173 594 (sea 7 common)",
 	function()
 		Testkit.expectEqual(math.floor(Items.sellValue("captain_s4_epic", "normal", config, items)), 27775)
 		local seven = seaFour(0)
 		seven.seaUnlocked = 7
-		Testkit.expectEqual(Tavern.price("captain_s7_common", seven, config, items), 312469)
+		Testkit.expectEqual(Tavern.price("captain_s7_common", seven, config, items), 338508)
 		Testkit.expectClose(Items.sellValue("captain_s7_common", "normal", config, items), 173593.75, 1e-6)
 	end
 )

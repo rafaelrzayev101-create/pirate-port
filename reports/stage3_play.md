@@ -883,3 +883,47 @@ The figurehead comes with the model, so it moves with it on every
 client.
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+
+## Part 5, commit 5.5: the forge
+
+On the Studio profile at sea 7 (the forge opens at gate 5), the touch
+emulator 667 x 375. `python3 tools/play/run_forge_check.py` -- the building
+on the server (`forge_clearance.lua`), then on the client
+(`forge_check.lua`): a board of sea 7 and three rare cannons of it into the
+hold and coins through the Studio-only Dev remotes, the character at the
+anvil and its prompt triggered, the buttons pressed through
+`user_mouse_input` (the window scrolled to the row first).
+
+Building (server):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the forge against 332 parts on the plots | x 17.0..31.0, z -42.5..-30.0 from the plot's origin; no overlaps | PASS |
+| behind the docks, off the ships' way to sea | forge z up to -30.0, dock 1 at z 26.0 | PASS |
+| the «Кузница» prompt on the anvil | Кузница / Войти on Anvil | PASS |
+
+Window (client):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the prompt opens the window | true | PASS |
+| the «Редкость» tab | Редкость | PASS |
+| plank_s7_common: its row and price | «9.91M» for 9919643 | PASS |
+| «Редкость»: every text at 14 px (757 labels) | all | PASS |
+| «Редкость»: buttons 44 x 44 or more | all | PASS |
+| one board one rarity up | plank_s7_common 2 -> 1, plank_s7_uncommon 0 -> 1 | PASS |
+| coins down by the price | 9535338893 -> 9525419250, price 9919643 | PASS |
+| the rare cannons' group of sea 7 | Море 7 · Редкий: 7 | PASS |
+| «Вид»: every text at 14 px (203 labels) | all | PASS |
+| «Вид»: buttons 44 x 44 or more | all | PASS |
+| the group's targets, no captain | 9 of 9; captains 0 | PASS |
+| «Вид», the group open: every text at 14 px (230 labels) | all | PASS |
+| «Вид», the group open: buttons 44 x 44 or more | all | PASS |
+| one target in, three copies gone | plank_s7_rare 0 -> 1; cannon_s7_rare 6 -> 3; events forge_rarity:plank_s7_uncommon, forge_kind:plank_s7_rare | PASS |
+
+The first run found the «Отдать: …» line too long at 14 px (three names
+with their variant in one line): it now names each item once with its
+count («×3»), one a line, without the variant -- the group's title has it.
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external). The
+forge building in 3D -- the owner's screenshots.

@@ -660,8 +660,10 @@ t:test("the reference marks the sea and minute of its first rainbow merge, or ne
 	-- sea 7 comes to about one trajectory in ten (RunAll: about 20 of 200),
 	-- and the first 20 of RunAll's seeds hold none: this run takes RunAll's
 	-- trajectories 60-104, which held marks under the k of both commits
-	-- (7 with 5.4's, one of them in sea 6). If a balance change leaves it
-	-- none, rescan RunAll's seeds for a stretch that has some.
+	-- (7 with 5.4's, one of them in sea 6) and of 5.5 with the mast's weight
+	-- 0.65 (2: 87 in sea 6, 88 in sea 7; 8 of RunAll's 200). If a balance
+	-- change leaves it none, rescan RunAll's seeds for a stretch that has
+	-- some.
 	local run = bossRun(45, 7, 222 + 59)
 	local marked = 0
 	for _, trajectory in run.trajectories do

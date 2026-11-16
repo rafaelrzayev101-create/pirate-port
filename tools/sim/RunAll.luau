@@ -12,12 +12,22 @@ local mergeChains = require("./MergeChains").run()
 local gateTiming = require("./GateTiming").run()
 local chestPity = require("./ChestPity").run()
 local referencePlayer = require("./ReferencePlayer").run()
+local eggStream = require("./EggStream").run()
 local marketCrowding = require("./MarketCrowding").run()
 local sensitivity = require("./Sensitivity").run()
 local ftueEstimate = require("./FtueEstimate").run()
 
-local sections =
-	{ openEggs, mergeChains, gateTiming, chestPity, referencePlayer, marketCrowding, sensitivity, ftueEstimate }
+local sections = {
+	openEggs,
+	mergeChains,
+	gateTiming,
+	chestPity,
+	referencePlayer,
+	eggStream,
+	marketCrowding,
+	sensitivity,
+	ftueEstimate,
+}
 
 local allPassed = true
 for _, section in sections do
@@ -38,6 +48,8 @@ local header = {
 	"first-minutes window (FtueEstimate). ReferencePlayer sails ship classes",
 	"(stage 3 part 1, with §11 sim 8: the class of every sea is needed);",
 	"it wears items and buys eggs (stage 3, commit D) -- see its own section.",
+	"EggStream: the owner's egg check with the forge's free kind change and",
+	"the slot limit (stage 3 commit 5.5, owner's answer 19).",
 	"",
 	`Overall: **{if allPassed then "PASS" else "FAIL"}**`,
 	"",
