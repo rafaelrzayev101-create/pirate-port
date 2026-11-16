@@ -367,7 +367,7 @@ local petMoves, petWornMerges = 0, 0
 -- Commit G: the NEW rows Catalog_Seen cleared.
 local catalogSeenCleared = 0
 -- Commit H: the section rewards paid, and paid by a load's check.
-local catalogPaid, catalogPaidAtRejoin = 0, 0
+local catalogPaid, catalogPaidAtRejoin, catalogCosmetics = 0, 0, 0
 -- Steps that touched a ship back with its cargo and kept its voyage (5.6a).
 local readyKept = 0
 -- Replacements and «Снять» done on a ship back with its cargo (5.6a).
@@ -395,10 +395,12 @@ local function runSequence(seed: number)
 	math.randomseed(seed)
 	local data = ProfileSchema.template()
 	-- The book's start marks, as every profile load gives (commit G); sea
-	-- 1's section at 18 of 74, so a find reaches its 25% (commit H).
+	-- 1's section at 6 of 21, so a find reaches its 30% (commits H, I) --
+	-- at 10 on even seeds, so one reaches 50% and its flag.
 	Catalog.startMarks(data, config)
+	local startRows = if seed % 2 == 0 then 10 else 6
 	for _, row in Catalog.rows(1, items, config) do
-		if (Catalog.progress(data, 1, items, config)) >= 18 then
+		if (Catalog.progress(data, 1, items, config)) >= startRows then
 			break
 		end
 		if Catalog.counted(items[row.itemId], row.variant, config) then
@@ -533,6 +535,7 @@ local function runSequence(seed: number)
 			expected += CatalogRewards.coins(given.seaId, index, config)
 			catalogPaid += 1
 			catalogPaidAtRejoin += if atRejoin then 1 else 0
+			catalogCosmetics += if given.cosmetic ~= nil then 1 else 0
 		end
 		Testkit.expectEqual(data.coins - coinsBefore, expected, `{where}: the book's coins`)
 		for _, seaId in Catalog.sections(config) do
@@ -544,6 +547,16 @@ local function runSequence(seed: number)
 					CatalogRewards.reached(found, total, pct),
 					`{where}: {key} paid vs reached ({found} of {total})`
 				)
+				-- A threshold's cosmetic is held exactly when its key is
+				-- claimed (commit I).
+				local kind = config.catalog.rewards.cosmetics[pct]
+				if kind ~= nil then
+					Testkit.expectEqual(
+						data.cosmetics[kind][tostring(seaId)] == true,
+						data.rewards[key] == "claimed",
+						`{where}: {kind} of sea {seaId} vs {key}`
+					)
+				end
 			end
 		end
 	end
@@ -1318,6 +1331,7 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(catalogSeenCleared > 0, "no Catalog_Seen cleared a NEW row")
 	Testkit.expectTrue(catalogPaid > 0, "no section reward was paid")
 	Testkit.expectTrue(catalogPaidAtRejoin > 0, "no section reward was paid by a load's check")
+	Testkit.expectTrue(catalogCosmetics > 0, "no threshold's cosmetic was granted (the cosmetic invariant ran idle)")
 end)
 
 -- Owner's answer 5: random gate requests (garbage included) from two seas

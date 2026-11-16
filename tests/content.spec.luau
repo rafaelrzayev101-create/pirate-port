@@ -942,6 +942,44 @@ t:test("the owner's check on pairs: an old egg at the furthest sea's price; the 
 end)
 
 t:test(
+	"the validator catches broken section rewards: a cosmetic off the thresholds, a cap missing or falling",
+	function()
+		local config = require("../src/shared/data/config")
+		local rewards = config.catalog.rewards
+		local function found(text: string): boolean
+			local ok, problems = pcall(Validate.run)
+			Testkit.expectTrue(ok, tostring(problems))
+			for _, message in (if ok then problems else {}) :: { string } do
+				if string.find(message, text, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+		local cosmetics = rewards.cosmetics
+		rewards.cosmetics = table.clone(cosmetics)
+		rewards.cosmetics[40] = "flags"
+		Testkit.expectTrue(found("catalog.rewards.cosmetics[40]: not a threshold"))
+		rewards.cosmetics[40] = nil
+		rewards.cosmetics[50] = "hats"
+		Testkit.expectTrue(found("is not flags, titles or figureheads"))
+		rewards.cosmetics = cosmetics
+		local caps = rewards.eggCapCoins
+		rewards.eggCapCoins = table.clone(caps)
+		rewards.eggCapCoins[3] = nil
+		Testkit.expectTrue(found("catalog.rewards.eggCapCoins[3][1]: a whole number above 0"))
+		rewards.eggCapCoins[3] = { 25851, 10, 456085, 6432504 }
+		Testkit.expectTrue(found("sea 3's threshold 2 pays 10, less than the one before"))
+		rewards.eggCapCoins = caps
+		local share = rewards.eggCostShare
+		rewards.eggCostShare = 1.5
+		Testkit.expectTrue(found("catalog.rewards.eggCostShare: in (0, 1]"))
+		rewards.eggCostShare = share
+		Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+	end
+)
+
+t:test(
 	"the validator catches a broken forge: its top rarity, price, inputs; a rarity up dearer than its sale",
 	function()
 		local config = require("../src/shared/data/config")

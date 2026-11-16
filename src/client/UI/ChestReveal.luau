@@ -295,16 +295,16 @@ function ChestReveal.init()
 		elseif event.kind == "catalog_reward" then
 			local catalog = Strings.catalog
 			local parts: { any } = { { kind = "coins", amount = event.coins or 0 } }
-			if event.cosmetic == "flag" then
+			-- The threshold's cosmetic (commit I): "flags", "titles", "figureheads".
+			if event.cosmetic == "flags" then
 				table.insert(parts, { kind = "line", text = catalog.rewardFlag })
-			elseif event.cosmetic == "figurehead" then
-				table.insert(parts, { kind = "line", text = catalog.rewardFigurehead })
-			end
-			if event.pct == 100 then
+			elseif event.cosmetic == "titles" then
 				table.insert(
 					parts,
 					{ kind = "line", text = string.format(catalog.rewardTitle, catalog.titles[event.seaId] or "") }
 				)
+			elseif event.cosmetic == "figureheads" then
+				table.insert(parts, { kind = "line", text = catalog.rewardFigurehead })
 			end
 			ChestReveal.queueBook(
 				string.format(catalog.reward, Strings.seaNames[event.seaId] or "", event.pct or 0),

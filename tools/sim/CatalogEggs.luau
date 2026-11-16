@@ -1,23 +1,44 @@
--- The item book in basic eggs (stage 3 plan, commit G; the measure of
--- question 11): how many basic eggs of sea n a player needs to bring
--- sea n's section to 25 / 50 / 75 / 100%, eggs only, no Roblox API.
+-- The item book in basic eggs (stage 3 plan, commit G, the measure of
+-- question 11; commit I: a section counts its normal rows of rarities
+-- common .. legendary): how many basic eggs of sea n bring sea n's section
+-- to each threshold of cfg.catalog.rewards.thresholds, eggs only, no
+-- Roblox API.
 --
--- Each egg: a rarity by the basic tier's shares at luck 1, an item of the
--- pool's rarity, the golden drop (cfg.eggs.goldenItemChance) a gold copy;
--- the player merges whenever it can (3 normal -> gold, 5 gold -> rainbow,
--- cfg.merge.requirements), so a row is found with its first copy of the
--- tier. The rows the basic egg's pool doesn't hold (the pine, bought at
--- the shipyard) and the start marks (the boat's own gear) count as found
--- from the start; the shipyard's engine of sea 7 is in the basic egg's
--- pool and is counted by eggs. The pity and
--- the secret roll are left out (secrets aren't in the percent).
+-- A counted row is found by its first normal copy: a golden drop gives a
+-- gold copy, and a merge makes gold, never a normal row. The rows the
+-- basic egg's pool doesn't hold (the pine, bought at the shipyard) and the
+-- start marks (the boat's own gear) count as found from the start. The
+-- pity and the secret roll are left out (secrets aren't in the percent).
+--
+-- With `forge` the kind change, lazily (plan, reading 8): normal copies
+-- aren't merged, a mark stays after its copy is spent, so a rarity's
+-- copies of its non-captain items reach min(N, d + max(0, floor((m - 1) /
+-- (k - 1)))) rows -- N items, d of them found, m copies, k =
+-- cfg.forge.kindInputs: k copies make one new row, the result a spare copy
+-- for the next -- and a threshold counts
+-- once that many rows are reachable (a greedy change can lose its copies
+-- to a target that drops by itself later). Captains are found by drops
+-- only (Forge.kindTargets leaves them out).
+--
+-- `CatalogEggs.expected` is the same measure's exact expectation (the cap
+-- of a threshold's coins, reading 8): Poissonized, a row's first normal
+-- copy comes at rate q = P(rarity) / pool items x (1 - golden) a basic
+-- egg, the rarities are independent, and E[eggs to K rows] = integral of
+-- P(found < K by t) dt over t.
 
 local Catalog = require("../../src/shared/logic/Catalog")
 local Forge = require("../../src/shared/logic/Forge")
 
 local CatalogEggs = {}
 
-CatalogEggs.THRESHOLDS = { 0.25, 0.5, 0.75, 1 }
+-- The thresholds as shares (pct / 100), from config.
+function CatalogEggs.thresholds(cfg): { number }
+	local list = {}
+	for _, pct in cfg.catalog.rewards.thresholds do
+		table.insert(list, pct / 100)
+	end
+	return list
+end
 
 export type SeaResult = {
 	total: number,
@@ -26,13 +47,58 @@ export type SeaResult = {
 	capped: { [number]: number },
 }
 
+-- A section's counted rows for the measure: the egg, its rarities by the
+-- ladder, the rows found from the start, and by rarity the pool's
+-- non-captain items (the kind change's) and captains.
+local function layout(seaId: number, cfg, itemDefs, eggDefs)
+	local egg = eggDefs[`egg_s{seaId}_basic`]
+	assert(egg ~= nil, `no basic egg of sea {seaId}`)
+	local started = {}
+	for _, itemId in cfg.catalog.startMarks do
+		started[itemId] = true
+	end
+	local inPool = {}
+	local rarities = {}
+	for _, rarity in cfg.eggs.rarityOrder do
+		local list = egg.pool[rarity] or {}
+		local chance = cfg.eggs.chances.basic[rarity] or 0
+		if #list > 0 and chance > 0 then
+			table.insert(rarities, { rarity = rarity, chance = chance, size = #list, items = list })
+			for _, itemId in list do
+				inPool[itemId] = true
+			end
+		end
+	end
+	local total, fromStart = 0, 0
+	local counted: { [string]: boolean } = {}
+	for _, row in Catalog.rows(seaId, itemDefs, cfg) do
+		if Catalog.counted(itemDefs[row.itemId], row.variant, cfg) then
+			total += 1
+			counted[row.itemId] = true
+			if not inPool[row.itemId] or started[row.itemId] then
+				fromStart += 1
+			end
+		end
+	end
+	-- By rarity: the counted pool items not found from the start, split
+	-- into the kind change's (non-captain) and captains.
+	for _, entry in rarities do
+		entry.common, entry.captains = {}, {}
+		for _, itemId in entry.items do
+			if counted[itemId] and not started[itemId] then
+				if #Forge.kindTargets(itemId, cfg, itemDefs) > 0 then
+					table.insert(entry.common, itemId)
+				else
+					table.insert(entry.captains, itemId)
+				end
+			end
+		end
+	end
+	return egg, rarities, total, fromStart, started
+end
+
 -- `trials` runs of sea `seaId`'s section on its own random stream; a run
--- stops at 100% or at `cap` eggs. With `forge` (commit 5.5) the forge's
--- kind change, free, after every egg: three spare copies of a rarity and
--- variant -- copies of items whose three rows are all found, no captains,
--- normal and gold copies as the merges leave them -- into a row of that
--- rarity and variant not found yet, while there is one. A copy still
--- needed for its own item's merge stays (the merge finds a row too).
+-- stops at the last threshold (or the `last`-th) or at `cap` eggs.
 function CatalogEggs.run(
 	seaId: number,
 	trials: number,
@@ -41,202 +107,274 @@ function CatalogEggs.run(
 	cfg,
 	itemDefs,
 	eggDefs,
-	forge: boolean?
+	forge: boolean?,
+	last: number?
 ): SeaResult
-	local egg = eggDefs[`egg_s{seaId}_basic`]
-	assert(egg ~= nil, `no basic egg of sea {seaId}`)
-	local inPool = {}
-	local rarities, cumulative = {}, {}
-	local sum = 0
-	for _, rarity in cfg.eggs.rarityOrder do
-		local list = egg.pool[rarity] or {}
-		local chance = cfg.eggs.chances.basic[rarity] or 0
-		if #list > 0 and chance > 0 then
-			sum += chance
-			table.insert(rarities, list)
-			table.insert(cumulative, sum)
-			for _, itemId in list do
-				inPool[itemId] = true
+	local _egg, rarities, total, fromStart, started = layout(seaId, cfg, itemDefs, eggDefs)
+	local thresholds = CatalogEggs.thresholds(cfg)
+	if last ~= nil then
+		thresholds = table.move(thresholds, 1, last, 1, {})
+	end
+	local cumulative, sum = {}, 0
+	-- Each pool item's role: 1 a kind change item of its rarity's group, 2 a
+	-- captain, nil not counted (mythic, started) -- by rarity index.
+	local role: { { [string]: number } } = {}
+	for index, entry in rarities do
+		sum += entry.chance
+		cumulative[index] = sum
+		role[index] = {}
+		for _, itemId in entry.common do
+			role[index][itemId] = 1
+		end
+		for _, itemId in entry.captains do
+			role[index][itemId] = 2
+		end
+	end
+	-- Started pool items of the kind change's groups: found, and their
+	-- later copies count for the forge (sea 1's boat gear).
+	local startedIn: { number } = {}
+	for index, entry in rarities do
+		startedIn[index] = 0
+		for _, itemId in entry.items do
+			if started[itemId] and #Forge.kindTargets(itemId, cfg, itemDefs) > 0 then
+				role[index][itemId] = 3
+				startedIn[index] += 1
 			end
 		end
 	end
-	-- The counted rows: those of pool items are found by eggs, the rest
-	-- from the start.
-	-- The start marks (sea 1's boat gear) are found from the start too.
-	local started = {}
-	for _, itemId in cfg.catalog.startMarks do
-		started[`{itemId}.normal`] = true
-	end
-	local total, fromStart = 0, 0
-	local counted = {}
-	for _, row in Catalog.rows(seaId, itemDefs, cfg) do
-		local rowKey = `{row.itemId}.{row.variant}`
-		if Catalog.counted(itemDefs[row.itemId], row.variant, cfg) then
-			total += 1
-			if inPool[row.itemId] and not started[rowKey] then
-				counted[rowKey] = true
-			else
-				fromStart += 1
-			end
-		end
-	end
-	-- The kind change's items by rarity (pool items it takes), id order.
-	local changeable: { [string]: { string } } = {}
-	if forge then
-		for _, list in rarities do
-			for _, itemId in list do
-				if #Forge.kindTargets(itemId, cfg, itemDefs) > 0 then
-					local rarity = itemDefs[itemId].rarity
-					changeable[rarity] = changeable[rarity] or {}
-					table.insert(changeable[rarity], itemId)
-				end
-			end
-		end
-		for _, list in changeable do
-			table.sort(list)
-		end
-	end
-	-- The kind change's rows (normal and gold) with their rarity, and the
-	-- keys built once: the per-egg loop builds no strings.
-	local VARIANT_ROWS = { "normal", "gold" }
-	local rowOf: { [string]: { [string]: string } } = {}
-	local changeRow: { [string]: { rarity: string, variant: string } } = {}
-	for rarity, list in changeable do
-		for _, itemId in list do
-			rowOf[itemId] = {}
-			for _, variant in VARIANT_ROWS do
-				local rowKey = `{itemId}.{variant}`
-				rowOf[itemId][variant] = rowKey
-				if counted[rowKey] then
-					changeRow[rowKey] = { rarity = rarity, variant = variant }
-				end
-			end
-			rowOf[itemId].rainbow = `{itemId}.rainbow`
-		end
-	end
-	local toGold, toRainbow = cfg.merge.requirements[1], cfg.merge.requirements[2]
 	local golden = cfg.eggs.goldenItemChance
 	local result: SeaResult = { total = total, eggs = {}, capped = {} }
-	for _, threshold in CatalogEggs.THRESHOLDS do
+	for _, threshold in thresholds do
 		result.eggs[threshold] = {}
 		result.capped[threshold] = 0
 	end
-	-- math.random on its own seed (as ReferenceModel.makeRng): fast enough
-	-- for a few hundred thousand eggs a trial.
+	-- math.random on its own seed (as ReferenceModel.makeRng).
 	math.randomseed(seed)
 	for _ = 1, trials do
-		local normals, golds = {}, {}
+		local seen: { [string]: boolean } = {}
+		local distinct, copies, captains, reach = {}, {}, {}, {}
 		local found = fromStart
-		local seen = {}
+		for index in rarities do
+			distinct[index], copies[index], captains[index] = startedIn[index], 0, 0
+			reach[index] = startedIn[index]
+		end
 		local nextIndex = 1
-		-- Rows the kind change could still give, by rarity and variant.
-		local missing: { [string]: { [string]: number } } = {}
-		for _, info in changeRow do
-			missing[info.rarity] = missing[info.rarity] or { normal = 0, gold = 0 }
-			missing[info.rarity][info.variant] += 1
-		end
-		-- An item whose three rows are found (or out of the percent): its
-		-- copies help the book only through the kind change.
-		local function spare(itemId: string): boolean
-			local rows = rowOf[itemId]
-			for _, variant in Catalog.VARIANTS do
-				local rowKey = rows[variant]
-				if counted[rowKey] and not seen[rowKey] then
-					return false
-				end
-			end
-			return true
-		end
-		local function note(rowKey: string, eggs: number)
-			if counted[rowKey] and not seen[rowKey] then
-				seen[rowKey] = true
-				found += 1
-				local info = changeRow[rowKey]
-				if info ~= nil then
-					missing[info.rarity][info.variant] -= 1
-				end
-				while
-					nextIndex <= #CatalogEggs.THRESHOLDS
-					and found >= CatalogEggs.THRESHOLDS[nextIndex] * total - 1e-9
-				do
-					table.insert(result.eggs[CatalogEggs.THRESHOLDS[nextIndex]], eggs)
-					nextIndex += 1
-				end
+		local function pass(eggs: number)
+			while nextIndex <= #thresholds and found >= thresholds[nextIndex] * total - 1e-9 do
+				table.insert(result.eggs[thresholds[nextIndex]], eggs)
+				nextIndex += 1
 			end
 		end
-		-- Rows found from the start may pass a threshold already.
-		while nextIndex <= #CatalogEggs.THRESHOLDS and found >= CatalogEggs.THRESHOLDS[nextIndex] * total - 1e-9 do
-			table.insert(result.eggs[CatalogEggs.THRESHOLDS[nextIndex]], 0)
-			nextIndex += 1
-		end
+		pass(0)
 		local eggs = 0
-		while nextIndex <= #CatalogEggs.THRESHOLDS and eggs < cap do
+		while nextIndex <= #thresholds and eggs < cap do
 			eggs += 1
 			local roll = math.random() * sum
-			local list = rarities[#rarities]
-			for index, edge in cumulative do
+			local index = #rarities
+			for at, edge in cumulative do
 				if roll < edge then
-					list = rarities[index]
+					index = at
 					break
 				end
 			end
-			local itemId = list[math.random(1, #list)]
-			if math.random() < golden then
-				golds[itemId] = (golds[itemId] or 0) + 1
-				note(`{itemId}.gold`, eggs)
-			else
-				normals[itemId] = (normals[itemId] or 0) + 1
-				note(`{itemId}.normal`, eggs)
-				if normals[itemId] >= toGold then
-					normals[itemId] -= toGold
-					golds[itemId] = (golds[itemId] or 0) + 1
-					note(`{itemId}.gold`, eggs)
-				end
-			end
-			if (golds[itemId] or 0) >= toRainbow then
-				golds[itemId] -= toRainbow
-				note(`{itemId}.rainbow`, eggs)
-			end
-			local rarity = itemDefs[itemId].rarity
-			local group = forge and changeable[rarity]
-			if group then
-				for _, variant in VARIANT_ROWS do
-					local held = if variant == "normal" then normals else golds
-					while missing[rarity] ~= nil and missing[rarity][variant] > 0 do
-						local copies, target = 0, nil
-						for _, id in group do
-							if spare(id) then
-								copies += held[id] or 0
-							end
-							local rowKey = rowOf[id][variant]
-							if target == nil and counted[rowKey] and not seen[rowKey] then
-								target = id
-							end
-						end
-						if copies < cfg.forge.kindInputs or target == nil then
-							break
-						end
-						-- The most numerous spare copies first.
-						for _ = 1, cfg.forge.kindInputs do
-							local most, mostId = 0, nil
-							for _, id in group do
-								if spare(id) and (held[id] or 0) > most then
-									most, mostId = held[id], id
-								end
-							end
-							held[mostId :: string] -= 1
-						end
-						held[target] = (held[target] or 0) + 1
-						note(rowOf[target][variant], eggs)
+			local entry = rarities[index]
+			local itemId = entry.items[math.random(1, #entry.items)]
+			local isGold = math.random() < golden
+			local kind = role[index][itemId]
+			if not isGold and kind ~= nil then
+				if kind == 2 then
+					if not seen[itemId] then
+						seen[itemId] = true
+						captains[index] += 1
+						found += 1
 					end
+				else
+					copies[index] += 1
+					if kind == 1 and not seen[itemId] then
+						seen[itemId] = true
+						distinct[index] += 1
+					end
+					local groupSize = #entry.common + startedIn[index]
+					local now = distinct[index]
+					if forge then
+						now = math.min(
+							groupSize,
+							distinct[index] + math.max(0, (copies[index] - 1) // (cfg.forge.kindInputs - 1))
+						)
+					end
+					found += now - reach[index]
+					reach[index] = now
 				end
+				pass(eggs)
 			end
 		end
-		for index = nextIndex, #CatalogEggs.THRESHOLDS do
-			result.capped[CatalogEggs.THRESHOLDS[index]] += 1
+		for index = nextIndex, #thresholds do
+			result.capped[thresholds[index]] += 1
 		end
 	end
 	return result
+end
+
+-- The rows needed for `pct` percent of `total` (whole numbers, as
+-- CatalogRewards.reached: found x 100 >= pct x total).
+function CatalogEggs.rowsFor(pct: number, total: number): number
+	return (pct * total + 99) // 100
+end
+
+local expectedCache: { [string]: number } = {}
+
+-- The expected basic eggs of sea `seaId` to `pct` percent of its section;
+-- `forge` (default: the forge open in sea n, cfg.forge.opensAtSea) with
+-- the lazy kind change. Cached by what it reads, not by the config table
+-- (the sims clone it).
+function CatalogEggs.expected(seaId: number, pct: number, cfg, itemDefs, eggDefs, forge: boolean?): number
+	local withForge = if forge == nil then seaId >= cfg.forge.opensAtSea else forge
+	local _egg, rarities, total, fromStart, started = layout(seaId, cfg, itemDefs, eggDefs)
+	local golden = cfg.eggs.goldenItemChance
+	local inputs = cfg.forge.kindInputs
+	local parts = {
+		tostring(seaId),
+		tostring(pct),
+		tostring(withForge),
+		tostring(inputs),
+		tostring(total),
+		tostring(fromStart),
+		string.format("%.17g", golden),
+	}
+	for _, entry in rarities do
+		table.insert(
+			parts,
+			`{entry.rarity}:{string.format("%.17g", entry.chance)}:{entry.size}:{#entry.common}:{#entry.captains}`
+		)
+	end
+	local cacheKey = table.concat(parts, "|")
+	local known = expectedCache[cacheKey]
+	if known ~= nil then
+		return known
+	end
+	local need = CatalogEggs.rowsFor(pct, total) - fromStart
+	if need <= 0 then
+		expectedCache[cacheKey] = 0
+		return 0
+	end
+	if withForge then
+		for _, itemId in cfg.catalog.startMarks do
+			assert(not started[itemId] or itemDefs[itemId].seaId ~= seaId, "the forge measure has no start marks")
+		end
+	end
+	-- Per rarity: the rate of one item's normal copy a basic egg, and the
+	-- occupancy of m copies over N kind change items (d found), m <= (k - 1) N
+	-- (past that all N rows are reachable).
+	local groups = {}
+	for _, entry in rarities do
+		local rate = entry.chance / entry.size * (1 - golden)
+		local n = #entry.common
+		local occupancy = {}
+		if withForge and n > 0 then
+			local row = table.create(n + 1, 0)
+			row[1] = 1 -- d = 0 with m = 0 (index d + 1)
+			occupancy[0] = row
+			for m = 1, (inputs - 1) * n do
+				local nextRow = table.create(n + 1, 0)
+				for d = 0, n do
+					local p = row[d + 1]
+					if p > 0 then
+						nextRow[d + 1] += p * d / n
+						if d < n then
+							nextRow[d + 2] += p * (n - d) / n
+						end
+					end
+				end
+				occupancy[m] = nextRow
+				row = nextRow
+			end
+		end
+		table.insert(groups, { rate = rate, n = n, captains = #entry.captains, occupancy = occupancy })
+	end
+	-- P(found < need by t eggs).
+	local function below(t: number): number
+		local dist = table.create(need, 0)
+		dist[1] = 1 -- index found + 1, found < need only
+		local function convolve(part: { number }, top: number)
+			local out = table.create(need, 0)
+			for a = 0, need - 1 do
+				local pa = dist[a + 1]
+				if pa > 0 then
+					for b = 0, math.min(top, need - 1 - a) do
+						out[a + b + 1] += pa * part[b + 1]
+					end
+				end
+			end
+			dist = out
+		end
+		local function binomial(count: number, p: number): { number }
+			local part = table.create(count + 1, 0)
+			for k = 0, count do
+				local c = 1
+				for j = 1, k do
+					c = c * (count - k + j) / j
+				end
+				part[k + 1] = c * p ^ k * (1 - p) ^ (count - k)
+			end
+			return part
+		end
+		for _, group in groups do
+			local p = 1 - math.exp(-group.rate * t)
+			if group.captains > 0 then
+				convolve(binomial(group.captains, p), group.captains)
+			end
+			if group.n > 0 then
+				if not withForge then
+					convolve(binomial(group.n, p), group.n)
+				else
+					local n = group.n
+					local mean = n * group.rate * t
+					local part = table.create(n + 1, 0)
+					local pmf, cumulative = math.exp(-mean), 0
+					for m = 0, (inputs - 1) * n do
+						if m > 0 then
+							pmf = pmf * mean / m
+						end
+						cumulative += pmf
+						local occ = group.occupancy[m]
+						for d = 0, n do
+							local pd = occ[d + 1]
+							if pd > 0 then
+								local reached = math.min(n, d + math.max(0, (m - 1) // (inputs - 1)))
+								part[reached + 1] += pmf * pd
+							end
+						end
+					end
+					part[n + 1] += math.max(0, 1 - cumulative)
+					convolve(part, n)
+				end
+			end
+		end
+		local sumBelow = 0
+		for _, p in dist do
+			sumBelow += p
+		end
+		return sumBelow
+	end
+	-- The integral on [0, T], T doubled until the tail is gone; Simpson's
+	-- rule on 2^14 intervals.
+	local totalRate = 0
+	for _, group in groups do
+		totalRate += group.rate * (group.n + group.captains)
+	end
+	local upper = math.max(1, need / totalRate)
+	while below(upper) > 1e-15 do
+		upper *= 2
+	end
+	local steps = 16384
+	local h = upper / steps
+	local integral = below(0) + below(upper)
+	for i = 1, steps - 1 do
+		integral += (if i % 2 == 1 then 4 else 2) * below(i * h)
+	end
+	local value = integral * h / 3
+	expectedCache[cacheKey] = value
+	return value
 end
 
 return CatalogEggs

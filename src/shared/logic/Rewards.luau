@@ -128,8 +128,9 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 			grantOne(data, inner, ctx, granted)
 		end
 	elseif kind == "cosmetic" then
-		-- The book's 100% (commit H): a flag, a figurehead or a title of a
-		-- sea ("flags" / "figureheads" / "titles"), string keys; no power.
+		-- A book threshold's cosmetic (commit H; commit I: the flag at 50%,
+		-- the title at 75%, the figurehead at 100%): "flags" / "titles" /
+		-- "figureheads" of a sea, string keys; no power.
 		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
 		data.cosmetics[reward.cosmetic][tostring(reward.seaId)] = true
 		table.insert(granted, { kind = "cosmetic", cosmetic = reward.cosmetic, seaId = reward.seaId })

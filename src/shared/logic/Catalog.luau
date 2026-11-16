@@ -32,9 +32,15 @@ function Catalog.shown(def, variant: string, cfg): boolean
 	return not (hidden ~= nil and hidden[variant] == true)
 end
 
--- Whether a row counts toward its section's percent.
+-- Whether a row counts toward its section's percent: a shown normal row
+-- of a rarity in cfg.catalog.countedRarities (common .. legendary; commit
+-- I). The rest -- mythic and secret items, gold and rainbow rows -- stays
+-- in the book outside the percent.
 function Catalog.counted(def, variant: string, cfg): boolean
-	return Catalog.shown(def, variant, cfg) and def.rarity ~= SECRET
+	return variant == "normal"
+		and Catalog.shown(def, variant, cfg)
+		and def.rarity ~= SECRET
+		and table.find(cfg.catalog.countedRarities, def.rarity) ~= nil
 end
 
 -- The book's sections: seas 1..launchLastSea.

@@ -226,12 +226,15 @@ strings.catalog = {
 	close = "Закрыть",
 	section = "%s · %d%% (%d из %d)",
 	book = "Вся книга: %d%%",
+	-- What a section's percent counts (commit I).
+	counted = "В процент входят обычные строки от обычной до легендарной",
 	unknown = "???",
 	new = "NEW",
 	loot = "Добыча",
 	lootNone = "Мутаций ресурса пока не было",
 	mutation = { gold = "%s · золотые", rainbow = "%s · радужные" },
-	-- The section rewards (commit H).
+	-- The section rewards (commit H; commit I: the flag at 50%, the title at
+	-- 75%, the figurehead at 100%).
 	reward = "Каталог: %s · %d%%",
 	rewardFlag = "Флаг моря на кораблях",
 	rewardFigurehead = "Носовая фигура моря на кораблях",

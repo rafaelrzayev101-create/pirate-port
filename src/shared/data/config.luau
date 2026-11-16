@@ -405,15 +405,36 @@ config.catalog = {
 	kindOrder = { "plank", "mast", "sail", "engine", "cannon", "crew", "captain", "pet" },
 	startMarks = { "mast_spruce", "sail_burlap", "cannon_bronze", "crew_sailor" },
 	hidden = { plank_pine = { rainbow = true } },
-	-- The section rewards (commit H; owner's answers 10-11): at 25 / 50 /
-	-- 75 / 100% of sea n's section, coins of `gateShare` of the gate into
-	-- sea n + 1; at 100% also the sea's cosmetic -- a flag or a figurehead,
-	-- by turns -- and the title «Знаток <моря>». No power, cargo or speed.
+	-- A section's percent counts the normal rows of these rarities only
+	-- (owner's catalog rule of 2026-11-16, stage 3 plan, commit I): the
+	-- mythic and secret items and the gold and rainbow rows stay in the
+	-- book, outside the percent -- the «Мастер коллекции» track (commit J).
+	countedRarities = { "common", "uncommon", "rare", "epic", "legendary" },
+	-- The section rewards (commit H; owner's answers 10-11, the catalog
+	-- rule and its cap of 2026-11-16; commit I): at 30 / 50 / 75 / 100% of
+	-- sea n's section (the first threshold raised from 25%: at 25% sea 1's
+	-- section paid at 1:50 and moved the first minutes' gates), coins of
+	-- `gateShare` of the gate into sea n + 1, at most `eggCostShare` of the
+	-- expected cost of sea n's basic eggs to that threshold (`eggCapCoins`,
+	-- by tools/sim/CatalogCapTable.luau, re-derived in RunAll); and the
+	-- threshold's cosmetic: the sea's flag at 50%, its title «Знаток
+	-- <моря>» at 75%, its figurehead at 100%. No power, cargo or speed.
 	rewards = {
-		thresholds = { 25, 50, 75, 100 },
+		thresholds = { 30, 50, 75, 100 },
 		gateShare = { 0.05, 0.10, 0.15, 0.20 },
+		cosmetics = { [50] = "flags", [75] = "titles", [100] = "figureheads" },
+		eggCostShare = 0.5,
+		-- By sea, by threshold (CatalogCapTable; checked by RunAll).
+		eggCapCoins = {
+			{ 350, 1619, 8432, 118127 },
+			{ 4066, 12620, 74576, 1042856 },
+			{ 25851, 80485, 456085, 6432504 },
+			{ 136760, 424328, 2212257, 38520696 },
+			{ 569232, 1754117, 8341311, 107680276 },
+			{ 2846145, 8770534, 41706314, 538398280 },
+			{ 14500978, 44424944, 233515653, 2972265664 },
+		},
 	},
-	cosmetics = { "flag", "figurehead", "flag", "figurehead", "flag", "figurehead", "flag" },
 }
 
 -- The last sea of the launch (CLAUDE.md: seas 1-7 now, 8-10 come with
@@ -550,7 +571,8 @@ config.ftue = {
 -- seas 3+, commit 5.3; seas 4-9 again with the captains and the tavern of
 -- seas 4+, commit 5.4 (after its review's fixes to the tavern); seas 6-9
 -- again with the book's section rewards, commit H; seas 5-9 again with
--- the forge of seas 5+ and the mast's weight 0.65, commit 5.5, seas 3-9:
+-- the forge of seas 5+ and the mast's weight 0.65, commit 5.5, seas 3-9;
+-- seas 3-9 again with the book's normal rows and the cap, commit I:
 -- seas in order, the median time to the next gate on T(n), seeds 444,
 -- 50 trajectories (the owner's rule of 2026-11-16: fitting on 50 seeds,
 -- 200 for the final report only; 200 before it); the class of sea 10
@@ -583,38 +605,38 @@ config.shipClasses = {
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.36,
+		cargoFactor = 1.39,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6, captain = 1 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.26,
+		cargoFactor = 1.07,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8, captain = 1 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.00,
+		cargoFactor = 1.06,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1, captain = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.71,
+		cargoFactor = 0.63,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.60,
+		cargoFactor = 0.55,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.60,
+		cargoFactor = 0.55,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
@@ -706,7 +728,7 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 2800, 7900, 22000, 55000, 90000, 90000, 90000, 90000 },
+	capacityBySea = { 200, 540, 2800, 7900, 22000, 44000, 110000, 110000, 110000, 110000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

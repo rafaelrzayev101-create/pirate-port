@@ -479,6 +479,7 @@ function Validate.run(): { string }
 
 	-- The forge (commit 5.5; owner's answers 15 and 17).
 	Validate.forgeProblems(problem)
+	Validate.catalogProblems(problem)
 
 	-- Shipyard goods and ship classes.
 	for goodsId, goods in config.shipyard.goods do
@@ -971,6 +972,70 @@ end
 --     at the lowest price the item meets (f = its sea or the forge's gate).
 -- The owner's egg check with the free kind change and the slot limit is a
 -- simulation (tools/sim/EggStream, a section of RunAll; owner's answer 19).
+-- The book's section rewards (stage 3 plan, commits H and I): thresholds
+-- rising, a share for each; the cosmetics on thresholds, of the three
+-- kinds; the first threshold above every section's share found from the
+-- start (else a reward at 0:00); the cap's share in (0, 1] and its table a
+-- whole positive number for every launch sea and threshold; a section's
+-- coins never fall from one threshold to the next. The table's numbers are
+-- RunAll's to check (CatalogCaps re-derives them).
+function Validate.catalogProblems(problem: (string) -> ())
+	local Catalog = require("../../src/shared/logic/Catalog")
+	local CatalogRewards = require("../../src/shared/logic/CatalogRewards")
+	local rewards = config.catalog.rewards
+	local last = 0
+	for index, pct in rewards.thresholds do
+		if type(pct) ~= "number" or pct <= last or pct > 100 then
+			problem(`catalog.rewards.thresholds[{index}]: {tostring(pct)} must rise to 100 at most`)
+		end
+		last = if type(pct) == "number" then pct else last
+		if type(rewards.gateShare[index]) ~= "number" or rewards.gateShare[index] <= 0 then
+			problem(`catalog.rewards.gateShare[{index}]: a share above 0 for each threshold`)
+		end
+	end
+	local kinds = { flags = true, titles = true, figureheads = true }
+	for pct, kind in rewards.cosmetics do
+		if table.find(rewards.thresholds, pct) == nil then
+			problem(`catalog.rewards.cosmetics[{tostring(pct)}]: not a threshold`)
+		end
+		if not kinds[kind] then
+			problem(`catalog.rewards.cosmetics[{tostring(pct)}]: {tostring(kind)} is not flags, titles or figureheads`)
+		end
+	end
+	if type(rewards.eggCostShare) ~= "number" or rewards.eggCostShare <= 0 or rewards.eggCostShare > 1 then
+		problem("catalog.rewards.eggCostShare: in (0, 1]")
+	end
+	local started = {}
+	for _, itemId in config.catalog.startMarks do
+		started[itemId] = true
+	end
+	for seaId = 1, config.launchLastSea do
+		local found, total = 0, 0
+		for _, row in Catalog.rows(seaId, items, config) do
+			if Catalog.counted(items[row.itemId], row.variant, config) then
+				total += 1
+				found += if started[row.itemId] then 1 else 0
+			end
+		end
+		if total > 0 and found * 100 >= rewards.thresholds[1] * total then
+			problem(`catalog: sea {seaId}'s start marks ({found} of {total}) reach the first threshold`)
+		end
+		local caps = rewards.eggCapCoins[seaId]
+		local before = 0
+		for index in rewards.thresholds do
+			local cap = caps and caps[index]
+			if type(cap) ~= "number" or cap <= 0 or cap % 1 ~= 0 then
+				problem(`catalog.rewards.eggCapCoins[{seaId}][{index}]: a whole number above 0`)
+			end
+			local coins = CatalogRewards.coins(seaId, index, config)
+			if coins < before then
+				problem(`catalog: sea {seaId}'s threshold {index} pays {coins}, less than the one before ({before})`)
+			end
+			before = coins
+		end
+	end
+end
+
 function Validate.forgeProblems(problem: (string) -> ())
 	local Forge = require("../../src/shared/logic/Forge")
 	local forge = config.forge

@@ -686,13 +686,21 @@ end
 -- sea's section at the reference -- the trajectories that reach each, the
 -- minute of play (median, p10-p90) and the eggs of that sea opened by
 -- then (bought, from chests and gifts; their price in basic eggs).
+local function thresholdHeader(): string
+	local cells = { "Section", "Rows" }
+	for _, pct in config.catalog.rewards.thresholds do
+		table.insert(cells, `{pct}%`)
+	end
+	return "| " .. table.concat(cells, " | ") .. " |"
+end
+
 local function catalogLines(reference): { string }
 	local lines = {
 		"### The item book's thresholds (stage 3 commit G; info)",
 		"",
-		"(a) The measure of question 11: basic eggs of sea n to bring sea n's section to each threshold -- eggs only, luck 1, the golden drop, merging whenever it can (3 normal -> gold, 5 gold -> rainbow); the rows no basic egg holds (the pine) and sea 1's start marks found from the start (the shipyard's engine of sea 7 is in the basic egg's pool and counted by eggs); no pity. 200 runs a sea: eggs, median (p10 .. p90), and the same in hours of the sea's reference income (eggs x the basic egg's price / the income a minute / 60).",
+		"(a) The measure of question 11: basic eggs of sea n to bring sea n's section to each threshold -- a section counts its normal rows of rarities common .. legendary (commit I), found by a row's first normal copy; eggs only, luck 1, the golden drop a gold copy; the rows no basic egg holds (the pine) and sea 1's start marks found from the start (the shipyard's engine of sea 7 is in the basic egg's pool and counted by eggs); no pity. 200 runs a sea: eggs, median (p10 .. p90), and the same in hours of the sea's reference income (eggs x the basic egg's price / the income a minute / 60).",
 		"",
-		"| Section | Rows | 25% | 50% | 75% | 100% |",
+		thresholdHeader(),
 		"| --- | --- | --- | --- | --- | --- |",
 	}
 	-- The table's rows; with `forge` the forge's kind change (commit 5.5).
@@ -705,7 +713,7 @@ local function catalogLines(reference): { string }
 				local value = eggCount * perHour
 				return if value < 10 then string.format("%.1f", value) else string.format("%.0f", value)
 			end
-			for _, threshold in CatalogEggs.THRESHOLDS do
+			for _, threshold in CatalogEggs.thresholds(config) do
 				local list = measured.eggs[threshold]
 				if #list > 0 then
 					local spread = ReferenceModel.spreadOf(list)
@@ -746,9 +754,9 @@ local function catalogLines(reference): { string }
 	table.insert(lines, "")
 	for _, line in
 		{
-			"(a') The same with the forge's kind change (commit 5.5), free, after every egg: three spare copies of a rarity and variant -- of items whose three rows are all found, no captains -- into a row of that rarity and variant not found yet. While gold and rainbow rows count, spare copies are rare (a rainbow row takes 15 copies), so the change barely moves the book.",
+			"(a') The same with the forge's kind change (commit 5.5), free and lazy (commit I, reading 8): normal copies aren't merged, a row's mark stays when its copy is spent, so a rarity's copies of its non-captain items reach min(N, d + max(0, floor((m - 1) / 2))) rows (three copies make one new row, the result the next change's spare), and a threshold counts once that many rows are reachable. Captains come by drops only.",
 			"",
-			"| Section | Rows | 25% | 50% | 75% | 100% |",
+			thresholdHeader(),
 			"| --- | --- | --- | --- | --- | --- |",
 		}
 	do
@@ -798,20 +806,20 @@ local function catalogLines(reference): { string }
 	table.insert(lines, "")
 	table.insert(
 		lines,
-		"(b) At the reference: the trajectories that reach each threshold, the minute and the eggs of that sea opened by then."
+		"(b) At the reference: the trajectories that reach each threshold, those that reach it in its own sea (before the gate into sea n + 1), the minute and the eggs of that sea opened by then."
 	)
 	for _, line in
 		{
 			"",
-			"| Section | Threshold | Reached | Minute of play, median (p10 .. p90) | Eggs of the sea opened by then, median (p10 .. p90) |",
-			"| --- | --- | --- | --- | --- |",
+			"| Section | Threshold | Reached | In its own sea | Minute of play, median (p10 .. p90) | Eggs of the sea opened by then, median (p10 .. p90) |",
+			"| --- | --- | --- | --- | --- | --- |",
 		}
 	do
 		table.insert(lines, line)
 	end
 	for seaId = 1, config.launchLastSea do
-		for _, threshold in ReferenceModel.CATALOG_THRESHOLDS do
-			local minutes, eggsOpened, counted = {}, {}, 0
+		for _, threshold in ReferenceModel.catalogThresholds(config) do
+			local minutes, eggsOpened, counted, ownSea = {}, {}, 0, 0
 			for _, trajectory in reference.trajectories do
 				local marks = trajectory.catalogThresholds and trajectory.catalogThresholds[seaId]
 				if marks ~= nil then
@@ -820,6 +828,14 @@ local function catalogLines(reference): { string }
 					if mark ~= nil then
 						table.insert(minutes, mark.minute)
 						table.insert(eggsOpened, mark.eggs)
+						-- The gate into sea n + 1: the minutes of seas 1 .. n.
+						local gate = 0
+						for seaIndex = 1, seaId do
+							gate += trajectory.seaMinutes[seaIndex] or math.huge
+						end
+						if mark.minute <= gate then
+							ownSea += 1
+						end
 					end
 				end
 			end
@@ -829,11 +845,12 @@ local function catalogLines(reference): { string }
 				table.insert(
 					lines,
 					string.format(
-						"| %d | %d%% | %d of %d | %s | %s |",
+						"| %d | %d%% | %d of %d | %d | %s | %s |",
 						seaId,
 						math.floor(threshold * 100 + 0.5),
 						#minutes,
 						counted,
+						ownSea,
 						if m then string.format("%.1f (%.1f .. %.1f)", m.median, m.p10, m.p90) else "--",
 						if e then string.format("%.0f (%.0f .. %.0f)", e.median, e.p10, e.p90) else "--"
 					)

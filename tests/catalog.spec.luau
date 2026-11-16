@@ -17,32 +17,32 @@ local t = Testkit.new("Catalog")
 local T0 = 1_800_000_000
 
 t:test(
-	"the counted rows: 74 / 108 / 126 / 144 / 162 / 162 / 180, as 3 x items - 3 x secrets - the radiant pine",
+	"the counted rows (commit I): 21 / 30 / 35 / 40 / 45 / 45 / 50 -- a normal row of each item common .. legendary",
 	function()
-		local expected = { 74, 108, 126, 144, 162, 162, 180 }
+		local expected = { 21, 30, 35, 40, 45, 45, 50 }
 		local all = 0
 		for seaId = 1, config.launchLastSea do
-			local itemsHere, secrets = 0, 0
+			local counted = 0
 			for _, def in items do
-				if def.seaId == seaId and not def.future then
-					itemsHere += 1
-					secrets += if def.rarity == "secret" then 1 else 0
-				end
-			end
-			local hidden = 0
-			for itemId, variants in config.catalog.hidden do
-				if items[itemId].seaId == seaId then
-					for _ in variants do
-						hidden += 1
-					end
+				if
+					def.seaId == seaId
+					and not def.future
+					and table.find(config.catalog.countedRarities, def.rarity) ~= nil
+				then
+					counted += 1
 				end
 			end
 			local _, total = Catalog.progress(ProfileSchema.template(), seaId, items, config)
-			Testkit.expectEqual(total, 3 * itemsHere - 3 * secrets - hidden, `sea {seaId} by the formula`)
+			Testkit.expectEqual(total, counted, `sea {seaId} by the formula`)
 			Testkit.expectEqual(total, expected[seaId], `sea {seaId}`)
 			all += total
 		end
-		Testkit.expectEqual(all, 956)
+		Testkit.expectEqual(all, 266)
+		-- Outside the percent: a mythic item, gold and rainbow rows.
+		Testkit.expectEqual(Catalog.counted(items.mast_spruce_myth, "normal", config), false)
+		Testkit.expectEqual(Catalog.counted(items.plank_pine, "gold", config), false)
+		Testkit.expectEqual(Catalog.counted(items.mast_spruce, "rainbow", config), false)
+		Testkit.expectEqual(Catalog.counted(items.mast_spruce, "normal", config), true)
 	end
 )
 
@@ -60,7 +60,7 @@ t:test("the book's rows: secrets shown (not counted), no radiant pine, no future
 	Testkit.expectEqual(Catalog.counted(items.crew_ghost_cabin_boy, "normal", config), false)
 	Testkit.expectTrue(seen["plank_pine.gold"])
 	Testkit.expectEqual(seen["plank_pine.rainbow"], nil, "no radiant pine")
-	Testkit.expectEqual(#rows, 74 + 3, "74 counted and the secret's three")
+	Testkit.expectEqual(#rows, 74 + 3, "every item's three rows (the radiant pine none), the secret's three")
 	Testkit.expectEqual(table.concat(kinds, ","), "plank,mast,sail,cannon,crew")
 	for _, row in Catalog.rows(7, items, config) do
 		Testkit.expectEqual(items[row.itemId].future, nil)
@@ -98,21 +98,28 @@ t:test("the start marks: the boat's gear in the book, no copies, no NEW; a later
 	Testkit.expectEqual(next(loaded.inventory), nil, "no items")
 end)
 
-t:test("10% at 15:00 is sea 1's section: 4 marks + the pine normal and gold + the free egg's find = 7 of 74", function()
-	local data = ProfileSchema.template()
-	Catalog.startMarks(data, config)
-	Items.add(data, "plank_pine", "normal")
-	Items.add(data, "plank_pine", "gold")
-	Items.add(data, "cannon_bronze_carved", "normal")
-	local found, total = Catalog.progress(data, 1, items, config)
-	Testkit.expectEqual(found, 7)
-	Testkit.expectEqual(total, 74)
-	Testkit.expectClose(Catalog.percent(data, 1, items, config), 7 / 74, 1e-12)
-	Testkit.expectClose(Catalog.bookPercent(data, items, config), 7 / 956, 1e-12)
-	-- A secret found adds a row to the book but not to the percent.
-	Items.add(data, "crew_ghost_cabin_boy", "normal")
-	Testkit.expectEqual((Catalog.progress(data, 1, items, config)), 7)
-end)
+t:test(
+	"6 of 21 at 15:00 is sea 1's section: 4 marks + the pine + the free egg's find; gold rows don't count",
+	function()
+		local data = ProfileSchema.template()
+		Catalog.startMarks(data, config)
+		Testkit.expectClose(Catalog.bookPercent(data, items, config), 4 / 266, 1e-12)
+		Items.add(data, "plank_pine", "normal")
+		Items.add(data, "plank_pine", "gold")
+		Items.add(data, "cannon_bronze_carved", "normal")
+		local found, total = Catalog.progress(data, 1, items, config)
+		Testkit.expectEqual(found, 6)
+		Testkit.expectEqual(total, 21)
+		Testkit.expectClose(Catalog.percent(data, 1, items, config), 6 / 21, 1e-12)
+		Testkit.expectClose(Catalog.bookPercent(data, items, config), 6 / 266, 1e-12)
+		-- A secret, a mythic or a gold copy adds a row to the book but not to
+		-- the percent.
+		Items.add(data, "crew_ghost_cabin_boy", "normal")
+		Items.add(data, "mast_spruce_myth", "normal")
+		Items.add(data, "cannon_bronze_carved", "gold")
+		Testkit.expectEqual((Catalog.progress(data, 1, items, config)), 6)
+	end
+)
 
 t:test("NEW: set by a find, cleared by Catalog_Seen of its section only; again nothing to clear, no strike", function()
 	local data = ProfileSchema.template()

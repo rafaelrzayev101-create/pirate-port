@@ -42,6 +42,9 @@ local MODULES: { [string]: () -> any } = {
 	Ftue = function()
 		return require("./Ftue")
 	end,
+	CatalogCaps = function()
+		return require("./CatalogCaps")
+	end,
 }
 
 local function cores(): number

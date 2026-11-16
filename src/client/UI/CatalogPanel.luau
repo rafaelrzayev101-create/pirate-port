@@ -163,6 +163,20 @@ function CatalogPanel.refresh()
 			total
 		)
 	)
+	-- What the percent counts (commit I): 16 px, wrapped, as tall as its
+	-- lines -- never under 14 px on a phone, never cut.
+	text({
+		Name = "Counted",
+		LayoutOrder = nextOrder(),
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextScaled = false,
+		TextSize = 16,
+		TextWrapped = true,
+		TextColor3 = Theme.textDim,
+		Text = Strings.catalog.counted,
+		Parent = panel.content,
+	})
 	line("Book", string.format(Strings.catalog.book, math.floor(Catalog.bookPercent(data, items, config) * 100)), true)
 	local kind = nil
 	for _, row in Catalog.rows(current, items, config) do

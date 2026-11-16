@@ -18,6 +18,7 @@ local Parallel = require("./Parallel")
 local OpenEggs = require("./OpenEggs")
 local ReferencePlayer = require("./ReferencePlayer")
 local EggStream = require("./EggStream")
+local CatalogCaps = require("./CatalogCaps")
 
 local started = os.clock()
 local function timedSection(name: string, run: () -> any)
@@ -28,7 +29,7 @@ local function timedSection(name: string, run: () -> any)
 end
 local jobCount = Parallel.jobCount()
 local jobs = {}
-for _, list in { OpenEggs.jobs(), ReferencePlayer.jobs(), EggStream.jobs() } do
+for _, list in { OpenEggs.jobs(), ReferencePlayer.jobs(), EggStream.jobs(), CatalogCaps.jobs() } do
 	for _, job in list do
 		table.insert(jobs, job)
 	end
@@ -54,6 +55,9 @@ end)
 local eggStream = timedSection("EggStream", function()
 	return EggStream.run({ results = pooled.EggStream })
 end)
+local catalogCaps = timedSection("CatalogCaps", function()
+	return CatalogCaps.run(pooled.CatalogCaps)
+end)
 local marketCrowding = timedSection("MarketCrowding", function()
 	return require("./MarketCrowding").run()
 end)
@@ -71,6 +75,7 @@ local sections = {
 	chestPity,
 	referencePlayer,
 	eggStream,
+	catalogCaps,
 	marketCrowding,
 	sensitivity,
 	ftueEstimate,
@@ -96,7 +101,9 @@ local header = {
 	"(stage 3 part 1, with §11 sim 8: the class of every sea is needed);",
 	"it wears items and buys eggs (stage 3, commit D) -- see its own section.",
 	"EggStream: the owner's egg check with the forge's free kind change and",
-	"the slot limit (stage 3 commit 5.5, owner's answer 19).",
+	"the slot limit (stage 3 commit 5.5, owner's answer 19). CatalogCaps:",
+	"the book's section rewards against the cap of the owner's catalog rule",
+	"(stage 3 commit I).",
 	"",
 	`Overall: **{if allPassed then "PASS" else "FAIL"}**`,
 	"",

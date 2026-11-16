@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-16 20:54:51 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-17 02:56:16 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -40,9 +40,9 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | First-entry events of seas 2-3: given before 10:00 / gates 2 and 3 marked both (players) | 0 / 300 of 300 | 0 / all | PASS |
 | Bosses of seas 2-7 open before 10:00 (players) | 0 of 300 | 0 | PASS |
 | Frozen list 10:00 to 15:00 = re-derived (commit G) | rebuild -> speed -> speed -> speed -> speed -> cargo -> cargo -> cargo | identical | PASS |
-| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | 7 of 74, 9.5% (7 .. 7) | about 10% (SPEC_ENGAGEMENT §2) | info |
-| No catalog reward before 10:00 (commit H; sea 1's rows at 10:00, median, of 74; its 25% at 19) | 0 before 10:00, 0 by 15:00 (300 players); 7 rows | none before 10:00 | PASS |
-| The whole book at 15:00, median (p10 .. p90) | 0.84% (0.84 .. 0.94), 300 players | -- | info |
+| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | 6 of 21, 28.6% (6 .. 6) | 6 of 21 (SPEC_ENGAGEMENT §2) | info |
+| No catalog reward by 15:00 in any run of the scenario (commit I: the gates' windows hold, the owner's rule; sea 1's rows at 10:00, median, of 21; its first threshold, 30%, at 7 rows) | 0 in every simulate of the scenario's design in this run, the tuning's candidates and the pool's jobs included (24 in the comparison designs -- in random every departure rolls its event, and the chests' eggs bring sea 1's section to 30% before 10:00; info); 0 before 10:00 and 0 by 15:00 in the 300 players; 6 rows | 0 (else: rerun without the rewards, plan, commit I) | PASS |
+| The whole book at 15:00, median (p10 .. p90) | 2.63% (2.63 .. 3.01), 300 players | -- | info |
 | The sea-2 boss by 15:00: opened at 11:00.0 / beaten (players), the win's minute; effective power at 15:00 vs its requirement, median (p10 .. p90) | 300 / 0 of 300, none; 5 (5 .. 10) vs 80 | -- | info |
 | Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.31% vs 5.6%; sea 3 1.98% vs 3.3% (on the sloop, 85% of the fleet's coins) | below | PASS |
 | Crab requirement vs the least fleet power at the first try | 3 vs 5 (300 of 300 players got there) | requirement <= least power, every player | PASS |

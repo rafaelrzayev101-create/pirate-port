@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 11
+ProfileSchema.VERSION = 12
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -262,6 +262,31 @@ ProfileSchema.MIGRATIONS = {
 	-- thresholds reached before are paid at the first check after load).
 	[10] = function(data: { [string]: any })
 		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
+	end,
+	-- v12 (stage 3 plan, commit I, reading 3): the first threshold went
+	-- from 25% to 30% and the cosmetics to 50 / 75 / 100% (flag, title,
+	-- figurehead). A claimed catalog_s<n>_25 stays paid as catalog_s<n>_30;
+	-- every claimed key gets its threshold's cosmetic, nothing is taken
+	-- away. The layout is written here: a migration doesn't read config.
+	[11] = function(data: { [string]: any })
+		data.rewards = data.rewards or {}
+		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
+		for key, state in table.clone(data.rewards) do
+			local seaText = string.match(key, "^catalog_s(%d+)_25$")
+			if seaText ~= nil and state == "claimed" then
+				data.rewards[key] = nil
+				data.rewards[`catalog_s{seaText}_30`] = "claimed"
+			end
+		end
+		local layout = { ["50"] = "flags", ["75"] = "titles", ["100"] = "figureheads" }
+		for key, state in data.rewards do
+			local seaText, pctText = string.match(key, "^catalog_s(%d+)_(%d+)$")
+			local list = if pctText ~= nil then layout[pctText] else nil
+			if list ~= nil and state == "claimed" then
+				data.cosmetics[list] = data.cosmetics[list] or {}
+				data.cosmetics[list][seaText] = true
+			end
+		end
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

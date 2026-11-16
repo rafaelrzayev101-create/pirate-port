@@ -957,3 +957,55 @@ After the review of the diff:
 The table runners now exit 1 on a FAIL (before: 0); `run_rejoin*` print the
 same table instead of their own lines, and print each check at once too
 (`Checks(live=True)`) as before, so a long run keeps what it found.
+
+## Part 4, commit I: a section counts its normal rows
+
+2026-11-17, Studio through MCP. Rojo gave Studio commit I's code.
+
+The first Play on the Studio profile (v11, sea 7): version 12; the claimed
+`catalog_s<n>_25` of seas 1, 2, 4 and 7 became `catalog_s<n>_30`; the
+cosmetics by the claimed keys (flags, titles and figureheads of seas 1, 2
+and 4); no `catalog_reward` paid again.
+
+Then `Dev_ResetProfile` and `run_autosend_check.py` (6 of 6 PASS) back to
+sea 7, and `python3 tools/play/run_catalog_rewards_check.py`:
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| sea 1 at 6 of 21: nothing yet | 6 of 21; no key | PASS |
+| one more row: 30%, 50 coins, the key | catalog_s1_30; «s1 30% 50»; coins +50 | PASS |
+| the card «Каталог: Тихая бухта · 30%» | 0.6 s after the event | PASS |
+| a gold chest's egg brings sea 7's 30% (2 voyages): chest card -> ceremony -> the book's card | 26.3 s «Золотой сундук!», 29.4 s the egg's ceremony, 33.0 s «Каталог: Ледяное море · 30%» -- in the sample the egg's window closed; the check wanted them apart and now takes the same sample | FAIL, fixed in the runner |
+| sea 7's 30% pays the cap: 14 500 978 (not 5% of gate 8) | «s7 30% 14500978»; the find's and the reward's events in one sync | PASS |
+| the first win over sea 4's boss brings its 30% | the boss not open after 900 s: the reset profile reached gate 4 minutes before, the boss opens 24 min of play after it | not reached (below) |
+| seas 1-2 at 100%: every threshold paid, the cosmetics | flags, titles and figureheads of seas 1 and 2 | PASS |
+| on the ships: the flag and figurehead of sea 2 (the furthest); the title | both ships' Flag in sea 2's colour, Figurehead shown; «Знаток Банановых островов» 18 px | PASS |
+| Play again: nothing paid twice; the flag and figurehead still on | no catalog_reward this session | PASS |
+| the goal bar after sea 7 | «Купи доски на верфи»: the reset profile hasn't played the first minutes' script, its goals come first | not reached (below) |
+
+The two steps once more on the same profile (a probe with the runner's
+own probes):
+- the sea-4 boss opened; the first win: the fight's event at 0.1 s,
+  5.4 s «Сундук торгового флагмана!», 8.5 s «Каталог: Острова пряностей
+  · 30%» -- PASS;
+- the goal bar: the profile's first minutes' script stops at step 8, «Победи
+  Старого краба» -- the reset profile was moved to sea 7 by Dev remotes
+  past the crab, which a player can't. The goal after sea 7 (to the next
+  threshold, 15 then 25 rows of sea 7) is in `tests/onboarding.spec.luau`.
+
+The runner now takes the egg window's close and the book's card in one
+sample, and plays the script's goals before the goal bar (as
+`run_catalog_check.py`).
+
+After the review of the diff:
+- `Dev_ResetProfile`, then `python3 tools/play/run_ftue.py --minutes 3
+  --restart`: the free egg opened at 1:47 of play; at 3:13 sea 1's section
+  is 6 of 21 and the profile holds no catalog key -- no reward, no card.
+- The book's line «В процент входят обычные строки от обычной до
+  легендарной»: Studio still built it from the first version (TextScaled
+  in 40 px: 8 px, three lines) after two Plays -- the Rojo plugin in Studio
+  stopped taking changes after the earlier runs (the server answers, the
+  source is the 16 px wrapped one). The line goes to the owner with Rojo
+  reconnected (plan, the Play checks of the answer-17 section).
+- `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+

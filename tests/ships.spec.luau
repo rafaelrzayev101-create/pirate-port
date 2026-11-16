@@ -453,7 +453,7 @@ t:test(
 		Testkit.expectEqual(Ships.capacity(1, config), 200)
 		Testkit.expectEqual(Ships.capacity(2, config), 540)
 		Testkit.expectEqual(Ships.capacity(3, config), 2800)
-		Testkit.expectEqual(Ships.capacity(7, config), 90000)
+		Testkit.expectEqual(Ships.capacity(7, config), 110000)
 		for seaId = 2, #bySea do
 			Testkit.expectTrue(
 				Ships.capacity(seaId, config) >= Ships.capacity(seaId - 1, config),

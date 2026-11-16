@@ -107,16 +107,16 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectEqual(ProfileSchema.VERSION, 11)
+		Testkit.expectEqual(ProfileSchema.VERSION, 12)
 		Testkit.expectTrue(
 			deepEqual(result, expected),
-			"v1 -> v11 changed more than lastLeftAt, market, boosts and autoSell"
+			"v1 -> v12 changed more than lastLeftAt, market, boosts and autoSell"
 		)
 	end
 )
 
 t:test(
-	"a played version-2 profile becomes version 11 with an empty market, idle event boosts and auto-sell off",
+	"a played version-2 profile becomes version 12 with an empty market, idle event boosts and auto-sell off",
 	function()
 		local data = playedProfile()
 		data.version = 2
@@ -136,7 +136,7 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectTrue(deepEqual(result, expected), "v2 -> v11 changed more than market, boosts and autoSell")
+		Testkit.expectTrue(deepEqual(result, expected), "v2 -> v12 changed more than market, boosts and autoSell")
 	end
 )
 

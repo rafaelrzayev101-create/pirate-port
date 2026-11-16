@@ -44,6 +44,15 @@ local FtuePolicy = require("./FtuePolicy")
 
 local Ftue = {}
 
+-- Commit I: the catalog rewards any Ftue.simulate of the scenario's design
+-- ("current": tuning candidates, crowds, the worst eggs, the book's
+-- players) gave by 15:00 (the scenario's end). Zero means the run without
+-- the rewards is this run itself: a check that grants nothing changes
+-- neither the profile nor the stream. The comparison designs ("random",
+-- "none") count apart, for information.
+Ftue.catalogRewardsBy15 = 0
+Ftue.catalogRewardsBy15Other = 0
+
 local DT = 0.25
 local MAX_SECONDS = 20 * 60
 -- The scenario runs to 10:00 of play, past gate 3 (stage 3 plan, part 2,
@@ -457,7 +466,8 @@ function Ftue.simulate(opts: Options)
 		local now = T0 + math.floor(t)
 		data.stats.playSeconds = t
 		-- The section rewards (commit H), as the server checks them on its
-		-- syncs (every 5 s of play here): none may come before 10:00.
+		-- syncs (every 5 s of play here): the first minutes' windows hold
+		-- (commit I, the owner's rule), counted in Ftue.catalogRewardsBy15.
 		if t % 5 == 0 then
 			for _, given in
 				CatalogRewards.grantDue(data, cfg, items, {
@@ -470,6 +480,11 @@ function Ftue.simulate(opts: Options)
 			do
 				marks.catalogRewards = marks.catalogRewards or {}
 				table.insert(marks.catalogRewards, { t = t, seaId = given.seaId, pct = given.pct })
+				if t <= SCENARIO_END_SECONDS and opts.design == "current" then
+					Ftue.catalogRewardsBy15 += 1
+				elseif t <= SCENARIO_END_SECONDS then
+					Ftue.catalogRewardsBy15Other += 1
+				end
 			end
 		end
 		if t >= FTUE_END_SECONDS and marks.book10 == nil then
@@ -722,6 +737,7 @@ end
 -- a server counts). `powers`: fleet power at the first try at the crab,
 -- one per player who got that far; `fights`: when the crab was beaten.
 function Ftue.distribution(opts: Options, seeds: number)
+	local rewardsBefore, otherBefore = Ftue.catalogRewardsBy15, Ftue.catalogRewardsBy15Other
 	local out = {
 		gate2 = {},
 		gate3 = {},
@@ -785,6 +801,10 @@ function Ftue.distribution(opts: Options, seeds: number)
 		end
 	end
 	out.income = income
+	-- The catalog rewards by 15:00 of this distribution (for the parent
+	-- when it ran in a child of the pool).
+	out.catalogRewardsBy15 = Ftue.catalogRewardsBy15 - rewardsBefore
+	out.catalogRewardsBy15Other = Ftue.catalogRewardsBy15Other - otherBefore
 	return out
 end
 
@@ -916,10 +936,15 @@ end
 
 -- The report; `results` (by job key) from Parallel.run, the rest here.
 function Ftue.run(results: { [string]: any }?)
+	-- Rewards by 15:00 in the pool's children (this process counts its own).
+	local pooledRewards, pooledOther = 0, 0
 	local function got(key: string): any
 		local value = if results ~= nil then results[key] else nil
 		if value == nil then
 			value = Ftue.job(key)
+		else
+			pooledRewards += value.catalogRewardsBy15 or 0
+			pooledOther += value.catalogRewardsBy15Other or 0
 		end
 		return value
 	end
@@ -972,8 +997,9 @@ function Ftue.run(results: { [string]: any }?)
 	-- The book at 15:00 and the sea-2 boss (commit G), 300 seeds, one player.
 	local sea1Rows, bookShares, bossPowers, bossMinutes = {}, {}, {}, {}
 	local bossOpened, bossBeaten, bookPlayers, sea1Total = 0, 0, 0, 0
-	-- Commit H: catalog rewards before 10:00 (none allowed) and by 15:00;
-	-- sea 1's rows at 10:00.
+	-- Commit H: catalog rewards before 10:00 and by 15:00 of these players;
+	-- sea 1's rows at 10:00 (commit I: the check is the count of the whole
+	-- run, below).
 	local rewardsEarly, rewardsBy15, sea1At10 = 0, 0, {}
 	for seed = 1, 300 do
 		local played = Ftue.simulate({ seed = seed, design = "current" } :: any)[1]
@@ -1008,7 +1034,10 @@ function Ftue.run(results: { [string]: any }?)
 	table.sort(bossPowers)
 	table.sort(bossMinutes)
 	table.sort(sea1At10)
-	local rewardsOk = rewardsEarly == 0
+	-- Every simulate of the run, the pool's children included (commit I).
+	local rewardsAll = Ftue.catalogRewardsBy15 + pooledRewards
+	local rewardsOther = Ftue.catalogRewardsBy15Other + pooledOther
+	local rewardsOk = rewardsAll == 0
 	local bossNeed = Boss.requiredPower(config.bosses.monkey_king, config, items)
 	-- No egg candidate is chosen before gate 3 (sea 2) or before 10:00.
 	local eggsChosen = {}
@@ -1183,7 +1212,7 @@ function Ftue.run(results: { [string]: any }?)
 			verdict(frozen15Text == rederived15Text)
 		),
 		string.format(
-			"| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | %d of %d, %.1f%% (%d .. %d) | about 10%% (SPEC_ENGAGEMENT §2) | info |",
+			"| The book at 15:00 (funnel step 12): sea 1's section, rows found, median (p10 .. p90) | %d of %d, %.1f%% (%d .. %d) | 6 of 21 (SPEC_ENGAGEMENT §2) | info |",
 			if #sea1Rows > 0 then percentile(sea1Rows, 0.5) else 0,
 			sea1Total,
 			if #sea1Rows > 0 and sea1Total > 0 then percentile(sea1Rows, 0.5) / sea1Total * 100 else 0,
@@ -1191,9 +1220,12 @@ function Ftue.run(results: { [string]: any }?)
 			if #sea1Rows > 0 then percentile(sea1Rows, 0.9) else 0
 		),
 		string.format(
-			"| No catalog reward before 10:00 (commit H; sea 1's rows at 10:00, median, of %d; its 25%% at %d) | %d before 10:00, %d by 15:00 (300 players); %d rows | none before 10:00 | %s |",
+			"| No catalog reward by 15:00 in any run of the scenario (commit I: the gates' windows hold, the owner's rule; sea 1's rows at 10:00, median, of %d; its first threshold, %d%%, at %d rows) | %d in every simulate of the scenario's design in this run, the tuning's candidates and the pool's jobs included (%d in the comparison designs -- in random every departure rolls its event, and the chests' eggs bring sea 1's section to 30%% before 10:00; info); %d before 10:00 and %d by 15:00 in the 300 players; %d rows | 0 (else: rerun without the rewards, plan, commit I) | %s |",
 			sea1Total,
-			math.ceil(25 * sea1Total / 100),
+			config.catalog.rewards.thresholds[1],
+			(config.catalog.rewards.thresholds[1] * sea1Total + 99) // 100,
+			rewardsAll,
+			rewardsOther,
 			rewardsEarly,
 			rewardsBy15,
 			if #sea1At10 > 0 then percentile(sea1At10, 0.5) else 0,

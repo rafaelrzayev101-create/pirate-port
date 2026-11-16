@@ -79,8 +79,14 @@ local eggsData = require("../../src/shared/data/eggs")
 local ReferenceModel = {}
 
 -- The book's section thresholds the report follows (commit G; their
--- rewards come with commit H).
-ReferenceModel.CATALOG_THRESHOLDS = { 0.25, 0.5, 0.75, 1 }
+-- rewards come with commit H), as shares, from config (commit I).
+function ReferenceModel.catalogThresholds(cfg): { number }
+	local list = {}
+	for _, pct in cfg.catalog.rewards.thresholds do
+		table.insert(list, pct / 100)
+	end
+	return list
+end
 
 -- The scenario's gate 2 (3:01, reports/stage2_ftue.md): the reference's
 -- sea 1 runs longer without ftueBoost, so clocks the game sets from the
@@ -660,7 +666,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 				bookCounted[rowKey] = true
 				if Catalog.counted(def, variant, cfg) then
 					bookFound[seaId] += 1
-					for _, threshold in ReferenceModel.CATALOG_THRESHOLDS do
+					for _, threshold in ReferenceModel.catalogThresholds(cfg) do
 						local marks = result.catalogThresholds[seaId]
 						local pct = math.floor(threshold * 100 + 0.5)
 						if
