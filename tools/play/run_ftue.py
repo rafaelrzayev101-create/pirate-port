@@ -16,7 +16,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, script, arg, flag, shots_dir  # noqa: E402
 
 PROBE = """
 local gui = game:GetService("Players").LocalPlayer.PlayerGui
@@ -34,24 +34,19 @@ return table.concat({
 """
 
 
-def arg(name, default):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
-
-
 def main():
     minutes = float(arg("--minutes", "14"))
-    shots = arg("--shots", os.path.join(os.getcwd(), "play-shots"))
-    s = Session()
-    try:
+    shots = shots_dir()
+    with Session(on_exit="leave") as s:
         s.wait_studio()
-        if "--restart" in sys.argv:
+        if flag("--restart"):
             s.stop_play()
             # A Play started too soon after a stop once left Studio stuck.
             time.sleep(10)
             s.start_play()
             print("Play restarted")
             time.sleep(6)
-        print(s.client(open(os.path.join(HERE, "ftue_driver.lua"), encoding="utf-8").read()))
+        print(s.client(script("ftue_driver.lua")))
         deadline = time.monotonic() + minutes * 60
         last_shot, chest_shot = 0.0, False
         while time.monotonic() < deadline:
@@ -65,10 +60,7 @@ def main():
             chest_shot = chest == "chest"
             if card == "card":
                 print("capture:", s.capture(shots, f"eggcard-play{play}"))
-                s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                    {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Overlay.EggWindow.Content.Card.Ok"},
-                    {"action": "mouseButtonClick", "mouse_button": "left"},
-                ]})
+                s.press_egg_ok()
                 print(f"pressed Отлично on an egg card at play {play}")
             if time.monotonic() - last_shot >= 90:
                 print("capture:", s.capture(shots, f"play{play}"))
@@ -80,8 +72,6 @@ def main():
             print(s.client('return table.concat(shared.ppDriver.log, "\\n")'))
         print("== console")
         print(s.call("get_console_output"))
-    finally:
-        s.close()
 
 
 if __name__ == "__main__":

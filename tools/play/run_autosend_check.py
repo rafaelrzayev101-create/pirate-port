@@ -19,13 +19,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
-AWAY_OPEN = """
-local away = game:GetService("Players").LocalPlayer.PlayerGui.Windows:FindFirstChild("AwayWindow")
-return tostring(away ~= nil and away.Visible)
-"""
 SHIP = """
 local pp = shared.ppAuto
 local d = pp.data
@@ -118,47 +113,17 @@ return string.format("%%s|%%.0fx%%.0f", tostring(b.Visible), b.AbsoluteSize.X, b
 """
 
 
-def click(s, path):
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": path},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
-
-
-def restart(s):
-    if s.playing():
-        s.stop_play()
-        time.sleep(10)
-    s.start_play()
-    time.sleep(8)
-
-
 def main():
-    s = Session()
-    rows, failures = [], 0
+    with Session(on_exit="leave") as s:
+        checks = Checks()
 
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    def ship():
-        return s.client(SHIP).strip().split("|")
-
-    try:
+        def ship():
+            return s.client(SHIP).strip().split("|")
         s.wait_studio()
-        restart(s)
+        s.restart(stop_settle=10, start_settle=8, claim_away=False, wait=False)
         time.sleep(3)
-        for _ in range(5):
-            if s.client(AWAY_OPEN).strip() != "true":
-                break
-            s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Windows.AwayWindow.Content.ClaimAll"},
-                {"action": "mouseButtonClick", "mouse_button": "left"}]})
-            time.sleep(2)
-        with open(os.path.join(HERE, "autosend_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+        s.dismiss_away()
+        print(s.client(script("autosend_check.lua")))
         time.sleep(2)
         # Ship 1 must be at its dock for the rebuild: wait while it is at sea.
         deadline = time.monotonic() + 15 * 60
@@ -166,7 +131,7 @@ def main():
             time.sleep(5)
         print(s.client(SETUP))
         cls, state, sea, _, _, engine = ship()
-        check("the profile at sea 7, ship 1 a ship of the line with an engine",
+        checks.check("the profile at sea 7, ship 1 a ship of the line with an engine",
               cls == "ship_of_the_line" and sea == "7" and engine == "1", f"{cls}, sea {sea}, engine {engine}, {state}")
         if state != "Idle":
             # Back from an earlier run's voyage: take the engine off at the
@@ -176,49 +141,43 @@ def main():
                 time.sleep(3)
             s.client(UNEQUIP)
             time.sleep(1.5)
-            click(s, "LocalPlayer.PlayerGui.Hud.Actions.Claim")
+            s.click("LocalPlayer.PlayerGui.Hud.Actions.Claim")
             time.sleep(3)
             s.client(EQUIP)
             time.sleep(1.5)
         cls, state, sea, _, _, engine = ship()
         visible, size = s.client(BUTTON % "Send").strip().split("|")
         w, h = (float(v) for v in size.split("x"))
-        check("a ship with an engine with no voyage: «Отправить» on the HUD", state == "Idle" and engine == "1"
+        checks.check("a ship with an engine with no voyage: «Отправить» on the HUD", state == "Idle" and engine == "1"
               and visible == "true" and w >= 44 and h >= 44, f"state {state}, engine {engine}, visible {visible}, {size}")
-        click(s, "LocalPlayer.PlayerGui.Hud.Actions.Send")
+        s.click("LocalPlayer.PlayerGui.Hud.Actions.Send")
         time.sleep(2.5)
         state = ship()[1]
         text, size, lines, box = s.client(LABEL).strip().split("|")
-        check("«Отправить» sends it; at sea: «Авто · в море N с» over the ship", state == "AtSea"
+        checks.check("«Отправить» sends it; at sea: «Авто · в море N с» over the ship", state == "AtSea"
               and text.startswith("Авто · в море") and int(size) >= 14 and int(lines) == 1,
               f"state {state}; «{text}», {size} px, {lines} line(s), {box}")
         while time.monotonic() < deadline and ship()[1] != "Ready":
             time.sleep(3)
         time.sleep(1)
         text, size, lines, box = s.client(LABEL).strip().split("|")
-        check("back: «Груз! · авто» over the ship", text == "Груз! · авто" and int(size) >= 14 and int(lines) == 1,
+        checks.check("back: «Груз! · авто» over the ship", text == "Груз! · авто" and int(size) >= 14 and int(lines) == 1,
               f"«{text}», {size} px, {lines} line(s), {box}")
         visible, size = s.client(BUTTON % "Claim").strip().split("|")
         s.client('shared.ppAuto.events = {} return "ok"')
         before = time.time()
-        click(s, "LocalPlayer.PlayerGui.Hud.Actions.Claim")
+        s.click("LocalPlayer.PlayerGui.Hud.Actions.Claim")
         time.sleep(3)
         cls, state, sea, departed, duration, engine = ship()
         events = s.client('return table.concat(shared.ppAuto.events, ",")').strip()
         refusals = s.client('return table.concat(shared.ppAuto.refused, ",")').strip()
         ok = visible == "true" and state == "AtSea" and departed != "-" and float(departed) >= before - 5
         cargo_first = "cargo" in events and "voyage_sent" in events and events.index("cargo") < events.index("voyage_sent")
-        check("«Забрать груз» on the HUD: the ship with an engine is at sea again, by itself", ok,
+        checks.check("«Забрать груз» on the HUD: the ship with an engine is at sea again, by itself", ok,
               f"button visible {visible} ({size}); state {state}, departed {departed} "
               f"(claimed at about {before:.0f}), voyage {duration} s")
-        check("the cargo comes before the departure", cargo_first, f"events of ship 1: {events}; refusals: {refusals or 'none'}")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        s.close()
+        checks.check("the cargo comes before the departure", cargo_first, f"events of ship 1: {events}; refusals: {refusals or 'none'}")
+        checks.report()
 
 
 if __name__ == "__main__":

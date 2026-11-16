@@ -4,7 +4,7 @@ on the Studio profile with sea 2 or further open. Restarts Play, waits up to
 --minutes of play for the boss to open (T(2) after gate 2, a migrated profile
 counts from its first load), reads the bar, gives the fleet power with the
 Studio-only Dev_GrantItem and Ship_Equip if it is short, presses «В бой»
-through user_mouse_input, checks the chest, the profile and the texts at
+by the mouse (Session.click), checks the chest, the profile and the texts at
 14 px by the layout (on screen in 3D: the owner's batch), then sends a second fight the same day and expects boss_rested.
 A beaten boss rests until the next UTC day, so a second run the same day
 stops at "the sea-2 boss opens". Only DECISIONS' allowed tools
@@ -17,9 +17,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script, arg  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 STATE = """
 local pp = shared.ppBoss
 local d = pp.data or {}
@@ -100,30 +99,12 @@ return text and string.format("%s=%.0f", text.Text, text.TextBounds.Y) or "none"
 """
 
 
-def arg(name, default):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
-
-
 def main():
     minutes = float(arg("--minutes", "9"))
-    s = Session()
-    rows, failures = [], 0
-
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    try:
-        s.wait_studio()
-        if s.playing():
-            s.stop_play()
-            time.sleep(10)
-        s.start_play()
-        time.sleep(8)
-        with open(os.path.join(HERE, "boss_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+    with Session() as s:
+        checks = Checks()
+        s.restart(stop_settle=10, start_settle=8, claim_away=False)
+        print(s.client(script("boss_check.lua")))
         time.sleep(2)
         print("state:", s.client(STATE))
         deadline = time.monotonic() + minutes * 60
@@ -133,49 +114,36 @@ def main():
                 break
             time.sleep(10)
         state = s.client(STATE).strip().split("|")
-        check("the sea-2 boss opens", state[1] == "available", f"monkey_king {state[1]}, play {state[3]} s")
+        checks.check("the sea-2 boss opens", state[1] == "available", f"monkey_king {state[1]}, play {state[3]} s")
         if state[1] != "available":
             return
         time.sleep(2)
         power, need = (float(v) for v in s.client(POWER).strip().split("|"))
         bar = s.client(BAR).strip()
-        check("the boss's bar and name: texts, layout height >= 14 px",
+        checks.check("the boss's bar and name: texts, layout height >= 14 px",
               "Король обезьян" in bar and f"Сила флота {power:.0f} / {need:.0f}" in bar
               and all(float(p.rsplit("=", 1)[1]) >= 14 for p in bar.split(";")),
               f"{bar}; power {power:.0f}, needs {need:.0f}")
         goal = s.client(GOAL).strip()
-        rows.append(f"| goal bar | {goal} | info |")
+        checks.info("goal bar", f"{goal}")
         if power < need:
             print(s.client(GIVE))
             time.sleep(2)
             power, need = (float(v) for v in s.client(POWER).strip().split("|"))
-        check("the fleet is strong enough", power >= need, f"power {power:.0f} >= {need:.0f}")
+        checks.check("the fleet is strong enough", power >= need, f"power {power:.0f} >= {need:.0f}")
         coins0 = int(s.client(STATE).strip().split("|")[5])
-        s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-            {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Actions.Fight"},
-            {"action": "mouseButtonClick", "mouse_button": "left"},
-        ]})
+        s.click("LocalPlayer.PlayerGui.Hud.Actions.Fight")
         time.sleep(8)
         event = s.client(FIGHT_EVENT).strip()
         state = s.client(STATE).strip().split("|")
         coins1 = int(state[5])
-        check("«В бой» wins: the first chest, the boss beaten once",
+        checks.check("«В бой» wins: the first chest, the boss beaten once",
               event.startswith("monkey_king|monkey_king_chest|false") and "coins:16665" in event and "item:" in event
               and state[1] == "defeated" and state[2] == "claimed",
               f"{event}; boss {state[1]}, chest key {state[2]}, coins +{coins1 - coins0}")
         again = s.client(AGAIN).strip()
-        check("a second fight the same day rests (no strike)", again == "boss_rested", f"refused: {again}")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        try:
-            if s.playing():
-                s.stop_play()
-        finally:
-            s.close()
+        checks.check("a second fight the same day rests (no strike)", again == "boss_rested", f"refused: {again}")
+        checks.report()
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, flag, parse, shots_dir  # noqa: E402
 
 # The profile copy: from this Play's full sync (run_rejoin's listener) or,
 # right after run_ftue, from its driver.
@@ -105,14 +105,6 @@ return w and tostring(w.Visible) or "missing"
 """
 
 
-def parse(text):
-    out = {}
-    for line in text.splitlines():
-        key, _, value = line.partition("=")
-        out[key] = value
-    return out
-
-
 def ships(snapshot):
     rows = {}
     for row in snapshot["ships"].split(";"):
@@ -122,12 +114,11 @@ def ships(snapshot):
 
 
 def main():
-    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else os.path.join(os.getcwd(), "play-shots")
-    s = Session()
-    results = []
-    try:
+    shots = shots_dir()
+    with Session(on_exit="leave") as s:
+        checks = Checks(live=True)
         s.wait_studio()
-        if "--restart" in sys.argv:
+        if flag("--restart"):
             s.stop_play()
             s.start_play()
         assert s.playing(), "no Play to rejoin"
@@ -163,12 +154,7 @@ def main():
         time.sleep(wait)
         s.call("start_stop_play", {"is_start": True})
         # Listen as early as possible, to catch the join's full sync.
-        for _ in range(240):
-            try:
-                print(s.client(LISTEN))
-                break
-            except RuntimeError:
-                time.sleep(0.25)
+        print(s.client_retry(LISTEN, 240, 0.25))
         for _ in range(60):
             text = s.client(AFTER)
             if text != "no data":
@@ -181,30 +167,22 @@ def main():
         a_rows = ships(after)
         now_after = float(after["now"])
 
-        def check(name, ok, detail=""):
-            results.append((name, ok, detail))
-            print(("PASS " if ok else "FAIL ") + name + (f" ({detail})" if detail else ""))
-
         for sid in at_sea:
             r, a = rows[sid], a_rows.get(sid, {})
             back = a.get("departed") == r["departed"] and float(a["departed"]) + float(a["duration"]) <= now_after
-            check(f"{sid} at sea on leave is back with its cargo", back and a.get("cargo") == r["cargo"], f"cargo {r['cargo']} -> {a.get('cargo')}")
+            checks.check(f"{sid} at sea on leave is back with its cargo", back and a.get("cargo") == r["cargo"], f"cargo {r['cargo']} -> {a.get('cargo')}")
         for sid in idle:
             a = a_rows.get(sid, {})
             sailed = a.get("departed", "-") != "-" and abs(float(a["departed"]) - leave) <= 5
-            check(f"{sid} idle at its dock sailed on leave", sailed, f"departed {a.get('departed')} vs leave {leave:.0f}")
-        check("coins unchanged", after["coins"] == before["coins"], f"{before['coins']} -> {after['coins']}")
-        check("equipped items unchanged", all(a_rows[sid]["planks"] == rows[sid]["planks"] for sid in rows), "")
-        check("inventory unchanged", after["inv"] == before["inv"], "")
-        check("no 'Корабли вернулись' window after a short absence", s.client(AWAY_WINDOW) != "true", "")
+            checks.check(f"{sid} idle at its dock sailed on leave", sailed, f"departed {a.get('departed')} vs leave {leave:.0f}")
+        checks.check("coins unchanged", after["coins"] == before["coins"], f"{before['coins']} -> {after['coins']}")
+        checks.check("equipped items unchanged", all(a_rows[sid]["planks"] == rows[sid]["planks"] for sid in rows), "")
+        checks.check("inventory unchanged", after["inv"] == before["inv"], "")
+        checks.check("no 'Корабли вернулись' window after a short absence", s.client(AWAY_WINDOW) != "true", "")
         print("capture:", s.capture(shots, "after-rejoin"))
         print("== console")
         print(s.call("get_console_output"))
-    finally:
-        s.close()
-    failed = [r for r in results if not r[1]]
-    print(f"{len(results) - len(failed)} passed, {len(failed)} failed")
-    sys.exit(1 if failed else 0)
+    checks.report()
 
 
 if __name__ == "__main__":

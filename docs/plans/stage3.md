@@ -2126,6 +2126,14 @@ Push на GitHub — сделан (2026-11-16, все ветки). Дальше 
     - `run_card_lines.py` из Edit (`"stop_if_started"` — Play остановлен после).
 - Ревью диффа — sonnet (не баланс), план — opus.
 
+- **Сделано.** Общие блоки — в `mcp_session.py` (с ними `s.scenario(source, **defaults)` вместо своих `step`, `s.at_exit` для уборки сценария, `s.pass_egg_card`, `positional`). Все 30 `run_*.py` — только сценарии. `py_compile`, `check_names.py` — OK, grep плана пуст. Play через MCP (`reports/stage3_play.md`, «Commit L»):
+  - autosend — 6 из 6 после продажи меха со склада, полного после прошлых прогонов;
+  - rejoin после него — 4 из 5: окно «Корабли вернулись» открылось, отлучка 615 с, рейс корабля 2 моря 7 — 607 с, окно — от 10 минут. Это не правка L;
+  - forge — 17 из 17, tavern — 0 провалов;
+  - card_lines из Edit — PASS, Play остановлен.
+
+  Три поведения на выходе проверены.
+
 ### M. `test(play): the cost of a profile flush` — перед этапом 6
 
 - **Что.** Одна отправка профиля клиенту (`PlayerData`, локальная `flush`) на профиле моря 7 с полным каталогом. Три случая:

@@ -13,9 +13,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 CONTENT = "LocalPlayer.PlayerGui.Windows.Inventory.Content"
 WINDOW_OPEN = 'return tostring(game:GetService("Players").LocalPlayer.PlayerGui.Windows.Inventory.Visible)'
 SCROLL = """
@@ -55,33 +54,16 @@ return string.format("%%.4f|%%d|%%d|%%s", d.coins + d.coinRemainder,
 def press(s, row):
     print(s.client(SCROLL % (row, row)))
     time.sleep(0.5)
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": f"{CONTENT}.{row}.Sell"},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
+    s.click(f"{CONTENT}.{row}.Sell")
 
 
 def main():
-    s = Session()
-    rows, failures = [], 0
-
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    try:
-        s.wait_studio()
+    with Session(on_exit="leave") as s:
+        checks = Checks()
         # A fresh Play, so the client runs the latest code.
-        if s.playing():
-            s.stop_play()
-            # A Play started too soon after a stop once left Studio stuck.
-            time.sleep(10)
-        s.start_play()
-        time.sleep(8)
-        with open(os.path.join(HERE, "sell_check.lua"), encoding="utf-8") as f:
-            ready = s.client(f.read()).strip()
+        # A Play started too soon after a stop once left Studio stuck.
+        s.restart(stop_settle=10, start_settle=8, claim_away=False)
+        ready = s.client(script("sell_check.lua")).strip()
         print(ready)
         if not ready.startswith("ready"):
             return
@@ -89,23 +71,20 @@ def main():
         values = s.client('local pp = shared.ppSell; return string.format("%.4f|%.4f|%.4f", pp.coins, pp.commonValue, pp.epicValue)').split("|")
         coins0, common_value, epic_value = (float(v) for v in values)
         if s.client(WINDOW_OPEN).strip() != "true":
-            s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Menu.Inventory"},
-                {"action": "mouseButtonClick", "mouse_button": "left"},
-            ]})
+            s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
             time.sleep(1.5)
 
         # The common: one press sells one copy.
         common_row = f"Hold_{common}_normal"
         text, fits, size = s.client(BUTTON % common_row).split("|")
         w, h = (float(v) for v in size.split("x"))
-        check("the common's button", text.startswith("Продать +") and fits == "true" and w >= 44 and h >= 44,
+        checks.check("the common's button", text.startswith("Продать +") and fits == "true" and w >= 44 and h >= 44,
               f"«{text}», fits at 14 px: {fits}, button {size}")
         count_before = int(s.client(STATE % common).split("|")[1])
         press(s, common_row)
         time.sleep(2)
         coins1, count_after, sold, refused = s.client(STATE % common).split("|")
-        check(f"one press sells one {common}", int(count_after) == count_before - 1 and abs(float(coins1) - coins0 - common_value) < 1e-6,
+        checks.check(f"one press sells one {common}", int(count_after) == count_before - 1 and abs(float(coins1) - coins0 - common_value) < 1e-6,
               f"copies {count_before} -> {count_after}; coins +{float(coins1) - coins0:.2f} (sellValue {common_value:.2f}); refusals: {refused or 'none'}")
 
         # The epic: the first press arms, the second sells.
@@ -115,20 +94,14 @@ def main():
         time.sleep(0.7)
         armed_text, armed_fits, _ = s.client(BUTTON % epic_row).split("|")
         count_armed = int(s.client(STATE % epic).split("|")[1])
-        check(f"the first press on {epic} arms «Точно?» and sells nothing", armed_text.startswith("Точно? +") and armed_fits == "true" and count_armed == count_before,
+        checks.check(f"the first press on {epic} arms «Точно?» and sells nothing", armed_text.startswith("Точно? +") and armed_fits == "true" and count_armed == count_before,
               f"«{armed_text}», fits at 14 px: {armed_fits}, copies {count_before} -> {count_armed}")
         press(s, epic_row)
         time.sleep(2)
         coins2, count_after, sold, refused = s.client(STATE % epic).split("|")
-        check(f"the second press within 3 s sells one {epic}", int(count_after) == count_before - 1 and abs(float(coins2) - float(coins1) - epic_value) < 1e-6,
+        checks.check(f"the second press within 3 s sells one {epic}", int(count_after) == count_before - 1 and abs(float(coins2) - float(coins1) - epic_value) < 1e-6,
               f"copies {count_before} -> {count_after}; coins +{float(coins2) - float(coins1):.2f} (sellValue {epic_value:.2f}); sales {sold}; refusals: {refused or 'none'}")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        s.close()
+        checks.report()
 
 
 if __name__ == "__main__":

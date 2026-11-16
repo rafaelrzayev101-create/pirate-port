@@ -24,9 +24,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script, parse, shots_dir  # noqa: E402
 
-DRIVER = open(os.path.join(HERE, "ftue_driver.lua"), encoding="utf-8").read()
+DRIVER = script("ftue_driver.lua")
 RESUME = DRIVER.replace("local RESET = true\n", "local RESET = false\n", 1)
 assert RESUME != DRIVER
 
@@ -81,11 +81,6 @@ local ok = Warehouse.sellOnMarket(copy, 0, "fish", "all", os.time(), config)
 return ok and tostring(copy.coins) or "no sale"
 """ % DATA
 
-EGG_CARD = """
-local o = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Overlay")
-local card = o and o:FindFirstChild("Card", true)
-return tostring(card ~= nil and card.Visible and o.EggWindow.Visible)
-"""
 
 BOATS = """
 for _, plot in workspace.Port.Plots:GetChildren() do
@@ -149,17 +144,9 @@ return (chest.Visible and "C" or "-") .. (egg.Visible and "E" or "-") .. (away.V
 """
 
 
-def parse(text):
-    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
-
-
 class Run:
     def __init__(self, s, shots):
-        self.s, self.shots, self.results = s, shots, []
-
-    def check(self, name, ok, detail=""):
-        self.results.append((name, ok))
-        print(("PASS " if ok else "FAIL ") + name + (f" ({detail})" if detail else ""), flush=True)
+        self.s, self.shots = s, shots
 
     def facts(self):
         for _ in range(60):
@@ -169,17 +156,10 @@ class Run:
             time.sleep(0.5)
         raise SystemExit("no profile copy in this Play")
 
-    def press_ok(self):
-        if self.s.client(EGG_CARD) == "true":
-            self.s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Overlay.EggWindow.Content.Card.Ok"},
-                {"action": "mouseButtonClick", "mouse_button": "left"},
-            ]})
-
     def wait_for(self, condition, seconds, label):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            self.press_ok()
+            self.s.pass_egg_card()
             f = self.facts()
             if condition(f):
                 return f
@@ -206,10 +186,10 @@ class Run:
 
 
 def main():
-    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else os.path.join(os.getcwd(), "play-shots")
-    s = Session()
-    run = Run(s, shots)
-    try:
+    shots = shots_dir()
+    with Session(on_exit="leave") as s:
+        run = Run(s, shots)
+        checks = Checks(live=True)
         s.wait_studio()
         s.stop_play()
         s.start_play()
@@ -228,8 +208,8 @@ def main():
         after = run.wait_for(lambda f: f["sales"] != "0", 20, "the owed first sale")
         time.sleep(3)
         after = run.facts()
-        run.check("1. first sale owed at Stop happens once on join", after["sales"] == "1" and after["fish"] == "0", f"sales {after['sales']}, fish {after['fish']}")
-        run.check("1. coins are one sale, not two", before["sales"] == "0" and after["coins"] == expected, f"coins {after['coins']} vs {expected}")
+        checks.check("1. first sale owed at Stop happens once on join", after["sales"] == "1" and after["fish"] == "0", f"sales {after['sales']}, fish {after['fish']}")
+        checks.check("1. coins are one sale, not two", before["sales"] == "0" and after["coins"] == expected, f"coins {after['coins']} vs {expected}")
 
         # 2. Rejoin between gate 2 and 4:00.
         print(s.client(RESUME), flush=True)
@@ -239,24 +219,24 @@ def main():
         run.rejoin()
         print(s.client(RESUME), flush=True)
         f = run.wait_for(lambda f: int(f["play"]) >= 250, 200, "4:10 of play")
-        boats = s.call("execute_luau", {"datamodel_type": "Server", "code": BOATS})
-        run.check("2. after a rejoin before 4:00 the second dock is built", f["docks"] == "2", f"docks {f['docks']}")
-        run.check("2. the second boat appears once", f["ships"].count("ship_2") == 1 and boats == "ship_1,ship_2", f"ships {f['ships']}; boats {boats}")
+        boats = s.server(BOATS)
+        checks.check("2. after a rejoin before 4:00 the second dock is built", f["docks"] == "2", f"docks {f['docks']}")
+        checks.check("2. the second boat appears once", f["ships"].count("ship_2") == 1 and boats == "ship_1,ship_2", f"ships {f['ships']}; boats {boats}")
 
         # 3. Rejoin after the crab and the scripted chest.
         f = run.wait_for(lambda f: f["scripted"] == "claimed" and f["crab"] == "defeated", 420, "the scripted chest")
         time.sleep(12)  # the chest card and an egg from it, if any
-        run.press_ok()
+        s.pass_egg_card()
         s.client("shared.ppDriver.stop = true return 'driver stopped'")
         before = run.facts()
         run.rejoin()
         time.sleep(20)
-        run.press_ok()
+        s.pass_egg_card()
         after = run.facts()
         events = s.client("return table.concat(shared.ppRejoin.events, ',')")
-        run.check("3. the crab stays beaten", after["crab"] == "defeated", after["crab"])
-        run.check("3. the free egg and the scripted chest stay claimed", after["freeEgg"] == "claimed" and after["scripted"] == "claimed", f"{after['freeEgg']}, {after['scripted']}")
-        run.check("3. nothing is given again (coins, inventory, no boss/chest/egg events)",
+        checks.check("3. the crab stays beaten", after["crab"] == "defeated", after["crab"])
+        checks.check("3. the free egg and the scripted chest stay claimed", after["freeEgg"] == "claimed" and after["scripted"] == "claimed", f"{after['freeEgg']}, {after['scripted']}")
+        checks.check("3. nothing is given again (coins, inventory, no boss/chest/egg events)",
                   after["coins"] == before["coins"] and after["inv"] == before["inv"]
                   and not any(e in events.split(",") for e in ("boss_available", "chest", "egg")),
                   f"coins {before['coins']} -> {after['coins']}; events [{events}]")
@@ -269,12 +249,9 @@ def main():
                 break
             time.sleep(0.25)
         state = s.client(TIMELINE_STEP)
-        run.check("4. the 'Корабли вернулись' window opens after 11 minutes away", "A" in state, state)
+        checks.check("4. the 'Корабли вернулись' window opens after 11 minutes away", "A" in state, state)
         print("capture:", s.capture(shots, "away-window"), flush=True)
-        s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-            {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Windows.AwayWindow.Content.ClaimAll"},
-            {"action": "mouseButtonClick", "mouse_button": "left"},
-        ]})
+        s.dismiss_away(tries=1, pause=0)
         timeline, shown, overlap, last = [], 0, False, "-"
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -288,18 +265,14 @@ def main():
             last = step[0]
             timeline.append(step)
             if step[3] == "K":
-                run.press_ok()
+                s.pass_egg_card()
             time.sleep(0.25)
-        run.check("4. 'Забрать всё' shows both chest cards, one after the other", shown == 2, f"{shown} card(s)")
-        run.check("4. a chest card is never on screen together with an egg ceremony", not overlap, "")
+        checks.check("4. 'Забрать всё' shows both chest cards, one after the other", shown == 2, f"{shown} card(s)")
+        checks.check("4. a chest card is never on screen together with an egg ceremony", not overlap, "")
         print("timeline (chest/egg/away/card):", " ".join(timeline[::4]), flush=True)
         print("== console", flush=True)
         print(s.call("get_console_output"), flush=True)
-    finally:
-        s.close()
-    failed = [r for r in run.results if not r[1]]
-    print(f"{len(run.results) - len(failed)} passed, {len(failed)} failed")
-    sys.exit(1 if failed else 0)
+    checks.report()
 
 
 if __name__ == "__main__":

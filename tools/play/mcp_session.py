@@ -1,21 +1,112 @@
 """One MCP session with Studio's built-in server for the Play checks in
 tools/play (Studio joins once per session). Calls only tools that
-docs/DECISIONS.md allows."""
+docs/DECISIONS.md allows.
+
+Everything the runners share lives here (stage 3 plan, commit L): a
+runner is only its scenario -- `with Session(on_exit=...) as s:`, then
+s.restart / s.ensure_play, s.click / s.mouse, s.client / s.server / s.fire,
+s.step on a .lua scenario, s.dismiss_away / s.pass_egg_cards, and Checks
+for the PASS / FAIL table."""
 import base64
 import json
 import os
 import queue
 import subprocess
+import sys
 import threading
 import time
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
 # Only tools DECISIONS allows (a subset of tools/mcp_call.py's ALLOWED).
 ALLOWED = {"list_roblox_studios", "get_studio_state", "start_stop_play", "execute_luau", "user_mouse_input", "get_console_output", "screen_capture"}
+GUI = "LocalPlayer.PlayerGui"
+AWAY_OPEN = """
+local away = game:GetService("Players").LocalPlayer.PlayerGui.Windows:FindFirstChild("AwayWindow")
+return tostring(away ~= nil and away.Visible)
+"""
+# The egg card counts as open only with its window shown: EggWindow's
+# finish() hides the window and leaves the card's own Visible on.
+EGG_CARD = """
+local overlay = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Overlay")
+local window = overlay and overlay:FindFirstChild("EggWindow", true)
+local card = window and window:FindFirstChild("Card", true)
+return tostring(card ~= nil and card.Visible and window.Visible)
+"""
+ON_EXIT = ("stop", "stop_if_started", "leave")
+
+
+def script(name):
+    """A .lua scenario next to the runners."""
+    with open(os.path.join(HERE, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def arg(name, default=None):
+    """A command-line option's value (`--minutes 9`), or the default."""
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+
+def positional(index, default=None):
+    """The command line's positional argument `index` (1 = the first)."""
+    return sys.argv[index] if len(sys.argv) > index else default
+
+
+def flag(name):
+    """Whether a command-line flag (`--restart`) is given."""
+    return name in sys.argv
+
+
+def shots_dir():
+    """Where screen captures go: --shots DIR, default ./play-shots."""
+    return arg("--shots", os.path.join(os.getcwd(), "play-shots"))
+
+
+def parse(text):
+    """`key=value` pairs, one a line, from a scenario's report (as written)."""
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
+
+class Checks:
+    """The PASS / FAIL table a runner prints; report() exits 1 on a FAIL."""
+
+    def __init__(self, header=("Check", "Detail", "OK"), live=False):
+        """live: print each check at once too (long runs keep what they
+        found if a later step fails)."""
+        self.header = header
+        self.live = live
+        self.rows = []
+        self.failures = 0
+
+    def check(self, label, ok, detail):
+        if not ok:
+            self.failures += 1
+        self.rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
+        if self.live:
+            print(("PASS " if ok else "FAIL ") + label + (f" ({detail})" if detail else ""), flush=True)
+        return ok
+
+    def info(self, label, detail):
+        self.rows.append(f"| {label} | {detail} | info |")
+
+    def report(self, exit_on_fail=True):
+        print("| " + " | ".join(self.header) + " |")
+        print("| " + " | ".join("---" for _ in self.header) + " |")
+        print("\n".join(self.rows))
+        print()
+        print("PASS" if self.failures == 0 else f"FAIL ({self.failures})")
+        if exit_on_fail and self.failures:
+            sys.exit(1)
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, on_exit="stop"):
+        """on_exit: "stop" (stop Play at the end), "stop_if_started" (only a
+        Play this session started), "leave" (the next runner goes on)."""
+        assert on_exit in ON_EXIT, f"on_exit: one of {ON_EXIT}"
+        self.on_exit = on_exit
+        self.started = False
+        self.cleanups = []
         self.proc = subprocess.Popen([os.path.join(TOOLS, "studio_mcp.sh"), "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.out = queue.Queue()
         threading.Thread(target=self._pump, daemon=True).start()
@@ -117,5 +208,138 @@ class Session:
         except OSError:
             pass
         self.proc.terminate()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        try:
+            for cleanup in reversed(self.cleanups):
+                try:
+                    cleanup()
+                except Exception as error:  # the next cleanup and on_exit still run
+                    print("cleanup failed:", error)
+            if self.on_exit == "stop" or (self.on_exit == "stop_if_started" and self.started):
+                self.stop_play()
+        finally:
+            self.close()
+        return False
+
+    def at_exit(self, cleanup):
+        """A scenario's own cleanup (a reset profile), before on_exit."""
+        self.cleanups.append(cleanup)
+
+    # Play.
+
+    def start_play_retry(self, pause=10):
+        """start_play, once more if Studio answers late after a long Play."""
+        try:
+            self.start_play()
+        except Exception as error:  # Studio sometimes answers late after a long Play
+            print("start_play failed once:", error)
+            time.sleep(pause)
+            if not self.playing():
+                self.start_play()
+
+    def ensure_play(self, settle=0):
+        """Play if Studio is in Edit; remembers it for on_exit="stop_if_started"."""
+        if not self.playing():
+            self.start_play()
+            self.started = True
+        time.sleep(settle)
+
+    def restart(self, stop_settle=5, start_settle=11, claim_away=True, retry=False, wait=True):
+        """A fresh Play: wait for Studio, stop a Play that runs, start one,
+        let it settle and (claim_away) close «Пока тебя не было»."""
+        if wait:
+            self.wait_studio()
+        if self.playing():
+            self.stop_play()
+            time.sleep(stop_settle)
+        if retry:
+            self.start_play_retry()
+        else:
+            self.start_play()
+        self.started = True
+        time.sleep(start_settle)
+        if claim_away:
+            self.dismiss_away()
+
+    # Windows.
+
+    def away_open(self):
+        return self.client(AWAY_OPEN).strip() == "true"
+
+    def dismiss_away(self, tries=5, pause=2):
+        """Presses «Забрать всё» while «Пока тебя не было» is open."""
+        for _ in range(tries):
+            if not self.away_open():
+                break
+            self.click(f"{GUI}.Windows.AwayWindow.Content.ClaimAll")
+            time.sleep(pause)
+
+    def egg_card_open(self):
+        return self.client(EGG_CARD).strip() == "true"
+
+    def press_egg_ok(self):
+        self.click(f"{GUI}.Overlay.EggWindow.Content.Card.Ok")
+
+    def pass_egg_card(self):
+        """Presses «Отлично» if an egg card is open now (once)."""
+        if self.egg_card_open():
+            self.press_egg_ok()
+
+    def pass_egg_cards(self, seconds, settle=1.5, pause=0.5):
+        """Presses «Отлично» on every egg card for `seconds`."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.egg_card_open():
+                time.sleep(settle)
+                self.press_egg_ok()
+            time.sleep(pause)
+
+    # Input and code.
+
+    def mouse(self, actions):
+        """user_mouse_input on the client (any actions)."""
+        return self.call("user_mouse_input", {"datamodel_type": "Client", "actions": actions})
+
+    def click(self, path):
+        """Moves to an instance and presses the left button."""
+        return self.mouse([
+            {"action": "moveTo", "instance_path": path},
+            {"action": "mouseButtonClick", "mouse_button": "left"},
+        ])
+
+    def server(self, code):
+        return self.call("execute_luau", {"datamodel_type": "Server", "code": code})
+
+    def fire(self, code):
+        """Client code with ReplicatedStorage as `r` (remotes, Dev remotes)."""
+        return self.client(f'local r = game:GetService("ReplicatedStorage") {code} return "ok"')
+
+    def client_retry(self, code, tries, pause):
+        """Client code, again on RuntimeError (a client still coming up)."""
+        for attempt in range(tries):
+            try:
+                return self.client(code)
+            except RuntimeError:
+                if attempt == tries - 1:
+                    raise
+                time.sleep(pause)
+
+    def step(self, source, name, **subs):
+        """A scenario's step: %STEP% and every %KEY% of `subs` filled in."""
+        code = source.replace("%STEP%", name)
+        for key, value in subs.items():
+            code = code.replace(f"%{key.upper()}%", str(value))
+        return self.client(code)
+
+    def scenario(self, source, **defaults):
+        """A .lua scenario's steps as one call: scene(name, **subs) runs
+        the step with %KEY% from `subs`, else from `defaults`."""
+        def run(name, **subs):
+            return self.step(source, name, **{**defaults, **subs})
+        return run
 
 

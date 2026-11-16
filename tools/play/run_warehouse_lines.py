@@ -8,28 +8,14 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
-
-HERE = os.path.dirname(__file__)
+from mcp_session import Session, script  # noqa: E402
 
 
 def main():
-    session = Session()
-    started = False
-    try:
+    with Session(on_exit="stop_if_started") as session:
         session.wait_studio()
-        if not session.playing():
-            session.start_play()
-            started = True
-        with open(os.path.join(HERE, "warehouse_lines.lua"), encoding="utf-8") as f:
-            code = f.read()
-        print(session.client(code))
-    finally:
-        try:
-            if started:
-                session.stop_play()
-        finally:
-            session.close()
+        session.ensure_play()
+        print(session.client(script("warehouse_lines.lua")))
 
 
 if __name__ == "__main__":

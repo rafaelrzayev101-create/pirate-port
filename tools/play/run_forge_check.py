@@ -6,7 +6,7 @@ server (tools/play/forge_clearance.lua), then on the client
 of the furthest sea (Studio-only Dev remotes), walks to the anvil and
 triggers its prompt, reads the «Редкость» tab, presses the board's button,
 reads the hold; opens «Вид», the cannons' group and a target and presses it
--- the buttons through user_mouse_input. Only DECISIONS' allowed tools
+-- the buttons by the mouse (Session.click). Only DECISIONS' allowed tools
 (mcp_session.ALLOWED).
 
 usage: python3 tools/play/run_forge_check.py
@@ -16,26 +16,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 WINDOW = "LocalPlayer.PlayerGui.Windows.Forge.Content"
-AWAY_OPEN = """
-local away = game:GetService("Players").LocalPlayer.PlayerGui.Windows:FindFirstChild("AwayWindow")
-return tostring(away ~= nil and away.Visible)
-"""
-
-
-def read(name):
-    with open(os.path.join(HERE, name), encoding="utf-8") as f:
-        return f.read()
-
-
-def click(s, path):
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": path},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
 
 
 def row_of(report):
@@ -44,26 +27,12 @@ def row_of(report):
 
 
 def main():
-    s = Session()
-    step = read("forge_check.lua")
+    with Session() as s:
+        run = s.scenario(script("forge_check.lua"))
 
-    def run(name):
-        return s.client(step.replace("%STEP%", name))
-
-    try:
-        s.wait_studio()
-        if s.playing():
-            s.stop_play()
-            time.sleep(5)
-        s.start_play()
-        time.sleep(11)
-        for _ in range(5):
-            if s.client(AWAY_OPEN).strip() != "true":
-                break
-            click(s, "LocalPlayer.PlayerGui.Windows.AwayWindow.Content.ClaimAll")
-            time.sleep(2)
+        s.restart(stop_settle=5, start_settle=11)
         print("## Building (server)\n")
-        print(s.call("execute_luau", {"datamodel_type": "Server", "code": read("forge_clearance.lua")}))
+        print(s.server(script("forge_clearance.lua")))
         print(run("start"))
         time.sleep(2)
         print("\n## Prompt\n")
@@ -72,29 +41,24 @@ def main():
         print("\n## «Редкость»\n")
         report, row = row_of(run("rarity"))
         print(report)
-        click(s, f"{WINDOW}.{row}.Action")
+        s.click(f"{WINDOW}.{row}.Action")
         time.sleep(2)
         print("\n## After the board's button\n")
         print(run("upped"))
-        click(s, f"{WINDOW}.Tabs.Tab_kind")
+        s.click(f"{WINDOW}.Tabs.Tab_kind")
         time.sleep(1)
         print("\n## «Вид»\n")
         report, row = row_of(run("kind"))
         print(report)
-        click(s, f"{WINDOW}.{row}.Action")
+        s.click(f"{WINDOW}.{row}.Action")
         time.sleep(1)
         print("\n## The group open\n")
         report, row = row_of(run("targets"))
         print(report)
-        click(s, f"{WINDOW}.{row}.Action")
+        s.click(f"{WINDOW}.{row}.Action")
         time.sleep(2)
         print("\n## After the target's button\n")
         print(run("changed"))
-    finally:
-        try:
-            s.stop_play()
-        finally:
-            s.close()
 
 
 if __name__ == "__main__":

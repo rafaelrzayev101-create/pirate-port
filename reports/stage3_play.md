@@ -927,3 +927,33 @@ count («×3»), one a line, without the variant -- the group's title has it.
 
 `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external). The
 forge building in 3D -- the owner's screenshots.
+
+## Commit L: the runners are scenarios only (owner's audit task 2)
+
+The shared blocks moved into `tools/play/mcp_session.py` (`Session(on_exit=...)`
+as a context, `restart`, `ensure_play`, `dismiss_away`, `pass_egg_cards`,
+`click`, `mouse`, `server`, `fire`, `client_retry`, `scenario` / `step`, `script`,
+`arg`, `flag`, `shots_dir`, `parse`, `Checks`); every `run_*.py` is its scenario.
+`python3 -m py_compile tools/play/*.py` and `python3 tools/play/check_names.py
+tools/play/*.py` (undefined names through `symtable`): OK; the plan's grep for
+helpers left in the runners: empty. Play through MCP, one runner of each
+shape and each way out, on the Studio profile at sea 7:
+
+| Runner | Shape | Result | Studio after |
+| --- | --- | --- | --- |
+| `run_autosend_check.py` | `restart`, `Checks`, `on_exit="leave"` | 6 of 6 PASS (the first run: 4 of 6 -- the profile's fur at the warehouse's 90 000 from earlier 8-second voyages, so the claim moved nothing and the ship stayed «Ready»; sold with `Warehouse_Sell("fur", "all")`, then PASS) | Play (left running) |
+| `run_rejoin.py` (no `--restart`, after it) | `client_retry`, `flag`, `shots_dir`, `parse`, `Checks` | 4 of 5 PASS: «Корабли вернулись» did open -- the wait is the longest voyage + 8 s, ship 2's sea-7 voyage is 607 s, and the window opens from 10 minutes away (`AwayWindow`); the check was written for sea 1's boats (`reports/stage2_play.md`) | Play |
+| `run_forge_check.py` | `scenario` steps, `server`, `restart`, `on_exit="stop"` | 17 of 17 PASS | Edit |
+| `run_tavern_check.py` | `scenario`, `server`, `on_exit="stop"` | failures 0 in every step | Edit |
+| `run_card_lines.py` (from Edit) | `ensure_play`, `on_exit="stop_if_started"` | PASS (1 527 cards, 1 153 labels at 14 px) | Edit (it started Play, it stopped it) |
+
+After the review of the diff:
+
+| Runner / probe | What | Result | Studio after |
+| --- | --- | --- | --- |
+| `run_phone_layout.py` (from Edit) | its old `click` put `LocalPlayer.PlayerGui.` before a path; the converted runner lost it -- now `{GUI}.Hud.Menu.…` | the menu opens each window (the egg row is built once «Яйца» opens); layout checks 0 failures in each window; the phone part fails as before without the device emulator (touch false, 1415x699 -- the owner's phone check) | Edit |
+| the shared `EGG_CARD` probe | open only with `EggWindow` shown too (its `finish()` hides the window and leaves the card's Visible on), as `run_rejoin_variants` had it | `Egg_Open` of a basic egg: false before, true with the card, false after «Отлично» | Edit |
+
+The table runners now exit 1 on a FAIL (before: 0); `run_rejoin*` print the
+same table instead of their own lines, and print each check at once too
+(`Checks(live=True)`) as before, so a long run keeps what it found.

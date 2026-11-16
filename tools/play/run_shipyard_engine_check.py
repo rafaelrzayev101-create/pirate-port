@@ -6,7 +6,7 @@ keeps the synced profile with tools/play/autosend_check.lua, waits until
 ship 1 is back, takes its engine off at the dock (an empty engine slot),
 opens «Верфь», checks the engine's row (its texts at 14 px or more, the
 button 44 x 44 or more, «куплено N из M»), presses «Купить» through
-user_mouse_input and checks the slot, the counter, the coins and the row
+the mouse (Session.click) and checks the slot, the counter, the coins and the row
 afterwards. Only DECISIONS' allowed tools (mcp_session.ALLOWED).
 
 usage: python3 tools/play/run_shipyard_engine_check.py
@@ -16,14 +16,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 ROW = "LocalPlayer.PlayerGui.Windows.Shipyard.Content.Engine"
-AWAY_OPEN = """
-local away = game:GetService("Players").LocalPlayer.PlayerGui.Windows:FindFirstChild("AwayWindow")
-return tostring(away ~= nil and away.Visible)
-"""
 STATE = """
 local pp = shared.ppAuto
 local d = pp.data
@@ -72,40 +67,15 @@ return string.format("%d|%dx%d|%s|%s", smallest, bw, bh, tostring(enabled), tabl
 """
 
 
-def click(s, path):
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": path},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
-
-
 def main():
-    s = Session()
-    rows, failures = [], 0
+    with Session(on_exit="leave") as s:
+        checks = Checks()
 
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    def state():
-        return s.client(STATE).strip().split("|")
-
-    try:
-        s.wait_studio()
-        if s.playing():
-            s.stop_play()
-            time.sleep(10)
-        s.start_play()
-        time.sleep(11)
-        for _ in range(5):
-            if s.client(AWAY_OPEN).strip() != "true":
-                break
-            click(s, "LocalPlayer.PlayerGui.Windows.AwayWindow.Content.ClaimAll")
-            time.sleep(2)
-        with open(os.path.join(HERE, "autosend_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+        def state():
+            return s.client(STATE).strip().split("|")
+        s.restart(stop_settle=10, start_settle=11, claim_away=False)
+        s.dismiss_away()
+        print(s.client(script("autosend_check.lua")))
         time.sleep(2)
         deadline = time.monotonic() + 10 * 60
         while time.monotonic() < deadline and state()[0] == "AtSea":
@@ -115,35 +85,29 @@ def main():
                      'return "off"')
             time.sleep(1.5)
         ship_state, worn, bought, slots, coins, _ = state()
-        click(s, "LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
+        s.click("LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
         time.sleep(1.5)
         smallest, button, active, texts = s.client(ROW_TEXT).strip().split("|", 3)
         bw, bh = (int(v) for v in button.split("x"))
-        check("the engine's row in «Верфь»: an empty engine slot, «куплено N из M»",
+        checks.check("the engine's row in «Верфь»: an empty engine slot, «куплено N из M»",
               worn == "empty" and f"куплено {bought} из {slots}" in texts and active == "true",
               f"ship 1 {ship_state}, engine slot {worn}; {texts}")
-        check("its texts at 14 px or more, the button 44 x 44 or more", int(smallest) >= 14 and bw >= 44 and bh >= 44,
+        checks.check("its texts at 14 px or more, the button 44 x 44 or more", int(smallest) >= 14 and bw >= 44 and bh >= 44,
               f"smallest {smallest} px, button {button}")
-        click(s, f"{ROW}.Buy")
+        s.click(f"{ROW}.Buy")
         time.sleep(2.5)
         _, worn2, bought2, slots2, coins2, refused = state()
         price = int(coins) - int(coins2)
-        check("«Купить»: the engine in ship 1's engine slot, counted, paid once",
+        checks.check("«Купить»: the engine in ship 1's engine slot, counted, paid once",
               worn2 == "engine_s7_common" and int(bought2) == int(bought) + 1 and price == 1735938,
               f"slot {worn} -> {worn2}; bought {bought} -> {bought2} of {slots2}; paid {price}; "
               f"refusals: {refused or 'none'}")
         _, _, active2, texts2 = s.client(ROW_TEXT).strip().split("|", 3)
         full = int(bought2) >= int(slots2)
-        check("the row after: «куплено N+1 из M», off at the limit", f"куплено {bought2} из {slots2}" in texts2
+        checks.check("the row after: «куплено N+1 из M», off at the limit", f"куплено {bought2} из {slots2}" in texts2
               and (active2 == "false") == full, f"{texts2}; button active {active2}")
-        click(s, "LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        s.close()
+        s.click("LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
+        checks.report()
 
 
 if __name__ == "__main__":

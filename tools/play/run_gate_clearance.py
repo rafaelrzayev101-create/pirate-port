@@ -8,32 +8,16 @@ old port) and stops it again. Only DECISIONS' allowed tools
 """
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
-
-HERE = os.path.dirname(__file__)
+from mcp_session import Session, script  # noqa: E402
 
 
 def main():
-    session = Session()
-    try:
-        session.wait_studio()
-        if session.playing():
-            session.stop_play()
-            # A Play started too soon after a stop once left Studio stuck.
-            time.sleep(10)
-        session.start_play()
-        time.sleep(6)
-        with open(os.path.join(HERE, "gate_clearance.lua"), encoding="utf-8") as f:
-            print(session.call("execute_luau", {"datamodel_type": "Server", "code": f.read()}))
-    finally:
-        try:
-            if session.playing():
-                session.stop_play()
-        finally:
-            session.close()
+    with Session() as session:
+        # A Play started too soon after a stop once left Studio stuck.
+        session.restart(stop_settle=10, start_settle=6, claim_away=False)
+        print(session.server(script("gate_clearance.lua")))
 
 
 if __name__ == "__main__":

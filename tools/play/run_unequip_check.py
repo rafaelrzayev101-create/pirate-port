@@ -4,7 +4,7 @@
 ships (after tools/play/run_ftue.py). Restarts Play, waits until ship A is
 at its dock with an item and ship B is at sea, opens "Инвентарь", checks
 that B's rows have no "Снять", presses "Снять" on A's row and "Надеть" on
-the item's hold row through user_mouse_input, and checks the slot and the
+the item's hold row by the mouse (Session.click), and checks the slot and the
 hold after each. Only DECISIONS' allowed tools (mcp_session.ALLOWED).
 
 usage: python3 tools/play/run_unequip_check.py
@@ -14,9 +14,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 CONTENT = "LocalPlayer.PlayerGui.Windows.Inventory.Content"
 POLL = 'local pp = shared.ppUnequip; return (pp and pp.ready) and "ready" or "-"'
 INFO = 'local pp = shared.ppUnequip; return table.concat({pp.a, pp.b, pp.slot, pp.itemId, pp.variant}, "|")'
@@ -61,45 +60,18 @@ return string.format("%s|%d|%s", worn and worn.id or "empty", entry and entry[pp
 """
 
 
-def restart(s):
-    if s.playing():
-        s.stop_play()
-        # A Play started too soon after a stop once left Studio stuck.
-        time.sleep(10)
-    try:
-        s.start_play()
-    except Exception as error:  # Studio sometimes answers late after a long Play
-        print("start_play failed once:", error)
-        time.sleep(10)
-        if not s.playing():
-            s.start_play()
-    time.sleep(8)
-
-
 def press(s, row, button):
     print(s.client(SCROLL % (row, row)))
     time.sleep(0.5)
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": f"{CONTENT}.{row}.{button}"},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
+    s.click(f"{CONTENT}.{row}.{button}")
 
 
 def main():
-    s = Session()
-    rows, failures = [], 0
-
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    try:
+    with Session(on_exit="leave") as s:
+        checks = Checks()
         s.wait_studio()
-        restart(s)
-        with open(os.path.join(HERE, "unequip_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+        s.restart(stop_settle=10, start_settle=8, claim_away=False, wait=False, retry=True)
+        print(s.client(script("unequip_check.lua")))
         deadline = time.monotonic() + 10 * 60
         while time.monotonic() < deadline and s.client(POLL).strip() != "ready":
             time.sleep(3)
@@ -107,39 +79,30 @@ def main():
         print("ready:", info)
         a, b, slot, item, variant = info.split("|")
         if s.client(WINDOW_OPEN).strip() != "true":
-            s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Menu.Inventory"},
-                {"action": "mouseButtonClick", "mouse_button": "left"},
-            ]})
+            s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
             time.sleep(1.5)
         prefix = f"Ship_{b}_"
         b_rows, b_buttons = s.client(B_BUTTONS % (len(prefix), prefix)).split("|")
-        check(f"{b} at sea: no «Снять» on its rows", int(b_buttons) == 0, f"{b_rows} rows, {b_buttons} with «Снять»")
+        checks.check(f"{b} at sea: no «Снять» on its rows", int(b_buttons) == 0, f"{b_rows} rows, {b_buttons} with «Снять»")
         a_row = f"Ship_{a}_{slot}"
         text, fits, size = s.client(BUTTON % (a_row, "Unequip")).split("|")
         w, h = (float(v) for v in size.split("x"))
-        check(f"{a} at the dock: «Снять» on {slot}", text == "Снять" and fits == "true" and w >= 44 and h >= 44,
+        checks.check(f"{a} at the dock: «Снять» on {slot}", text == "Снять" and fits == "true" and w >= 44 and h >= 44,
               f"«{text}», fits at 14 px: {fits}, button {size}")
         worn0, held0, _ = s.client(STATE).split("|")
         press(s, a_row, "Unequip")
         time.sleep(2)
         worn1, held1, refused = s.client(STATE).split("|")
-        check(f"«Снять» puts {item} back into the hold", worn1 == "empty" and int(held1) == int(held0) + 1,
+        checks.check(f"«Снять» puts {item} back into the hold", worn1 == "empty" and int(held1) == int(held0) + 1,
               f"slot {worn0} -> {worn1}; hold {held0} -> {held1}; refusals: {refused or 'none'}")
         hold_row = f"Hold_{item}_{variant}"
         press(s, hold_row, "Equip")
         time.sleep(2)
         worn2, held2, refused = s.client(STATE).split("|")
-        check(f"«Надеть» puts it back on {a}", worn2 == item and int(held2) == int(held0),
+        checks.check(f"«Надеть» puts it back on {a}", worn2 == item and int(held2) == int(held0),
               f"slot {worn1} -> {worn2}; hold {held1} -> {held2}; refusals: {refused or 'none'}")
         s.client("shared.ppUnequip.stop = true; return 'stopped'")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        s.close()
+        checks.report()
 
 
 if __name__ == "__main__":

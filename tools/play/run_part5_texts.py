@@ -10,34 +10,17 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
-
-HERE = os.path.dirname(__file__)
+from mcp_session import Session, script  # noqa: E402
 
 
 def main():
-    session = Session()
-    started = False
-    try:
+    with Session(on_exit="stop_if_started") as session:
         session.wait_studio()
-        if not session.playing():
-            session.start_play()
-            started = True
-        time.sleep(4)
+        session.ensure_play(settle=4)
         # The egg panel builds its rows when it opens: open it for the check.
-        session.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-            {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Menu.Eggs"},
-            {"action": "mouseButtonClick", "mouse_button": "left"},
-        ]})
+        session.click("LocalPlayer.PlayerGui.Hud.Menu.Eggs")
         time.sleep(1.5)
-        with open(os.path.join(HERE, "part5_texts.lua"), encoding="utf-8") as f:
-            print(session.client(f.read()))
-    finally:
-        try:
-            if started:
-                session.stop_play()
-        finally:
-            session.close()
+        print(session.client(script("part5_texts.lua")))
 
 
 if __name__ == "__main__":

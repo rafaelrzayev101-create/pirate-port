@@ -16,18 +16,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, Checks, script  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 CONTENT = "LocalPlayer.PlayerGui.Windows.Inventory.Content"
 PHASE = 'local pp = shared.ppDock; return pp and pp.phase or "-"'
 INFO = ('local pp = shared.ppDock; return table.concat({pp.a, pp.slot, pp.itemId, pp.variant, '
         'tostring(pp.backAt)}, "|")')
 WINDOW_OPEN = 'return tostring(game:GetService("Players").LocalPlayer.PlayerGui.Windows.Inventory.Visible)'
-AWAY_OPEN = """
-local away = game:GetService("Players").LocalPlayer.PlayerGui.Windows:FindFirstChild("AwayWindow")
-return tostring(away ~= nil and away.Visible)
-"""
 SCROLL = """
 local content = game:GetService("Players").LocalPlayer.PlayerGui.Windows.Inventory.Content
 local row = content:FindFirstChild("%s")
@@ -76,58 +71,24 @@ return table.concat(texts, " / ")
 """
 
 
-def restart(s):
-    if s.playing():
-        s.stop_play()
-        time.sleep(10)
-    try:
-        s.start_play()
-    except Exception as error:  # Studio sometimes answers late after a long Play
-        print("start_play failed once:", error)
-        time.sleep(10)
-        if not s.playing():
-            s.start_play()
-    time.sleep(8)
-
-
-def click(s, path):
-    s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-        {"action": "moveTo", "instance_path": path},
-        {"action": "mouseButtonClick", "mouse_button": "left"},
-    ]})
-
-
 def press(s, row, button):
     print(s.client(SCROLL % (row, row)))
     time.sleep(0.5)
-    click(s, f"{CONTENT}.{row}.{button}")
+    s.click(f"{CONTENT}.{row}.{button}")
 
 
 def main():
-    s = Session()
-    rows, failures = [], 0
-
-    def check(label, ok, detail):
-        nonlocal failures
-        if not ok:
-            failures += 1
-        rows.append(f"| {label} | {detail} | {'PASS' if ok else 'FAIL'} |")
-
-    try:
+    with Session(on_exit="leave") as s:
+        checks = Checks()
         s.wait_studio()
-        restart(s)
+        s.restart(stop_settle=10, start_settle=8, claim_away=False, wait=False, retry=True)
         # The "Корабли вернулись" window of the rejoin covers the others:
         # "Забрать всё" closes it (the script would claim them anyway).
         time.sleep(3)
-        for _ in range(5):
-            if s.client(AWAY_OPEN).strip() != "true":
-                break
-            click(s, "LocalPlayer.PlayerGui.Windows.AwayWindow.Content.ClaimAll")
-            time.sleep(2)
-        with open(os.path.join(HERE, "dock_ready_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+        s.dismiss_away()
+        print(s.client(script("dock_ready_check.lua")))
         if s.client(WINDOW_OPEN).strip() != "true":
-            click(s, "LocalPlayer.PlayerGui.Hud.Menu.Inventory")
+            s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
             time.sleep(1.5)
         deadline = time.monotonic() + 10 * 60
         while time.monotonic() < deadline and s.client(PHASE).strip() == "prep":
@@ -139,7 +100,7 @@ def main():
         worn, held, state, _ = s.client(STATE).split("|")
         at_sea = s.client(HAS_UNEQUIP % a_row).strip()
         open_at_sea = s.client(WINDOW_OPEN).strip()
-        check(f"{a} at sea: no «Снять» on {slot}", state == "AtSea" and at_sea == "false" and open_at_sea == "true",
+        checks.check(f"{a} at sea: no «Снять» on {slot}", state == "AtSea" and at_sea == "false" and open_at_sea == "true",
               f"state {state}, «Снять»: {at_sea}, window open: {open_at_sea}")
         while time.monotonic() < deadline and s.client(PHASE).strip() != "ready":
             time.sleep(2)
@@ -149,18 +110,18 @@ def main():
         worn0, held0, state0, _ = s.client(STATE).split("|")
         back = s.client(HAS_UNEQUIP % a_row).strip()
         open_back = s.client(WINDOW_OPEN).strip()
-        check(f"{a} back with its cargo: «Снять» on {slot} without a sync",
+        checks.check(f"{a} back with its cargo: «Снять» on {slot} without a sync",
               state0 == "Ready" and back == "true" and open_back == "true",
               f"state {state0}, «Снять»: {back}, window open all along: {open_back}")
         press(s, a_row, "Unequip")
         time.sleep(2)
         worn1, held1, state1, refused = s.client(STATE).split("|")
-        check(f"«Снять» on {a} back with its cargo", worn1 == "empty" and int(held1) == int(held0) + 1 and state1 == "Ready",
+        checks.check(f"«Снять» on {a} back with its cargo", worn1 == "empty" and int(held1) == int(held0) + 1 and state1 == "Ready",
               f"slot {worn0} -> {worn1}; hold {held0} -> {held1}; state {state1}; refusals: {refused or 'none'}")
         press(s, f"Hold_{item}_{variant}", "Equip")
         time.sleep(2)
         worn2, held2, state2, refused = s.client(STATE).split("|")
-        check(f"«Надеть» puts it back on {a}", worn2 == item and int(held2) == int(held0),
+        checks.check(f"«Надеть» puts it back on {a}", worn2 == item and int(held2) == int(held0),
               f"slot {worn1} -> {worn2}; hold {held1} -> {held2}; state {state2}; refusals: {refused or 'none'}")
         # A replacement of the occupied slot while A is back with its cargo:
         # a stronger copy of the same kind (Studio-only Dev_GrantItem), sent
@@ -168,32 +129,26 @@ def main():
         # Sent directly, not by the hold row's «Надеть»: that one may pick an
         # empty slot elsewhere; the offer itself is unequip.spec's test.
         if item not in STRONGER:
-            rows.append(f"| a replacement on {a} back with its cargo | no stronger copy listed for {item} | info |")
+            checks.info(f"a replacement on {a} back with its cargo", f"no stronger copy listed for {item}")
         else:
             print(s.client(REPLACE % {"item": STRONGER[item], "slot": slot}))
             time.sleep(2.5)
             worn3, held3, state3, refused = s.client(STATE).split("|")
-            check(f"a replacement on {a} back with its cargo", worn3 == STRONGER[item]
+            checks.check(f"a replacement on {a} back with its cargo", worn3 == STRONGER[item]
                   and int(held3) == int(held0) + 1 and state3 == "Ready" and not refused,
                   f"slot {worn2} -> {worn3}; {item} in the hold {held2} -> {held3}; state {state3}; "
                   f"refusals: {refused or 'none'}")
-        click(s, "LocalPlayer.PlayerGui.Hud.Menu.Inventory")
+        s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
         time.sleep(1)
-        click(s, "LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
+        s.click("LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
         time.sleep(1.5)
         card = s.client(SHIPYARD).strip()
         if card == "none":
-            rows.append(f"| the shipyard's rebuild card | no rebuild on sale on this profile | info |")
+            checks.info("the shipyard's rebuild card", f"no rebuild on sale on this profile")
         else:
-            check("the rebuild card isn't blocked by «в рейсе» while a ship is back", "в рейсе" not in card, card)
+            checks.check("the rebuild card isn't blocked by «в рейсе» while a ship is back", "в рейсе" not in card, card)
         s.client("shared.ppDock.stop = true; return 'stopped'")
-        print("| Check | Detail | OK |")
-        print("| --- | --- | --- |")
-        print("\n".join(rows))
-        print()
-        print("PASS" if failures == 0 else f"FAIL ({failures})")
-    finally:
-        s.close()
+        checks.report()
 
 
 if __name__ == "__main__":

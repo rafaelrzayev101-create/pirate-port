@@ -14,9 +14,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, script, arg, flag  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 BUY = "LocalPlayer.PlayerGui.Windows.Shipyard.Content.Rebuild.Buy"
 READY = 'local pp = shared.ppButton; return (pp and pp.ready) and "ready" or "-"'
 CARD_OPEN = 'return tostring(game:GetService("Players").LocalPlayer.PlayerGui.Overlay.EggWindow.Visible)'
@@ -46,21 +45,15 @@ return table.concat(lines, "\\n")
 """
 
 
-def arg(name, default):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
-
-
 def main():
     minutes = float(arg("--minutes", "8"))
-    s = Session()
-    try:
+    with Session(on_exit="leave") as s:
         s.wait_studio()
         if not s.playing():
             s.start_play()
             time.sleep(5)
-        if "--resume" not in sys.argv:
-            with open(os.path.join(HERE, "rebuild_button.lua"), encoding="utf-8") as f:
-                print(s.client(f.read()))
+        if not flag("--resume"):
+            print(s.client(script("rebuild_button.lua")))
         deadline = time.monotonic() + minutes * 60
         while time.monotonic() < deadline and s.client(READY).strip() != "ready":
             time.sleep(5)
@@ -69,31 +62,23 @@ def main():
         for _ in range(5):
             if s.client(CARD_OPEN).strip() != "true":
                 break
-            s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Overlay.EggWindow.Content.Card.Ok"},
-                {"action": "mouseButtonClick", "mouse_button": "left"},
-            ]})
+            s.press_egg_ok()
             time.sleep(1.5)
         # The menu button toggles the window: press it only when it is shut.
         if s.client(WINDOW_OPEN).strip() != "true":
-            s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-                {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Menu.Shipyard"},
-                {"action": "mouseButtonClick", "mouse_button": "left"},
-            ]})
+            s.click("LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
             time.sleep(1.5)
         # The list is short in a small Studio window: scroll the rebuild row
         # into view first, as a player would, or the press lands off it.
         print(s.client(SCROLL))
         time.sleep(0.5)
-        s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
+        s.mouse([
             {"action": "moveTo", "instance_path": BUY},
             {"action": "mouseButtonClick", "mouse_button": "left"},
             {"action": "mouseButtonClick", "mouse_button": "left"},
-        ]})
+        ])
         time.sleep(4)
         print(s.client(REPORT))
-    finally:
-        s.close()
 
 
 if __name__ == "__main__":

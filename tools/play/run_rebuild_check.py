@@ -14,9 +14,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
+from mcp_session import Session, script, arg  # noqa: E402
 
-HERE = os.path.dirname(__file__)
 
 POLL = 'local pp = shared.ppRebuild; return (pp and pp.done) and "done" or (pp and pp.phase or "-")'
 REPORT = """
@@ -51,27 +50,13 @@ return table.concat(out, "\\n")
 """
 
 
-def arg(name, default):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
-
-
 def main():
     minutes = float(arg("--minutes", "16"))
-    s = Session()
-    try:
-        s.wait_studio()
-        if s.playing():
-            s.stop_play()
-            time.sleep(10)
-        s.start_play()
-        time.sleep(5)
-        s.call("user_mouse_input", {"datamodel_type": "Client", "actions": [
-            {"action": "moveTo", "instance_path": "LocalPlayer.PlayerGui.Hud.Menu.Shipyard"},
-            {"action": "mouseButtonClick", "mouse_button": "left"},
-        ]})
+    with Session() as s:
+        s.restart(stop_settle=10, start_settle=5, claim_away=False)
+        s.click("LocalPlayer.PlayerGui.Hud.Menu.Shipyard")
         time.sleep(1.5)
-        with open(os.path.join(HERE, "rebuild_check.lua"), encoding="utf-8") as f:
-            print(s.client(f.read()))
+        print(s.client(script("rebuild_check.lua")))
         deadline = time.monotonic() + minutes * 60
         state = ""
         while time.monotonic() < deadline:
@@ -86,22 +71,10 @@ def main():
         # Studio needs a moment after a long Play: a Play started too soon
         # once left it stuck on "Start play hasn't finished yet".
         time.sleep(10)
-        try:
-            s.start_play()
-        except Exception as error:  # Studio sometimes answers late after a long Play
-            print("start_play failed once:", error)
-            time.sleep(10)
-            if not s.playing():
-                s.start_play()
+        s.start_play_retry()
         time.sleep(8)
         print("== after rejoin (server)")
-        print(s.call("execute_luau", {"datamodel_type": "Server", "code": AFTER_REJOIN}))
-    finally:
-        try:
-            if s.playing():
-                s.stop_play()
-        finally:
-            s.close()
+        print(s.server(AFTER_REJOIN))
 
 
 if __name__ == "__main__":

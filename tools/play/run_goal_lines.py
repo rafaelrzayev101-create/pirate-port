@@ -6,31 +6,16 @@ allowed tools (mcp_session.ALLOWED).
 """
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session  # noqa: E402
-
-HERE = os.path.dirname(__file__)
+from mcp_session import Session, script  # noqa: E402
 
 
 def main():
-    session = Session()
-    started = False
-    try:
+    with Session(on_exit="stop_if_started") as session:
         session.wait_studio()
-        if not session.playing():
-            session.start_play()
-            started = True
-        time.sleep(4)
-        with open(os.path.join(HERE, "goal_lines.lua"), encoding="utf-8") as f:
-            print(session.client(f.read()))
-    finally:
-        try:
-            if started:
-                session.stop_play()
-        finally:
-            session.close()
+        session.ensure_play(settle=4)
+        print(session.client(script("goal_lines.lua")))
 
 
 if __name__ == "__main__":
