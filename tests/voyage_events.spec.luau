@@ -139,4 +139,46 @@ t:test("hintFor: chest for any chest, mutation for golden and rainbow, nothing o
 	end
 end)
 
+-- Stage 4 plan, commit S1's table: a storm multiplies every outcome but
+-- "nothing" by 3 (SPEC_SYSTEMS §8), on top of the aurora's x2 to the
+-- mutations; "nothing" takes the difference.
+t:test("a storm x3, alone and with the aurora: the plan's table", function()
+	local expected = {
+		storm = {
+			nothing = 0.700,
+			wooden_chest = 0.150,
+			silver_chest = 0.060,
+			gold_chest = 0.018,
+			cursed_chest = 0.003,
+			golden_mutation = 0.057,
+			rainbow_mutation = 0.012,
+		},
+		stormAurora = {
+			nothing = 0.631,
+			wooden_chest = 0.150,
+			silver_chest = 0.060,
+			gold_chest = 0.018,
+			cursed_chest = 0.003,
+			golden_mutation = 0.114,
+			rainbow_mutation = 0.024,
+		},
+	}
+	local got = {
+		storm = VoyageEvents.chances(config, 1, 3),
+		stormAurora = VoyageEvents.chances(config, 2, 3),
+	}
+	for case, want in expected do
+		local total = 0
+		for _, outcome in VoyageEvents.OUTCOMES do
+			Testkit.expectClose(got[case][outcome], want[outcome], 1e-9, `{case} {outcome}`)
+			total += got[case][outcome]
+		end
+		Testkit.expectClose(total, 1, 1e-9, `{case} sums to 1`)
+	end
+	-- No storm: the very table of the config (the reference's draws stay
+	-- the same).
+	Testkit.expectEqual(VoyageEvents.chances(config, 1, 1), config.voyage.eventChances)
+	Testkit.expectEqual(VoyageEvents.chances(config), config.voyage.eventChances)
+end)
+
 return t

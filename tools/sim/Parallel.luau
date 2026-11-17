@@ -45,6 +45,9 @@ local MODULES: { [string]: () -> any } = {
 	CatalogCaps = function()
 		return require("./CatalogCaps")
 	end,
+	ServerEvents = function()
+		return require("./ServerEvents")
+	end,
 }
 
 local function cores(): number

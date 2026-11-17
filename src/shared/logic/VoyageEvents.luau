@@ -61,12 +61,14 @@ function VoyageEvents.rollOutcome(chances: { [string]: number }, roll: number): 
 end
 
 -- The departure chances with the mutation chances x `mutationMult` (the
--- aurora boost, a first-entry event): "nothing" takes the difference, as
--- the storm's change does (SPEC_SYSTEMS §8).
-function VoyageEvents.chances(config, mutationMult: number?): { [string]: number }
+-- aurora boost, a first-entry event) and then every outcome but "nothing"
+-- x `eventMult` (a storm, SPEC_SYSTEMS §8): "nothing" takes the
+-- difference.
+function VoyageEvents.chances(config, mutationMult: number?, eventMult: number?): { [string]: number }
 	local base = config.voyage.eventChances
 	local mult = mutationMult or 1
-	if mult == 1 then
+	local storm = eventMult or 1
+	if mult == 1 and storm == 1 then
 		return base
 	end
 	local chances = table.clone(base)
@@ -74,7 +76,15 @@ function VoyageEvents.chances(config, mutationMult: number?): { [string]: number
 		chances.nothing -= base[outcome] * (mult - 1)
 		chances[outcome] = base[outcome] * mult
 	end
-	assert(chances.nothing >= 0, "mutation multiplier leaves no room for nothing")
+	if storm ~= 1 then
+		for outcome, chance in chances do
+			if outcome ~= "nothing" then
+				chances.nothing -= chance * (storm - 1)
+				chances[outcome] = chance * storm
+			end
+		end
+	end
+	assert(chances.nothing >= 0, "the event multipliers leave no room for nothing")
 	return chances
 end
 
@@ -84,12 +94,18 @@ end
 -- (chestPity >= guaranteeAfter - 1), and only replaces a roll that came
 -- out below silver -- a natural gold or cursed chest on the same voyage is
 -- kept, never downgraded.
-function VoyageEvents.roll(rng: RNGLike, chestPity: number, config, mutationMult: number?): EventResult
+function VoyageEvents.roll(
+	rng: RNGLike,
+	chestPity: number,
+	config,
+	mutationMult: number?,
+	eventMult: number?
+): EventResult
 	assert(chestPity >= 0, "chestPity must be non-negative")
 	local guaranteeAfter = config.voyage.chestGuaranteeAfter
 
 	local roll = rng:NextNumber()
-	local outcome = VoyageEvents.rollOutcome(VoyageEvents.chances(config, mutationMult), roll)
+	local outcome = VoyageEvents.rollOutcome(VoyageEvents.chances(config, mutationMult, eventMult), roll)
 
 	local pityTriggered = chestPity >= guaranteeAfter - 1
 	if pityTriggered and not VoyageEvents.isSilverOrBetterChest(outcome) then

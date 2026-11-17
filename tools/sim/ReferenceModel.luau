@@ -116,6 +116,13 @@ export type Options = {
 	items: { [string]: any }?, -- item definitions (tests); default src/shared/data/items
 	eggs: { [string]: any }?, -- egg definitions (tests); default src/shared/data/eggs
 	maxMinutes: number?, -- a trajectory stops after this much play
+	-- The server's events (stage 4 plan, the early estimate; all off by
+	-- default): storms, barrels, the market event and the friends' bonus,
+	-- each from 10:00 of play as the plan's reading 2 has it, and `crowd`
+	-- players in step on every shared market (each sale of crowd x the
+	-- cargo, a share of 1 / crowd of its revenue). Their draws come from a
+	-- generator of their own; only a barrel's egg opens from the main one.
+	server: ServerOptions?,
 	-- When given (one trial), "sell <sea> <t>", "rebuild <class> <t>" and
 	-- "depart <sea> <t>" in order, for the test of the claim -> sell ->
 	-- rebuild -> send order.
@@ -124,6 +131,14 @@ export type Options = {
 	trials: number,
 	lastSea: number,
 	cfg: any,
+}
+
+export type ServerOptions = {
+	storms: { everyMin: number, everyMax: number, duration: number, eventMult: number, goalMinutes: number }?,
+	barrels: { everyMin: number, everyMax: number, coinsMinM: number, coinsMaxM: number, eggChance: number }?,
+	marketEvent: { every: number, duration: number, mult: number }?,
+	friendsMult: number?,
+	crowd: number?,
 }
 
 export type Row = {
@@ -615,7 +630,78 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		eggsBought = {},
 		spend = {},
 		itemShareAtGate = {},
+		-- The server's events (opts.server): coins of barrels and of the
+		-- market event by sea, barrels' eggs, departures in a storm, and
+		-- each storm window after 10:00: { start, sea, sales, goal } (the
+		-- goal for this player alone: goalMinutes x M of the furthest sea);
+		-- the play time of the first barrel taken (nil if none).
+		barrelValue = {},
+		barrelEggs = 0,
+		firstBarrelAt = nil :: number?,
+		marketEventValue = {},
+		stormDepartures = 0,
+		stormDepartureTimes = {},
+		stormWindows = {},
 	}
+
+	local server = opts.server or {}
+	local quietUntil = cfg.ftue.quietEvents.untilSeconds
+	local serverRng = ReferenceModel.makeLcg(trialSeed * 104729 + 7)
+	local function uniform(a: number, b: number): number
+		return a + (b - a) * serverRng:NextNumber()
+	end
+	-- Storms by the server's clock, start to start (GAME_DESIGN §7), the
+	-- server's phase random against the player's join.
+	local storms = server.storms
+	local stormStart, nextStorm = -math.huge, if storms then uniform(0, storms.everyMax) * 60 else math.huge
+	local stormWindow: any = nil
+	local function inStorm(): boolean
+		if storms == nil then
+			return false
+		end
+		while nextStorm <= t do
+			stormStart = nextStorm
+			nextStorm = stormStart + uniform(storms.everyMin, storms.everyMax) * 60
+			stormWindow = nil
+			if stormStart >= quietUntil then
+				local m = data.seaUnlocked
+				stormWindow = {
+					start = stormStart,
+					sea = m,
+					sales = 0,
+					goal = storms.goalMinutes * Economy.incomePerMinute(m, cfg),
+				}
+				table.insert(result.stormWindows, stormWindow)
+			end
+		end
+		return t < stormStart + storms.duration * 60 and t >= quietUntil
+	end
+	-- The market event: every `every` minutes a shared resource of an open
+	-- sea x `mult` for `duration` minutes (SPEC_SYSTEMS §7).
+	local market = server.marketEvent
+	local eventStart, nextEvent = -math.huge, if market then uniform(0, market.every) * 60 else math.huge
+	local eventSea: number? = nil
+	local function marketEventMult(seaId: number): number
+		if market == nil then
+			return 1
+		end
+		while nextEvent <= t do
+			eventStart = nextEvent
+			nextEvent += market.every * 60
+			local candidates = {}
+			for n = 1, data.seaUnlocked do
+				if cfg.seas[n].marketScope == "server" then
+					table.insert(candidates, n)
+				end
+			end
+			eventSea = if #candidates > 0 then candidates[math.floor(serverRng:NextNumber() * #candidates) + 1] else nil
+		end
+		local on = eventSea == seaId and t < eventStart + market.duration * 60 and t >= quietUntil
+		return if on then market.mult else 1
+	end
+	local crowd = server.crowd or 1
+	local barrels = server.barrels
+	local nextBarrel = if barrels then uniform(barrels.everyMin, barrels.everyMax) else math.huge
 
 	local function supplyNow(seaId: number): number
 		local at = lastSaleAt[seaId]
@@ -813,8 +899,14 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			local V = Ships.cargoUnits(data, ship, sea, cfg, itemDefs) * cfg.seas[sea].baseValue
 			result.auroraExpected += (mutationMult - 1) * perValue * V
 		end
+		local eventMult = 1
+		if events and inStorm() then
+			eventMult = (storms :: any).eventMult
+			result.stormDepartures += 1
+			table.insert(result.stormDepartureTimes, t)
+		end
 		if events then
-			local rolled = VoyageEvents.roll(rng, chestPity, cfg, mutationMult)
+			local rolled = VoyageEvents.roll(rng, chestPity, cfg, mutationMult, eventMult)
 			chestPity = rolled.chestPityNext
 			event = rolled.outcome
 		end
@@ -891,13 +983,29 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		note(`sell {s}`)
 		S[s] = supplyNow(s)
 		lastSaleAt[s] = t
-		local revenue, newS = Market.sell(S[s], sale.qty, cfg.seas[s].baseValue, K)
+		local crowded = crowd > 1 and cfg.seas[s].marketScope == "server"
+		local revenue, newS =
+			Market.sell(S[s], if crowded then sale.qty * crowd else sale.qty, cfg.seas[s].baseValue, K)
+		if crowded then
+			revenue /= crowd
+		end
 		S[s] = newS
 		local plain = revenue * sale.mult
 		local boost = saleBoost()
 		revenue = plain * boost
-		coins += revenue
 		local m = data.seaUnlocked
+		local eventMult = marketEventMult(s)
+		if eventMult > 1 then
+			result.marketEventValue[m] = (result.marketEventValue[m] or 0) + revenue * (eventMult - 1)
+			revenue *= eventMult
+		end
+		if server.friendsMult ~= nil and t >= quietUntil then
+			revenue *= server.friendsMult
+		end
+		if inStorm() and stormWindow ~= nil then
+			stormWindow.sales += revenue
+		end
+		coins += revenue
 		result.income[m] = (result.income[m] or 0) + revenue
 		-- The gift chest's boost part: over what the sale gets without it.
 		local giftPart = plain * (boost - saleBoost(false))
@@ -1651,7 +1759,30 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			saleAt = math.min(saleAt, sale.at)
 		end
 		local giftAt = giftDueAt(nextGift)
-		if giftAt <= saleAt and giftAt <= nextAt then
+		if nextBarrel < math.min(giftAt, saleAt, nextAt) then
+			-- A barrel (SPEC_SYSTEMS §8): this player alone takes every one.
+			t = nextBarrel
+			data.stats.playSeconds = t
+			nextBarrel = t + uniform((barrels :: any).everyMin, (barrels :: any).everyMax)
+			if t >= quietUntil then
+				local b = barrels :: any
+				local m = data.seaUnlocked
+				result.firstBarrelAt = result.firstBarrelAt or t
+				if serverRng:NextNumber() < b.eggChance then
+					result.barrelEggs += 1
+					openEggs(Rewards.eggIdFor(m, "basic", eggDefs), 1)
+				else
+					local value = uniform(b.coinsMinM, b.coinsMaxM) * Economy.incomePerMinute(m, cfg)
+					coins += value
+					result.barrelValue[m] = (result.barrelValue[m] or 0) + value
+					result.income[m] = (result.income[m] or 0) + value
+				end
+				sellDue()
+				fightBossesNow()
+				checkGate()
+				tryPurchases(nil)
+			end
+		elseif giftAt <= saleAt and giftAt <= nextAt then
 			t = math.max(t, giftAt)
 			data.stats.playSeconds = t
 			grantGift()
@@ -1795,6 +1926,13 @@ function ReferenceModel.run(opts: Options): {
 			eggsBought = result.eggsBought,
 			spend = result.spend,
 			itemShareAtGate = result.itemShareAtGate,
+			barrelValue = result.barrelValue,
+			barrelEggs = result.barrelEggs,
+			marketEventValue = result.marketEventValue,
+			stormDepartures = result.stormDepartures,
+			stormWindows = result.stormWindows,
+			firstBarrelAt = result.firstBarrelAt,
+			stormDepartureTimes = result.stormDepartureTimes,
 		})
 		table.insert(caravanCoins, result.caravanCoins)
 		table.insert(auroraExpected, result.auroraExpected)
