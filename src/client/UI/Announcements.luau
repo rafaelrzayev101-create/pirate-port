@@ -5,7 +5,9 @@
 -- player's «Без объявлений в чате» (settings.noChatAnnouncements) -- and a
 -- short banner in the toast zone for 4 s. In Studio the last chat line
 -- sent is kept on the Hud ScreenGui's attribute LastChat for the Play
--- checks (not with the chat off).
+-- checks (not with the chat off). The chat's line reads rich text, so the
+-- name is escaped there (RichText; stage 4 plan, reading 8); the banner's
+-- label shows it as it is.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +18,7 @@ local Strings = require(Shared.data.strings)
 local State = require(script.Parent.Parent.State)
 local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
+local RichText = require(script.Parent.RichText)
 
 local Announcements = {}
 
@@ -44,7 +47,9 @@ function Announcements.show(kind: string, playerName: string, data: { [string]: 
 	if kind == "catalog_master" and type(data) == "table" and type(data.seaId) == "number" then
 		local seaId = data.seaId
 		local name = tostring(playerName)
-		toChat(string.format(Strings.announce.masterChat, name, Strings.catalog.seaGenitive[seaId] or ""))
+		toChat(
+			string.format(Strings.announce.masterChat, RichText.escape(name), Strings.catalog.seaGenitive[seaId] or "")
+		)
 		Juice.toast(string.format(Strings.announce.masterBanner, name, Strings.seaNames[seaId] or ""), BANNER_SECONDS)
 	end
 end
