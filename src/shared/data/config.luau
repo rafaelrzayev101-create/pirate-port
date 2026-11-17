@@ -18,6 +18,18 @@ config.market = {
 	trendDeadZone = 0.01,
 }
 
+-- The server's storms (SPEC_SYSTEMS §8; stage 4 plan, S1): the next one
+-- starts uniform(everyMinMinutes, everyMaxMinutes) after the previous
+-- one's start (GAME_DESIGN §7), lasts durationMinutes, multiplies the
+-- chances of every voyage event but "nothing" by eventMult. A player's
+-- storms come from 10:00 of play (owner, 2026-11-17).
+config.storms = {
+	everyMinMinutes = 15,
+	everyMaxMinutes = 20,
+	durationMinutes = 5,
+	eventMult = 3,
+}
+
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);
 -- eggPrice(n, basic) = income(n) * (simpleEggEffortSeconds / 60) -- a
 -- simple egg costs 20 seconds of reference income. Used by Economy.luau.

@@ -27,7 +27,8 @@ Remotes.SCHEMAS = RemoteSchemas
 
 -- Server -> client (SPEC_SYSTEMS §9: no checks -- the server never listens
 -- to them). Announce(kind, playerName, data): a server's announcement
--- (commit J: "catalog_master", { seaId }; stage 4: "find").
+-- (commit J: "catalog_master", { seaId }; stage 4: "storm", { secondsLeft },
+-- and "find").
 Remotes.SERVER_TO_CLIENT = { "State_Sync", "Announce" }
 
 local events: { [string]: RemoteEvent } = {}

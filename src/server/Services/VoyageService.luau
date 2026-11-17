@@ -14,6 +14,7 @@ local items = require(Shared.data.items)
 local Remotes = require(script.Parent.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local RewardService = require(script.Parent.RewardService)
+local StormService = require(script.Parent.StormService)
 local PlotService = require(script.Parent.Parent.World.PlotService)
 
 local VoyageService = {}
@@ -63,10 +64,16 @@ local function announceSent(player: Player, shipId: string, result, plotSynced: 
 	end
 end
 
+-- The Studio test event set for the player's next departure, or nil.
+function VoyageService.forcedEvent(player: Player): string?
+	return forcedEvents[player]
+end
+
 local function send(player: Player, shipId: string): (boolean, string?, boolean?)
 	local ok, result, invalid = PlayerData.update(player, function(data)
 		-- A Studio test event wins; otherwise the quiet first minutes.
-		return Departures.sendWithRules(data, shipId, os.time(), rng, config, items, forcedEvents[player])
+		local eventMult = StormService.eventMult()
+		return Departures.sendWithRules(data, shipId, os.time(), rng, config, items, forcedEvents[player], eventMult)
 	end)
 	if ok == nil then
 		return false, "not_loaded"
@@ -88,7 +95,9 @@ local function claim(player: Player, shipId: string): (boolean, string?, boolean
 		if claimed then
 			-- A ship with an engine leaves again once unloaded (owner's
 			-- answer 16; Departures.afterClaim), in this same update.
-			local sent, departed = Departures.afterClaim(data, shipId, now, rng, config, items, forcedEvents[player])
+			local eventMult = StormService.eventMult()
+			local sent, departed =
+				Departures.afterClaim(data, shipId, now, rng, config, items, forcedEvents[player], eventMult)
 			if sent then
 				detail.autoSent = departed
 			end
@@ -145,7 +154,7 @@ function VoyageService.init()
 	-- As the player leaves, before the profile is saved: boats standing at
 	-- their docks go out once, and the leave time is kept (Departures).
 	PlayerData.beforeRelease(function(_player, data)
-		Departures.beforeRelease(data, os.time(), rng, config, items)
+		Departures.beforeRelease(data, os.time(), rng, config, items, StormService.eventMult())
 	end)
 end
 

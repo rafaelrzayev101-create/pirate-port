@@ -306,6 +306,8 @@ strings.catalog = {
 strings.announce = {
 	masterChat = "%s получает радужную носовую фигуру: мастер коллекции %s на 100%%!",
 	masterBanner = "%s — мастер коллекции: %s!",
+	-- A server storm (stage 4 plan, S1): the multiplier and the time left.
+	stormBanner = "Шторм! Сундуки и мутации в рейсах ×%d — ещё %s",
 }
 
 -- The tavern (stage 3 plan, commit 5.4).

@@ -71,8 +71,9 @@ end
 
 -- Whether the ship wears an engine (seas 7+, stage 3 plan, part 5): it
 -- leaves again by itself once a claim has unloaded it (owner's answer 16,
--- Departures.afterClaim), and on stage 4 its speed won't depend on the
--- wind and storms.
+-- Departures.afterClaim); its speed doesn't depend on the wind -- the
+-- wind comes on stage 5 ("Попутный ветер"); a storm (stage 4) changes no
+-- ship's speed (stage 4 plan, reading 3).
 function Ships.hasEngine(ship, itemDefs: { [string]: ItemDef }): boolean
 	for _, equipped in ship.equipped do
 		local def = itemDefs[equipped.id]
@@ -230,7 +231,8 @@ end
 
 -- Departs `shipId` to its route sea (Ships.routeSea). `forcedEvent`
 -- (Studio test tool only) replaces the rolled outcome without touching
--- chest pity.
+-- chest pity. `eventMult` -- a storm's (Storms.eventMult; default 1)
+-- multiplies the rolled chances of every event but "nothing".
 function Ships.send(
 	data,
 	shipId: string,
@@ -238,7 +240,8 @@ function Ships.send(
 	rng: RNGLike,
 	cfg,
 	itemDefs: { [string]: ItemDef },
-	forcedEvent: string?
+	forcedEvent: string?,
+	eventMult: number?
 ): (boolean, any, boolean?)
 	local ship = data.ships[shipId]
 	if ship == nil then
@@ -260,7 +263,7 @@ function Ships.send(
 			mutationMult = aurora.mult
 			aurora.departuresLeft -= 1
 		end
-		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg, mutationMult)
+		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg, mutationMult, eventMult)
 		data.chestPity = rolled.chestPityNext
 		event = rolled.outcome
 	end

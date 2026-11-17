@@ -9,11 +9,14 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VoyageEvents = require(Shared.logic.VoyageEvents)
+local Departures = require(Shared.logic.Departures)
 local Items = require(Shared.logic.Items)
 local items = require(Shared.data.items)
+local config = require(Shared.data.config)
 local PlayerData = require(script.Parent.PlayerData)
 local VoyageService = require(script.Parent.VoyageService)
 local MarketService = require(script.Parent.MarketService)
+local StormService = require(script.Parent.StormService)
 
 local DevService = {}
 
@@ -106,6 +109,48 @@ function DevService.init()
 		end
 		MarketService.setSupply(resourceId, MarketService.supply(resourceId) + units)
 		print(`[Dev] market sale: {units} {resourceId}`)
+	end)
+
+	-- A server event now (stage 4 plan, S1): "storm" starts a storm.
+	remote(folder, "Dev_ForceServerEvent", function(_player, kind)
+		if kind == "storm" then
+			StormService.forceStorm()
+		end
+	end)
+
+	-- The player's play time (stage 4 plan, S1): a Play check puts a
+	-- profile before or past 10:00 of play and back, without resetting it.
+	remote(folder, "Dev_SetPlaySeconds", function(player, seconds)
+		if typeof(seconds) ~= "number" or seconds ~= seconds or seconds < 0 or seconds > 1e7 or seconds % 1 ~= 0 then
+			return
+		end
+		PlayerData.update(player, function(data)
+			data.stats.playSeconds = seconds
+			return true
+		end)
+		print(`[Dev] play seconds of {player.Name}: {seconds}`)
+	end)
+
+	-- What a departure of this player would get now (stage 4 plan, S1),
+	-- by the departure's own rules (Departures.chancesNow): a set outcome
+	-- (a test event, the quiet first minutes) or the chances it rolls with
+	-- the storm's multiplier and the aurora's; printed for the Play check.
+	remote(folder, "Dev_PrintChances", function(player)
+		local data = PlayerData.get(player)
+		if data == nil then
+			return
+		end
+		local eventMult = StormService.eventMult()
+		local forced, chances = Departures.chancesNow(data, config, eventMult, VoyageService.forcedEvent(player))
+		if forced ~= nil then
+			print(`[Dev] chances of {player.Name}: storm x{eventMult} forced {forced}`)
+			return
+		end
+		local parts = {}
+		for _, outcome in VoyageEvents.OUTCOMES do
+			table.insert(parts, string.format("%s=%.4f", outcome, (chances :: any)[outcome]))
+		end
+		print(`[Dev] chances of {player.Name}: storm x{eventMult} {table.concat(parts, " ")}`)
 	end)
 
 	-- Coins for Play checks that open many eggs (auto-sell, stage 3 part 4).

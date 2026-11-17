@@ -81,4 +81,20 @@ t:test("a run stopped at an earlier sea: the same trajectories up to its gate", 
 	end
 end)
 
+t:test("the departure waits for the storm: only from 10:00, and more departures in storms", function()
+	local plain = run("storm")
+	local waiting = run("stormWait")
+	local waits, plainStorm, waitStorm = 0, 0, 0
+	for index, trajectory in waiting.trajectories do
+		waits += trajectory.stormWaits
+		waitStorm += trajectory.stormDepartures
+		plainStorm += plain.trajectories[index].stormDepartures
+		for _, at in trajectory.stormDepartureTimes do
+			Testkit.expectTrue(at >= QUIET, `a stormed departure at {at}`)
+		end
+	end
+	Testkit.expectTrue(waits > 0, "some departures waited")
+	Testkit.expectTrue(waitStorm > plainStorm, `{waitStorm} departures in storms, {plainStorm} without waiting`)
+end)
+
 return t

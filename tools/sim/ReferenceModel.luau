@@ -134,7 +134,18 @@ export type Options = {
 }
 
 export type ServerOptions = {
-	storms: { everyMin: number, everyMax: number, duration: number, eventMult: number, goalMinutes: number }?,
+	-- waitShare: a ship that would leave outside a storm waits for the
+	-- next one if it starts within waitShare x its voyage (stage 4 plan,
+	-- S1: "the departure waits for the storm" -- knowing the next storm's
+	-- start, an upper bound of what waiting wins).
+	storms: {
+		everyMin: number,
+		everyMax: number,
+		duration: number,
+		eventMult: number,
+		goalMinutes: number,
+		waitShare: number?,
+	}?,
 	barrels: { everyMin: number, everyMax: number, coinsMinM: number, coinsMaxM: number, eggChance: number }?,
 	marketEvent: { every: number, duration: number, mult: number }?,
 	friendsMult: number?,
@@ -641,6 +652,8 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		marketEventValue = {},
 		stormDepartures = 0,
 		stormDepartureTimes = {},
+		stormWaits = 0,
+		stormWaitSeconds = 0,
 		stormWindows = {},
 	}
 
@@ -899,26 +912,38 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			local V = Ships.cargoUnits(data, ship, sea, cfg, itemDefs) * cfg.seas[sea].baseValue
 			result.auroraExpected += (mutationMult - 1) * perValue * V
 		end
+		local duration = Ships.duration(data, ship, sea, cfg, itemDefs)
 		local eventMult = 1
-		if events and inStorm() then
-			eventMult = (storms :: any).eventMult
-			result.stormDepartures += 1
-			table.insert(result.stormDepartureTimes, t)
+		local departAt = t
+		if events and storms ~= nil then
+			local storming = inStorm()
+			local waitShare = storms.waitShare
+			if not storming and waitShare ~= nil and t >= quietUntil and nextStorm - t < waitShare * duration then
+				-- Waits at the dock for the next storm and leaves in it.
+				departAt = nextStorm
+				result.stormWaits += 1
+				result.stormWaitSeconds += nextStorm - t
+				storming = true
+			end
+			if storming then
+				eventMult = storms.eventMult
+				result.stormDepartures += 1
+				table.insert(result.stormDepartureTimes, departAt)
+			end
 		end
 		if events then
 			local rolled = VoyageEvents.roll(rng, chestPity, cfg, mutationMult, eventMult)
 			chestPity = rolled.chestPityNext
 			event = rolled.outcome
 		end
-		local duration = Ships.duration(data, ship, sea, cfg, itemDefs)
 		-- departedAt and duration as the game's voyage has them, so
 		-- Ships.state / Ships.atDock read the reference's ships too.
 		ship.voyage = {
 			sea = sea,
-			departedAt = t,
+			departedAt = departAt,
 			cargo = Ships.cargoUnits(data, ship, sea, cfg, itemDefs),
 			duration = duration,
-			returnAt = t + duration,
+			returnAt = departAt + duration,
 			event = event,
 		}
 		-- The fleet's return of this sea's resource: every ship sailing
@@ -1933,6 +1958,8 @@ function ReferenceModel.run(opts: Options): {
 			stormWindows = result.stormWindows,
 			firstBarrelAt = result.firstBarrelAt,
 			stormDepartureTimes = result.stormDepartureTimes,
+			stormWaits = result.stormWaits,
+			stormWaitSeconds = result.stormWaitSeconds,
 		})
 		table.insert(caravanCoins, result.caravanCoins)
 		table.insert(auroraExpected, result.auroraExpected)

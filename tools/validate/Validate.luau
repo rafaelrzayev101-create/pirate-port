@@ -808,6 +808,62 @@ function Validate.run(): { string }
 		end
 	end
 
+	-- The server's storms (stage 4 plan, S1; SPEC_SYSTEMS §8): positive
+	-- minutes, min <= max, a storm shorter than the shortest interval (no
+	-- two at once), a multiplier of at least 1 -- and the worst product of
+	-- the multipliers (a storm over the aurora) leaves "nothing" a chance
+	-- (VoyageEvents.chances asserts the same at every roll).
+	local storms = config.storms
+	if type(storms) ~= "table" then
+		problem("config.storms is missing")
+	else
+		for _, key in { "everyMinMinutes", "everyMaxMinutes", "durationMinutes", "eventMult" } do
+			local value = storms[key]
+			if type(value) ~= "number" or not (value > 0 and value < math.huge) then
+				problem(`storms.{key} must be a positive number`)
+			end
+		end
+		if
+			type(storms.everyMinMinutes) == "number"
+			and type(storms.everyMaxMinutes) == "number"
+			and type(storms.durationMinutes) == "number"
+		then
+			if storms.everyMinMinutes > storms.everyMaxMinutes then
+				problem("storms.everyMinMinutes must not exceed everyMaxMinutes")
+			end
+			if storms.durationMinutes >= storms.everyMinMinutes then
+				problem("storms.durationMinutes must be shorter than everyMinMinutes: two storms would overlap")
+			end
+		end
+		if type(storms.eventMult) == "number" then
+			-- Whole: the banner prints it with %d.
+			if storms.eventMult < 1 or storms.eventMult % 1 ~= 0 then
+				problem("storms.eventMult must be a whole number of at least 1")
+			end
+			local worstMutation = 1
+			for _, def in config.seaEvents do
+				local reward = def.reward
+				if reward ~= nil and reward.boost == "aurora" and type(reward.mult) == "number" then
+					worstMutation = math.max(worstMutation, reward.mult)
+				end
+			end
+			local chances = config.voyage.eventChances
+			local others = 0
+			for outcome, chance in chances do
+				if outcome == "golden_mutation" or outcome == "rainbow_mutation" then
+					others += chance * worstMutation
+				elseif outcome ~= "nothing" then
+					others += chance
+				end
+			end
+			if others * storms.eventMult > 1 then
+				problem(
+					`storms.eventMult {storms.eventMult} over the aurora x{worstMutation} leaves no chance for nothing ({others * storms.eventMult})`
+				)
+			end
+		end
+	end
+
 	-- The warehouse by the furthest sea (owner's answer 8; commit F): a
 	-- whole capacity for every sea, none under the base, none smaller than
 	-- the sea before (a gate never shrinks it), sea 10 as sea 9.

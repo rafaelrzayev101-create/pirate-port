@@ -1,4 +1,5 @@
--- The server's announcements (stage 3 plan, commit J; SPEC_SYSTEMS §8):
+-- The server's announcements (stage 3 plan, commit J; SPEC_SYSTEMS §8;
+-- from stage 4 also "storm", a banner with the time left):
 -- Announce(kind, playerName, data) from the server to everyone on it. For
 -- "catalog_master" (a rainbow figurehead: a section's «Мастер коллекции»
 -- at 100%) the full line in the chat as a system message -- unless the
@@ -15,6 +16,8 @@ local TextChatService = game:GetService("TextChatService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Strings = require(Shared.data.strings)
+local config = require(Shared.data.config)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local State = require(script.Parent.Parent.State)
 local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
@@ -44,6 +47,16 @@ local function toChat(text: string)
 end
 
 function Announcements.show(kind: string, playerName: string, data: { [string]: any })
+	if kind == "storm" and type(data) == "table" and type(data.secondsLeft) == "number" then
+		-- A server storm (stage 4 plan, S1): a banner only, with the time
+		-- left as the server counts it.
+		local secondsLeft = math.clamp(data.secondsLeft, 0, config.storms.durationMinutes * 60)
+		Juice.toast(
+			string.format(Strings.announce.stormBanner, config.storms.eventMult, NumberFormat.clock(secondsLeft)),
+			BANNER_SECONDS
+		)
+		return
+	end
 	if kind == "catalog_master" and type(data) == "table" and type(data.seaId) == "number" then
 		local seaId = data.seaId
 		local name = tostring(playerName)

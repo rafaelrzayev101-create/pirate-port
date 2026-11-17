@@ -23,8 +23,23 @@ local config = require("../../src/shared/data/config")
 
 local ServerEvents = {}
 
--- The numbers of SPEC_SYSTEMS §7-§8 and SPEC_ENGAGEMENT §4.
-local STORMS = { everyMin = 15, everyMax = 20, duration = 5, eventMult = 3, goalMinutes = 10 }
+-- The numbers of SPEC_SYSTEMS §7-§8 and SPEC_ENGAGEMENT §4; the storms'
+-- from config.storms (stage 4 plan, S1), the rest until their commits.
+local STORMS = {
+	everyMin = config.storms.everyMinMinutes,
+	everyMax = config.storms.everyMaxMinutes,
+	duration = config.storms.durationMinutes,
+	eventMult = config.storms.eventMult,
+	goalMinutes = 10,
+}
+-- "The departure waits for the storm" (plan, S1): with the storm's x3 a
+-- departure's events are worth about 0.855 V instead of 0.285 V, so
+-- waiting pays while the storm comes within 0.44 of the voyage (plan,
+-- open questions); the waiter knows the next storm's start -- an upper
+-- bound.
+local WAIT_SHARE = 0.44
+local STORM_WAIT = table.clone(STORMS)
+STORM_WAIT.waitShare = WAIT_SHARE
 local BARRELS = { everyMin = 20, everyMax = 30, coinsMinM = 0.03, coinsMaxM = 0.1, eggChance = 0.03 }
 local MARKET = { every = 60, duration = 20, mult = 2 }
 
@@ -43,6 +58,7 @@ ServerEvents.VARIANTS = {
 	"crowd8",
 	"crowd3solo",
 	"crowd8solo",
+	"stormWait",
 }
 local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	base = {},
@@ -58,6 +74,7 @@ local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	crowd8 = { crowd = 8 },
 	crowd3solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 3 },
 	crowd8solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 8 },
+	stormWait = { storms = STORM_WAIT },
 }
 ServerEvents.OPTIONS = OPTIONS
 
@@ -96,6 +113,8 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 	local income, barrel, market, sea1 = {}, {}, {}, {}
 	local seaMinutes, eggsBySea = {}, {}
 	local eggs, stormDepartures, windows = 0, 0, {}
+	local stormWaits, stormWaitSeconds = 0, 0
+	local earliestStormDeparture = math.huge
 	for _, trajectory in run.trajectories do
 		for sea = 1, ServerEvents.LAST_SEA do
 			income[sea] = (income[sea] or 0) + (trajectory.income[sea] or 0)
@@ -109,6 +128,11 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 		end
 		eggs += trajectory.barrelEggs
 		stormDepartures += trajectory.stormDepartures
+		stormWaits += trajectory.stormWaits
+		stormWaitSeconds += trajectory.stormWaitSeconds
+		for _, at in trajectory.stormDepartureTimes do
+			earliestStormDeparture = math.min(earliestStormDeparture, at)
+		end
 		for _, window in trajectory.stormWindows do
 			table.insert(windows, { window.sea, window.sales, window.goal })
 		end
@@ -121,6 +145,9 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 		market = market,
 		barrelEggs = eggs,
 		stormDepartures = stormDepartures,
+		stormWaits = stormWaits,
+		stormWaitSeconds = stormWaitSeconds,
+		earliestStormDeparture = earliestStormDeparture,
 		windows = windows,
 		sea1 = sea1,
 		seaMinutes = seaMinutes,
@@ -149,15 +176,132 @@ local function toGate(trajectories: { { [number]: number } }, gate: number): { n
 end
 
 -- RunAll's variants and their jobs for the pool (cost: seconds of a core,
--- as ReferencePlayer's jobs give theirs).
+-- as ReferencePlayer's jobs give theirs): the crowds (M1) and one player
+-- with the server's events, for information (S1 on; question 24).
 ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
+ServerEvents.EVENT_VARIANTS = { "storm", "stormWait" }
 
 function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
 	local list = {}
-	for _, name in ServerEvents.REPORT_VARIANTS do
-		table.insert(list, { module = "ServerEvents", key = `{name}|{trials}|{seed}`, cost = 60 })
+	for _, names in { ServerEvents.REPORT_VARIANTS, ServerEvents.EVENT_VARIANTS } do
+		for _, name in names do
+			table.insert(list, { module = "ServerEvents", key = `{name}|{trials}|{seed}`, cost = 60 })
+		end
 	end
 	return list
+end
+
+-- RunAll's section of one player with the server's events against run (b),
+-- for information: they don't enter the reference (plan, reading 1,
+-- question 24). Checks only that nothing of the server reaches a player
+-- before 10:00 of play: no departure in a storm before it, and every
+-- trajectory whose gate 2 comes before it has run (b)'s sea 1 minutes (a
+-- slow one still in sea 1 after 10:00 meets the storms there, rightly).
+function ServerEvents.eventsSection(results: { [string]: any }, reference: any, trials: number, seed: number)
+	local labels = { storm = "storms", stormWait = "storms, the departure waits" }
+	local lines = {
+		"## Server events, one player (information; SPEC_SYSTEMS §8)",
+		"",
+		`One reference player with the server's events from 10:00 of play (config.storms: every {config.storms.everyMinMinutes}-{config.storms.everyMaxMinutes} min start to start, {config.storms.durationMinutes} min, events x{config.storms.eventMult}), against run (b) on its seeds ({trials} trajectories from {seed}). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within {WAIT_SHARE} of its voyage, knowing when -- a ceiling for this waiting rule. Median minutes (p10-p90; against T(n) / against run (b)).`,
+		"",
+	}
+	local header = { "| Sea | T(n) | Run (b)" }
+	local rule = { "| --- | --- | ---" }
+	for _, name in ServerEvents.EVENT_VARIANTS do
+		table.insert(header, labels[name] or name)
+		table.insert(rule, "---")
+	end
+	table.insert(lines, table.concat(header, " | ") .. " |")
+	table.insert(lines, table.concat(rule, " | ") .. " |")
+	local baseRows = {}
+	for _, row in reference.rows do
+		baseRows[row.seaIndex] = row
+	end
+	for sea = 2, ServerEvents.LAST_SEA do
+		local row = baseRows[sea]
+		local cells = {
+			string.format(
+				"| %d | %.1f | %.2f (%.1f-%.1f; %+.1f%%)",
+				sea,
+				row.targetMinutes,
+				row.medianMinutes,
+				row.p10Minutes,
+				row.p90Minutes,
+				100 * (row.medianMinutes / row.targetMinutes - 1)
+			),
+		}
+		for _, name in ServerEvents.EVENT_VARIANTS do
+			local spread = results[`{name}|{trials}|{seed}`].seas[sea]
+			local median = spread.median
+			table.insert(
+				cells,
+				string.format(
+					"%.2f (%.1f-%.1f; %+.1f%% / %+.1f%%)",
+					median,
+					spread.p10,
+					spread.p90,
+					100 * (median / row.targetMinutes - 1),
+					100 * (median / row.medianMinutes - 1)
+				)
+			)
+		end
+		table.insert(lines, table.concat(cells, " | ") .. " |")
+	end
+	table.insert(lines, "")
+	local base7 = reference.cumulativeSpread
+	local toSea7 = {
+		string.format(
+			"Minutes to sea 7, median (p10-p90): run (b) %.1f (%.0f-%.0f)",
+			base7.median,
+			base7.p10,
+			base7.p90
+		),
+	}
+	for _, name in ServerEvents.EVENT_VARIANTS do
+		local r = results[`{name}|{trials}|{seed}`]
+		local spread = r.toSea7
+		local extra = ""
+		if r.stormWaits > 0 then
+			extra = string.format("; %d waits, %.0f s each on average", r.stormWaits, r.stormWaitSeconds / r.stormWaits)
+		end
+		table.insert(
+			toSea7,
+			string.format(
+				"%s %.1f (%.0f-%.0f); %d departures in a storm%s",
+				labels[name] or name,
+				spread.median,
+				spread.p10,
+				spread.p90,
+				r.stormDepartures,
+				extra
+			)
+		)
+	end
+	table.insert(lines, table.concat(toSea7, "; ") .. ".")
+	local quietMinutes = config.ftue.quietEvents.untilSeconds / 60
+	local quiet, early = true, 0
+	for _, name in ServerEvents.EVENT_VARIANTS do
+		local r = results[`{name}|{trials}|{seed}`]
+		quiet = quiet and #r.sea1 == #reference.trajectories
+		quiet = quiet and r.earliestStormDeparture >= quietMinutes * 60
+		early = 0
+		for index, trajectory in reference.trajectories do
+			local minutes = trajectory.seaMinutes[1]
+			if minutes < quietMinutes then
+				early += 1
+				quiet = quiet and r.sea1[index] == minutes
+			end
+		end
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`Before 10:00 of play nothing of the server reaches the player: no departure in a storm before it, and the {early} of {#reference.trajectories} trajectories with gate 2 before it take run (b)'s sea 1 minutes -- {if quiet
+			then "PASS"
+			else "FAIL"}`
+	)
+	table.insert(lines, "")
+	return { markdown = table.concat(lines, "\n"), passed = quiet }
 end
 
 -- RunAll's section from the pool's results and run (b) (ReferenceModel.run's

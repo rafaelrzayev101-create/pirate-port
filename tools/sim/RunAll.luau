@@ -74,6 +74,9 @@ end)
 local crowds = timedSection("ServerEvents", function()
 	return ServerEvents.section(pooled.ServerEvents, pooled.ReferencePlayer.reference, crowdTrials, crowdSeed)
 end)
+local serverEvents = timedSection("ServerEvents (events)", function()
+	return ServerEvents.eventsSection(pooled.ServerEvents, pooled.ReferencePlayer.reference, crowdTrials, crowdSeed)
+end)
 local sensitivity = timedSection("Sensitivity", function()
 	return require("./Sensitivity").run()
 end)
@@ -91,6 +94,7 @@ local sections = {
 	catalogCaps,
 	marketCrowding,
 	crowds,
+	serverEvents,
 	sensitivity,
 	ftueEstimate,
 }
@@ -110,7 +114,8 @@ local header = {
 	"time doubling (GateTiming), the chest pity guarantee (ChestPity), a",
 	"reference player's time to each gate (ReferencePlayer), market",
 	"prices and resource-switching (MarketCrowding), crowds of reference",
-	"players with items on the shared markets (ServerEvents), and K/decay",
+	"players with items on the shared markets and one player with the",
+	"server's events for information (ServerEvents), and K/decay",
 	"sensitivity (Sensitivity), and an early estimate of the stage 2",
 	"first-minutes window (FtueEstimate). ReferencePlayer sails ship classes",
 	"(stage 3 part 1, with §11 sim 8: the class of every sea is needed);",
