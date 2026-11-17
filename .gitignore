@@ -25,6 +25,10 @@ wally_installed.lock
 !/reports/stage2_play.md
 !/reports/stage3_play.md
 
+# Screen captures of the Play checks (tools/play, --shots) and the
+# owner's 3D screenshots: looked at, not tracked.
+/play-shots/
+
 # OS / editor
 .DS_Store
 *.swp
