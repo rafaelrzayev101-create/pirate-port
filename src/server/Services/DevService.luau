@@ -118,6 +118,26 @@ function DevService.init()
 		end
 	end)
 
+	-- The profile's last storm egg forgotten (stage 4 plan, S2): a Play
+	-- check of the goal can run again within the storms' interval.
+	remote(folder, "Dev_ResetStormEgg", function(player)
+		PlayerData.update(player, function(data)
+			data.storms.lastEggStormAt = 0
+			return true
+		end)
+		print(`[Dev] storm egg of {player.Name} forgotten`)
+	end)
+
+	-- A share of the storm's goal from "another player" without a profile
+	-- (stage 4 plan, S2): fills the bar, makes no participant.
+	remote(folder, "Dev_StormGoalFill", function(_player, coins)
+		if typeof(coins) ~= "number" or coins ~= coins or coins <= 0 or coins > 1e15 then
+			return
+		end
+		StormService.devFill(coins)
+		print(`[Dev] storm goal fill: {coins}`)
+	end)
+
 	-- The player's play time (stage 4 plan, S1): a Play check puts a
 	-- profile before or past 10:00 of play and back, without resetting it.
 	remote(folder, "Dev_SetPlaySeconds", function(player, seconds)

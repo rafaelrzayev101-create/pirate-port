@@ -480,6 +480,8 @@ strings.boosts = {
 	coins = "Монеты ×%d · %s",
 	caravan = "Караван ×%d · %s",
 	aurora = "Сияние ×%d · рейсов: %d",
+	-- A server storm and its shared goal, one line (stage 4 plan, S1-S2).
+	storm = "Шторм ×%d · %s · цель %d%%",
 }
 
 strings.gates = {

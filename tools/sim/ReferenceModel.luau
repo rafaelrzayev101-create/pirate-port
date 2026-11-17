@@ -137,7 +137,10 @@ export type ServerOptions = {
 	-- waitShare: a ship that would leave outside a storm waits for the
 	-- next one if it starts within waitShare x its voyage (stage 4 plan,
 	-- S1: "the departure waits for the storm" -- knowing the next storm's
-	-- start, an upper bound of what waiting wins).
+	-- start, an upper bound of what waiting wins). holdSales: from 10:00
+	-- every sale outside a storm waits for the next storm's start (S2:
+	-- "holds the goods for the storm", for the shared goal; the warehouse's
+	-- capacity is not modelled -- an upper bound of the goal's share).
 	storms: {
 		everyMin: number,
 		everyMax: number,
@@ -145,6 +148,7 @@ export type ServerOptions = {
 		eventMult: number,
 		goalMinutes: number,
 		waitShare: number?,
+		holdSales: boolean?,
 	}?,
 	barrels: { everyMin: number, everyMax: number, coinsMinM: number, coinsMaxM: number, eggChance: number }?,
 	marketEvent: { every: number, duration: number, mult: number }?,
@@ -1050,11 +1054,18 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			result.units[m] = (result.units[m] or 0) + sale.qty
 		end
 	end
+	local holdSales = storms ~= nil and storms.holdSales == true
 	local function sellDue()
 		local i = 1
 		while i <= #sales do
 			if sales[i].at <= t then
-				sell(table.remove(sales, i))
+				if holdSales and t >= quietUntil and not inStorm() then
+					-- Held at the warehouse until the next storm starts.
+					sales[i].at = nextStorm
+					i += 1
+				else
+					sell(table.remove(sales, i))
+				end
 			else
 				i += 1
 			end

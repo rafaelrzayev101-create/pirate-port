@@ -28,6 +28,13 @@ config.storms = {
 	everyMaxMinutes = 20,
 	durationMinutes = 5,
 	eventMult = 3,
+	-- The shared goal (SPEC_SYSTEMS §8; S2): this many minutes of the
+	-- reference income of every player present with 10:00 of play.
+	goalMinutes = 10,
+	-- A storm egg needs the storm to start at least everyMinMinutes after
+	-- the storm of the last egg, less this slack for the servers' clocks
+	-- (S2; changing servers mid-storm; my number).
+	eggGapSlackSeconds = 60,
 }
 
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);

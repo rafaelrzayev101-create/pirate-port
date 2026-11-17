@@ -28,6 +28,8 @@ PlayerData.init()
 PlotService.init()
 MarketService.init()
 StormService.init()
+-- The storm's goal counts resource sales (StormService needs no SellService).
+SellService.onSold(StormService.onSold)
 VoyageService.init()
 SellService.init()
 ShipyardService.init()

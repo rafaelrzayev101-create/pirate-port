@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-18 00:19:47 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-18 01:56:08 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -589,18 +589,23 @@ Sea 1's own market: the same minutes as run (b) in every trajectory (1.00x) -- P
 
 ## Server events, one player (information; SPEC_SYSTEMS §8)
 
-One reference player with the server's events from 10:00 of play (config.storms: every 15-20 min start to start, 5 min, events x3), against run (b) on its seeds (200 trajectories from 222). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within 0.44 of its voyage, knowing when -- a ceiling for this waiting rule. Median minutes (p10-p90; against T(n) / against run (b)).
+One reference player with the server's events from 10:00 of play (config.storms: every 15-20 min start to start, 5 min, events x3), against run (b) on its seeds (200 trajectories from 222). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within 0.44 of its voyage, knowing when -- a ceiling for this waiting rule. "Goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).
 
-| Sea | T(n) | Run (b) | storms | storms, the departure waits |
-| --- | --- | --- | --- | --- |
-| 2 | 6.0 | 6.21 (4.7-7.2; +3.5%) | 5.97 (3.9-6.9; -0.6% / -3.9%) | 5.95 (3.9-7.0; -0.8% / -4.2%) |
-| 3 | 12.0 | 9.97 (7.0-12.1; -16.9%) | 9.08 (5.1-11.7; -24.3% / -8.9%) | 9.05 (4.6-11.6; -24.6% / -9.2%) |
-| 4 | 24.0 | 20.18 (13.4-24.7; -15.9%) | 18.37 (11.2-23.1; -23.5% / -9.0%) | 18.42 (11.5-23.1; -23.3% / -8.7%) |
-| 5 | 48.0 | 41.14 (29.9-48.5; -14.3%) | 38.45 (25.3-48.1; -19.9% / -6.5%) | 36.51 (22.7-47.8; -23.9% / -11.3%) |
-| 6 | 96.0 | 89.30 (65.3-101.8; -7.0%) | 83.65 (51.6-102.8; -12.9% / -6.3%) | 83.46 (51.3-105.0; -13.1% / -6.5%) |
-| 7 | 192.0 | 192.45 (126.1-234.2; +0.2%) | 174.54 (107.7-217.3; -9.1% / -9.3%) | 165.17 (102.0-227.9; -14.0% / -14.2%) |
+| Sea | T(n) | Run (b) | storms | storms, the departure waits | storms, goods held for them |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 6.0 | 6.21 (4.7-7.2; +3.5%) | 5.97 (3.9-6.9; -0.6% / -3.9%) | 5.95 (3.9-7.0; -0.8% / -4.2%) | 7.47 (3.4-9.2; +24.4% / +20.2%) |
+| 3 | 12.0 | 9.97 (7.0-12.1; -16.9%) | 9.08 (5.1-11.7; -24.3% / -8.9%) | 9.05 (4.6-11.6; -24.6% / -9.2%) | 12.58 (7.8-15.7; +4.8% / +26.2%) |
+| 4 | 24.0 | 20.18 (13.4-24.7; -15.9%) | 18.37 (11.2-23.1; -23.5% / -9.0%) | 18.42 (11.5-23.1; -23.3% / -8.7%) | 22.56 (16.7-32.4; -6.0% / +11.8%) |
+| 5 | 48.0 | 41.14 (29.9-48.5; -14.3%) | 38.45 (25.3-48.1; -19.9% / -6.5%) | 36.51 (22.7-47.8; -23.9% / -11.3%) | 39.43 (25.5-52.8; -17.8% / -4.1%) |
+| 6 | 96.0 | 89.30 (65.3-101.8; -7.0%) | 83.65 (51.6-102.8; -12.9% / -6.3%) | 83.46 (51.3-105.0; -13.1% / -6.5%) | 87.26 (54.5-113.2; -9.1% / -2.3%) |
+| 7 | 192.0 | 192.45 (126.1-234.2; +0.2%) | 174.54 (107.7-217.3; -9.1% / -9.3%) | 165.17 (102.0-227.9; -14.0% / -14.2%) | 188.43 (107.2-232.7; -1.9% / -2.1%) |
 
-Minutes to sea 7, median (p10-p90): run (b) 172.2 (144-194); storms 165.0 (129-185); 6111 departures in a storm; storms, the departure waits 161.2 (125-190); 8544 departures in a storm; 3093 waits, 210 s each on average.
+Minutes to sea 7, median (p10-p90): run (b) 172.2 (144-194); storms 165.0 (129-185); 6111 departures in a storm; storms, the departure waits 161.2 (125-190); 8544 departures in a storm; 3093 waits, 210 s each on average; storms, goods held for them 181.6 (141-212); 8128 departures in a storm.
+
+The storm's shared goal (10 minutes of the present players' reference income; the plan's threshold for a question: under 5% or over 95% for a lone player):
+
+- storms: 3645 windows, reached by one player 25.2% (sales/goal median 0.63, p10-p90 0.07-1.55; by sea 1: 100%, 2: 60%, 3: 41%, 4: 32%, 5: 23%, 6: 24%, 7: 23%); players at random points of their play: 1 / 3 / 8 -- 25.2 / 20.9 / 16.2%.
+- storms, goods held for them: 4071 windows, reached by one player 75.8% (sales/goal median 2.17, p10-p90 0.48-4.55; by sea 1: 100%, 2: 79%, 3: 95%, 4: 88%, 5: 87%, 6: 79%, 7: 68%); players at random points of their play: 1 / 3 / 8 -- 76.1 / 83.6 / 96.0%.
 
 Before 10:00 of play nothing of the server reaches the player: no departure in a storm before it, and the 63 of 200 trajectories with gate 2 before it take run (b)'s sea 1 minutes -- PASS
 

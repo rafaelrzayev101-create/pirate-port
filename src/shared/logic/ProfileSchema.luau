@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 13
+ProfileSchema.VERSION = 14
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -50,6 +50,11 @@ export type Profile = {
 	-- A sea's secret find for the hall of fame (v13, commit J): the first
 	-- row found, at the first check after it.
 	catalogSecrets: { [string]: { itemId: string, variant: string, at: number } },
+	-- The server's storms (v14, stage 4 plan, S2): os.time() of the start
+	-- of the storm whose shared goal gave this player's last egg -- a
+	-- storm on another server starting sooner than the storms' interval
+	-- after it gives none (changing servers mid-storm).
+	storms: { lastEggStormAt: number },
 	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
 	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
@@ -150,6 +155,7 @@ function ProfileSchema.template(): Profile
 			secretTitles = {},
 		},
 		catalogSecrets = {},
+		storms = { lastEggStormAt = 0 },
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -319,6 +325,10 @@ ProfileSchema.MIGRATIONS = {
 		if data.settings.noChatAnnouncements == nil then
 			data.settings.noChatAnnouncements = false
 		end
+	end,
+	-- v14 (stage 4 plan, S2): no storm egg yet.
+	[13] = function(data: { [string]: any })
+		data.storms = data.storms or { lastEggStormAt = 0 }
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }
 

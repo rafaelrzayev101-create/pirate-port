@@ -107,7 +107,7 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectEqual(ProfileSchema.VERSION, 13)
+		Testkit.expectEqual(ProfileSchema.VERSION, 14)
 		Testkit.expectTrue(
 			deepEqual(result, expected),
 			"v1 -> v12 changed more than lastLeftAt, market, boosts and autoSell"
@@ -338,6 +338,24 @@ t:test(
 		Testkit.expectTrue(deepEqual(bare.cosmetics.secretTitles, {}), "by the migration itself: the lists")
 	end
 )
+
+t:test("v13 -> v14: the storms' record (S2), nothing else changes", function()
+	local data = playedProfile()
+	data.version = 13
+	data.storms = nil
+	local expected = ProfileSchema.deepCopy(data)
+	expected.version = ProfileSchema.VERSION
+	expected.storms = { lastEggStormAt = 0 }
+	local ok, result = ProfileSchema.migrate(data)
+	Testkit.expectTrue(ok, tostring(result))
+	Testkit.expectTrue(deepEqual(result, expected), "v13 -> v14 changed more than storms")
+	local bare = {}
+	ProfileSchema.MIGRATIONS[13](bare)
+	Testkit.expectTrue(deepEqual(bare.storms, { lastEggStormAt = 0 }), "by the migration itself")
+	local kept = { storms = { lastEggStormAt = 1_800_000_000 } }
+	ProfileSchema.MIGRATIONS[13](kept)
+	Testkit.expectEqual(kept.storms.lastEggStormAt, 1_800_000_000, "an existing record stays")
+end)
 
 t:test("missing fields are filled from the template without overwriting existing ones", function()
 	local data = playedProfile()

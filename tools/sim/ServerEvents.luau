@@ -30,7 +30,7 @@ local STORMS = {
 	everyMax = config.storms.everyMaxMinutes,
 	duration = config.storms.durationMinutes,
 	eventMult = config.storms.eventMult,
-	goalMinutes = 10,
+	goalMinutes = config.storms.goalMinutes,
 }
 -- "The departure waits for the storm" (plan, S1): with the storm's x3 a
 -- departure's events are worth about 0.855 V instead of 0.285 V, so
@@ -40,6 +40,10 @@ local STORMS = {
 local WAIT_SHARE = 0.44
 local STORM_WAIT = table.clone(STORMS)
 STORM_WAIT.waitShare = WAIT_SHARE
+-- "Holds the goods for the storm" (plan, S2): every sale from 10:00
+-- waits for the next storm -- the most a player can put into the goal.
+local STORM_HOLD = table.clone(STORMS)
+STORM_HOLD.holdSales = true
 local BARRELS = { everyMin = 20, everyMax = 30, coinsMinM = 0.03, coinsMaxM = 0.1, eggChance = 0.03 }
 local MARKET = { every = 60, duration = 20, mult = 2 }
 
@@ -59,6 +63,7 @@ ServerEvents.VARIANTS = {
 	"crowd3solo",
 	"crowd8solo",
 	"stormWait",
+	"stormHold",
 }
 local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	base = {},
@@ -75,6 +80,7 @@ local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	crowd3solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 3 },
 	crowd8solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 8 },
 	stormWait = { storms = STORM_WAIT },
+	stormHold = { storms = STORM_HOLD },
 }
 ServerEvents.OPTIONS = OPTIONS
 
@@ -179,7 +185,7 @@ end
 -- as ReferencePlayer's jobs give theirs): the crowds (M1) and one player
 -- with the server's events, for information (S1 on; question 24).
 ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
-ServerEvents.EVENT_VARIANTS = { "storm", "stormWait" }
+ServerEvents.EVENT_VARIANTS = { "storm", "stormWait", "stormHold" }
 
 function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
 	local list = {}
@@ -198,11 +204,12 @@ end
 -- trajectory whose gate 2 comes before it has run (b)'s sea 1 minutes (a
 -- slow one still in sea 1 after 10:00 meets the storms there, rightly).
 function ServerEvents.eventsSection(results: { [string]: any }, reference: any, trials: number, seed: number)
-	local labels = { storm = "storms", stormWait = "storms, the departure waits" }
+	local labels =
+		{ storm = "storms", stormWait = "storms, the departure waits", stormHold = "storms, goods held for them" }
 	local lines = {
 		"## Server events, one player (information; SPEC_SYSTEMS §8)",
 		"",
-		`One reference player with the server's events from 10:00 of play (config.storms: every {config.storms.everyMinMinutes}-{config.storms.everyMaxMinutes} min start to start, {config.storms.durationMinutes} min, events x{config.storms.eventMult}), against run (b) on its seeds ({trials} trajectories from {seed}). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within {WAIT_SHARE} of its voyage, knowing when -- a ceiling for this waiting rule. Median minutes (p10-p90; against T(n) / against run (b)).`,
+		`One reference player with the server's events from 10:00 of play (config.storms: every {config.storms.everyMinMinutes}-{config.storms.everyMaxMinutes} min start to start, {config.storms.durationMinutes} min, events x{config.storms.eventMult}), against run (b) on its seeds ({trials} trajectories from {seed}). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within {WAIT_SHARE} of its voyage, knowing when -- a ceiling for this waiting rule. "Goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).`,
 		"",
 	}
 	local header = { "| Sea | T(n) | Run (b)" }
@@ -278,6 +285,42 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 		)
 	end
 	table.insert(lines, table.concat(toSea7, "; ") .. ".")
+	-- The storm's shared goal (S2): goalMinutes x the present players'
+	-- reference income, filled by their sales in the storm; windows of one
+	-- player alone, and of 1 / 3 / 8 players at random points of their play
+	-- (goalStats: draws on an LCG, seed 444).
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`The storm's shared goal ({config.storms.goalMinutes} minutes of the present players' reference income; the plan's threshold for a question: under 5% or over 95% for a lone player):`
+	)
+	table.insert(lines, "")
+	for _, name in { "storm", "stormHold" } do
+		local stats = ServerEvents.goalStats(results[`{name}|{trials}|{seed}`].windows, { 1, 3, 8 }, 20000, 444)
+		local bySea = {}
+		for sea = 1, ServerEvents.LAST_SEA do
+			local entry = stats.bySea[sea]
+			if entry ~= nil then
+				table.insert(bySea, string.format("%d: %.0f%%", sea, 100 * entry.reached))
+			end
+		end
+		table.insert(
+			lines,
+			string.format(
+				"- %s: %d windows, reached by one player %.1f%% (sales/goal median %.2f, p10-p90 %.2f-%.2f; by sea %s); players at random points of their play: 1 / 3 / 8 -- %.1f / %.1f / %.1f%%.",
+				labels[name] or name,
+				stats.count,
+				100 * stats.reached,
+				stats.median,
+				stats.p10,
+				stats.p90,
+				table.concat(bySea, ", "),
+				100 * stats.together[1],
+				100 * stats.together[3],
+				100 * stats.together[8]
+			)
+		)
+	end
 	local quietMinutes = config.ftue.quietEvents.untilSeconds / 60
 	local quiet, early = true, 0
 	for _, name in ServerEvents.EVENT_VARIANTS do

@@ -1,9 +1,15 @@
 -- Active boosts with time left (the aurora: departures left), under the
--- warehouse panel.
+-- warehouse panel. During a server storm (stage 4 plan, S1-S2), for a
+-- player with 10:00 of play, also one line: the storm, its time left and
+-- its shared goal in percent, from the server's attributes on
+-- ReplicatedStorage.Storm (checked, for show only). One line, not two:
+-- on a 667 x 375 phone the left column would reach the goal bar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Strings = require(ReplicatedStorage:WaitForChild("Shared").data.strings)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Strings = require(Shared.data.strings)
+local config = require(Shared.data.config)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
@@ -14,6 +20,7 @@ local make = Build.make
 local BoostBar = {}
 
 local label: TextLabel
+local LINE_HEIGHT = 24
 
 local function clock(seconds: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
@@ -35,9 +42,31 @@ local function refresh()
 		if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then
 			table.insert(lines, string.format(Strings.boosts.aurora, aurora.mult, aurora.departuresLeft))
 		end
+		local storm = ReplicatedStorage:FindFirstChild("Storm")
+		local quietOver = data.stats ~= nil and (data.stats.playSeconds or 0) >= config.ftue.quietEvents.untilSeconds
+		if storm ~= nil and quietOver and storm:GetAttribute("Active") == true then
+			local left = storm:GetAttribute("SecondsLeft")
+			local progress = storm:GetAttribute("GoalProgress")
+			if
+				typeof(left) == "number"
+				and left > 0
+				and left < math.huge
+				and typeof(progress) == "number"
+				and progress >= 0
+				and progress <= 1
+			then
+				local percent = math.floor(progress * 100)
+				local text =
+					string.format(Strings.boosts.storm, config.storms.eventMult, clock(math.floor(left)), percent)
+				table.insert(lines, text)
+			end
+		end
 	end
 	label.Visible = #lines > 0
 	label.Text = table.concat(lines, "\n")
+	-- A line's height each, so the storm's line over a boost or two
+	-- doesn't shrink every line below the phone's 14 px.
+	label.Size = UDim2.new(1, 0, 0, LINE_HEIGHT * math.max(1, #lines))
 end
 
 function BoostBar.init()
