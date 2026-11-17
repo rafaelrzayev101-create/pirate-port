@@ -12,7 +12,12 @@ garbage; tools/play/remote_fuzz.lua on the client):
   3. 500 honest Warehouse_Sell(<resource>, 1) in one frame: at most the
      bucket (10) plus its refill (one more) are sold, at least one;
   4. Studio's log of this Play (tools/studio_log.py): no errors, no
-     "[Remotes] ... failed" line (a handler that threw).
+     "[Remotes] ... failed" line (a handler that threw); every call of
+     steps 1-2 rejected and logged -- one line at once or counted in a
+     folded "N more rejected in 10 s (reason xN, ...)" line (P2); at most
+     a line per Remote every 10 s, plus the first and a block.
+The profile must be at the launch's last sea (config.launchLastSea):
+there Gate_Unlock(8) and Catalog_Seen(8) stay foreign.
 A fresh Play first, so the log holds this run only. Sells at most 11
 units of the warehouse's richest resource (step 3); nothing else changes.
 Only DECISIONS' allowed tools; DevRemotes are not fuzzed (Dev_ResetProfile
@@ -31,6 +36,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from mcp_session import Session, Checks, TOOLS, arg, script  # noqa: E402
 
 CHUNK = 10
+LOG_WINDOW = 10
 STRIKES = 20
 BLOCK_SECONDS = 30
 FLOOD = 500
@@ -65,6 +71,10 @@ def main():
         step = s.scenario(script("remote_fuzz.lua"), first=0, last=0, value="false", count=0, resource="")
         checks = Checks(live=True)
 
+        sea, last_sea = step("sea").strip().split("/")
+        if not checks.check("the profile is at the launch's last sea", sea == last_sea, f"sea {sea} of {last_sea}"):
+            checks.report()
+        run_started = time.monotonic()
         names = step("names").strip().split(",")
         checks.check("the client -> server Remotes", len(names) == 20, f"{len(names)}: {', '.join(names)}")
 
@@ -120,17 +130,58 @@ def main():
             checks.check(f"{FLOOD} honest Warehouse_Sell in one frame: at most the bucket plus refill",
                          1 <= sold <= BUCKET + 1, f"{sold} of {resource} sold ({units} -> {left})")
 
-        # 4. The log of this Play.
+        # 4. The log of this Play. A folded line comes out at its window's
+        # end: wait one window, so the last of step 2's is in the log.
+        time.sleep(LOG_WINDOW + 1)
         log = subprocess.run([sys.executable, os.path.join(TOOLS, "studio_log.py")], capture_output=True, text=True).stdout
         summary = re.search(r"== warnings: (\d+), errors: (\d+)", log)
         errors = int(summary.group(2)) if summary else -1
         failed = [line for line in log.splitlines() if "[Remotes]" in line and " failed:" in line]
-        invalid = sum(1 for line in log.splitlines() if "[Remotes]" in line and "invalid arguments" in line)
-        refused = sum(1 for line in log.splitlines() if "[Remotes]" in line and "invalid arguments" not in line and " from " in line)
         checks.check("Studio's log: no errors", errors == 0, f"errors {errors}" if summary else "no summary line")
         checks.check('no "[Remotes] ... failed" (a handler that threw)', not failed, "; ".join(failed[:3]) or "none")
-        checks.info("logged garbage", f"{invalid} invalid arguments, {refused} refused as foreign (strikes)")
+        invalid, refused, blocks, per_remote = count_rejections(log)
+        checks.check("every call of steps 1-2 rejected and logged", invalid + refused == fired + STRIKES,
+                     f"{invalid} invalid arguments + {refused} refused with a strike = {invalid + refused}; "
+                     f"sent {fired} + {STRIKES} strikes")
+        elapsed = time.monotonic() - run_started
+        limit = 3 + int(elapsed // LOG_WINDOW)
+        worst = max(per_remote.items(), key=lambda kv: kv[1], default=("none", 0))
+        checks.check(f"the log folds: at most {limit} lines a Remote in {elapsed:.0f} s", worst[1] <= limit,
+                     f"most: {worst[0]} {worst[1]} lines; all {sum(per_remote.values())} lines; blocks {blocks}")
         checks.report()
+
+
+REMOTE_LINE = re.compile(r"\[Remotes\] (\w+) from \S+: (.*)$")
+FOLDED = re.compile(r"(\d+) more rejected in \d+ s \((.*)\)$")
+
+
+def count_rejections(log):
+    """Rejections in the folded log: (invalid, refused, blocks, lines per
+    Remote). A line logged at once counts one; a folded line its count,
+    split by its reasons."""
+    invalid = refused = blocks = 0
+    per_remote = {}
+    for line in log.splitlines():
+        found = REMOTE_LINE.search(line)
+        if not found or " failed:" in line:
+            continue
+        remote, rest = found.groups()
+        per_remote[remote] = per_remote.get(remote, 0) + 1
+        folded = FOLDED.search(rest)
+        if rest.startswith("blocked for"):
+            blocks += 1
+        elif folded:
+            for part in folded.group(2).split(", "):
+                reason, count = part.rsplit(" x", 1)
+                if reason == "invalid arguments":
+                    invalid += int(count)
+                else:
+                    refused += int(count)
+        elif rest == "invalid arguments":
+            invalid += 1
+        else:
+            refused += 1
+    return invalid, refused, blocks, per_remote
 
 
 def parse_value(text, key):

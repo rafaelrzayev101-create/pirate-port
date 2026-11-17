@@ -438,6 +438,8 @@ CLAUDE.md: «Мультиплеер: общий рынок, шторма, защ
 
 **P2. `fix(remotes): one line of garbage per ten seconds`** — толкование 11.
 
+- **Сделано** (2026-11-17): `RemoteLog` — строка сразу, затем одна на окно 10 с, блок сразу; фузз P1 повторён — 143 строки лога вместо 1220, каждый вызов учтён. Отчёт — `reports/stage4_security.md`.
+
 **P3. `fix(announce): escape the player's name`** — толкование 8, объявление коммита J. Если экранирование ляжет в `src/shared`, коммит баланса.
 
 **P4. `test(remotes): the stage's Remotes under garbage`** — в конце этапа. Фузз P1 по всем Remote этапа (`Ship_Route` из M3, Remote контрактов из C1 и регаты из G2, если будут) и нажатия на бочку из клиента:

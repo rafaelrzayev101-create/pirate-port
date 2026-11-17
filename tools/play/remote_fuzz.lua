@@ -3,6 +3,7 @@
 -- plan, P1 (every Remote under garbage), by steps (the runner
 -- run_remote_fuzz.py does the rest):
 --   "start"    keeps the synced profile in shared.ppFuzz (Dev_Resync);
+--   "sea"      "<seaUnlocked>/<config.launchLastSea>" from a full sync;
 --   "names"    the client -> server Remotes, sorted, comma-separated;
 --   "snapshot" one hash per top-level profile key, "key=hash" a line;
 --              stats.playSeconds and daily.playSeconds are zeroed and
@@ -137,6 +138,27 @@ local function garbage(k: number, index: number, n: number): { n: number, [numbe
 		args[i] = VALUES[(k * 7 + i * 13 + index * 3) % #VALUES + 1]()
 	end
 	return args
+end
+
+if STEP == "sea" then
+	-- Asked before "start": the profile's furthest open sea from a fresh
+	-- full sync, against the launch's last sea.
+	local config = require(Shared.data.config)
+	local got = nil
+	local connection = ReplicatedStorage.Remotes.State_Sync.OnClientEvent:Connect(function(payload)
+		if payload.full then
+			got = payload.changed
+		end
+	end)
+	ReplicatedStorage.DevRemotes.Dev_Resync:FireServer()
+	for _ = 1, 50 do
+		if got ~= nil then
+			break
+		end
+		task.wait(0.1)
+	end
+	connection:Disconnect()
+	return `{got and got.seaUnlocked or "none"}/{config.launchLastSea}`
 end
 
 if STEP == "names" then

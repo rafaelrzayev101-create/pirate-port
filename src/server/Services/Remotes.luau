@@ -1,6 +1,8 @@
 -- Creates every RemoteEvent (SPEC_SYSTEMS §9) and runs each client call
 -- through RemoteGuard before its handler: blocked -> throttled -> invalid
--- arguments. Rejected calls are dropped quietly; invalid ones are logged.
+-- arguments. Rejected calls are dropped quietly; invalid ones and strikes
+-- are logged through RemoteLog -- at most a line per player and Remote
+-- every 10 s, and every block at once (stage 4 plan, reading 11).
 --
 -- A handler returns (ok, reason, invalid). `invalid = true` marks a
 -- foreign or impossible request (someone else's ship, a step that isn't
@@ -14,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RemoteGuard = require(Shared.logic.RemoteGuard)
 local RemoteSchemas = require(Shared.logic.RemoteSchemas)
 local config = require(Shared.data.config)
+local RemoteLog = require(script.Parent.RemoteLog)
 
 local Remotes = {}
 
@@ -30,6 +33,21 @@ Remotes.SERVER_TO_CLIENT = { "State_Sync", "Announce" }
 local events: { [string]: RemoteEvent } = {}
 local handlers: { [string]: Handler } = {}
 local guardStates: { [Player]: RemoteGuard.State } = {}
+-- The log's window: a garbage stream of 20 Remotes from one player is a
+-- line a Remote every 10 s, not 20 lines in the first 4 s of each.
+local LOG_WINDOW_SECONDS = 10
+local log = RemoteLog.new(LOG_WINDOW_SECONDS)
+
+-- A rejected call; `blockStarted` -- its strike started a block.
+local function logRejected(player: Player, name: string, reason: string, now: number, blockStarted: boolean)
+	local line = RemoteLog.reject(log, player.Name, name, reason, now)
+	if line ~= nil then
+		warn(line)
+	end
+	if blockStarted then
+		warn(RemoteLog.blocked(log, player.Name, name, config.remotes.blockSeconds))
+	end
+end
 
 local function guardStateFor(player: Player): RemoteGuard.State
 	local state = guardStates[player]
@@ -49,9 +67,12 @@ end
 local function dispatch(name: string, player: Player, ...: any)
 	local state = guardStateFor(player)
 	local args = table.pack(...)
-	local verdict = RemoteGuard.check(state, name, os.clock(), Remotes.SCHEMAS[name], args, config.remotes)
+	local now = os.clock()
+	local verdict = RemoteGuard.check(state, name, now, Remotes.SCHEMAS[name], args, config.remotes)
 	if verdict == "invalid" then
-		warn(`[Remotes] {name} from {player.Name}: invalid arguments`)
+		-- check() struck inside; blocked now means this strike began it
+		-- (a call while blocked never gets this far).
+		logRejected(player, name, "invalid arguments", now, RemoteGuard.isBlocked(state, name, now))
 		return
 	elseif verdict ~= "ok" then
 		return
@@ -67,8 +88,9 @@ local function dispatch(name: string, player: Player, ...: any)
 		return
 	end
 	if not ok and invalid then
-		RemoteGuard.strike(state, name, os.clock(), config.remotes)
-		warn(`[Remotes] {name} from {player.Name}: {reason or "refused"}`)
+		local struckAt = os.clock()
+		local blockStarted = RemoteGuard.strike(state, name, struckAt, config.remotes)
+		logRejected(player, name, reason or "refused", struckAt, blockStarted)
 	end
 end
 
@@ -97,6 +119,17 @@ function Remotes.init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		guardStates[player] = nil
+		for _, line in RemoteLog.forget(log, player.Name, os.clock()) do
+			warn(line)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, line in RemoteLog.flush(log, os.clock()) do
+				warn(line)
+			end
+		end
 	end)
 end
 

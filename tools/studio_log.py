@@ -33,6 +33,9 @@ EXTERNAL = (
     ("rbxassetid://203785492", "Rojo plugin notification sound (Rojo -> Settings -> Play Sounds)"),
     # The Rojo plugin while `rojo serve` isn't running.
     ("[Rojo-Warn]", "Rojo plugin"),
+    # Studio's built-in Assistant plugin when Play starts: its networking
+    # asks the Edit window for a name that a Play window can't answer.
+    ("[Roblox][Assistant.", "Studio Assistant plugin"),
     # Studio's own built-in UI style sheet.
     ("'>> .RoundedCorner8 ::UICorner'", "Studio UI"),
     # Studio's own web requests when the network hiccups.
