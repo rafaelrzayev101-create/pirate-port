@@ -129,13 +129,29 @@ local function grantOne(data, reward, ctx: Context, granted: { any })
 		end
 	elseif kind == "cosmetic" then
 		-- A book threshold's cosmetic (commit H; commit I: the flag at 50%,
-		-- the title at 75%, the figurehead at 100%): "flags" / "titles" /
-		-- "figureheads" of a sea, string keys; no power.
-		data.cosmetics = data.cosmetics or { flags = {}, figureheads = {}, titles = {} }
+		-- the title at 75%, the figurehead at 100%; commit J: the master's
+		-- and the secret title) of a sea, string keys; no power. Its kind
+		-- is on cfg.catalog.cosmeticKinds (Rewards.grant checks first).
+		data.cosmetics = data.cosmetics or {}
+		data.cosmetics[reward.cosmetic] = data.cosmetics[reward.cosmetic] or {}
 		data.cosmetics[reward.cosmetic][tostring(reward.seaId)] = true
 		table.insert(granted, { kind = "cosmetic", cosmetic = reward.cosmetic, seaId = reward.seaId })
 	else
 		error(`unknown reward kind {tostring(kind)}`)
+	end
+end
+
+-- Every cosmetic in `reward` (a bundle's parts too) is of a known kind --
+-- checked before any part is granted, so an unknown one grants nothing.
+local function checkCosmetics(reward, cfg)
+	if reward.kind == "bundle" then
+		for _, inner in reward.rewards do
+			checkCosmetics(inner, cfg)
+		end
+	elseif reward.kind == "cosmetic" then
+		if table.find(cfg.catalog.cosmeticKinds, reward.cosmetic) == nil then
+			error(`unknown cosmetic {tostring(reward.cosmetic)}`)
+		end
 	end
 end
 
@@ -146,6 +162,7 @@ function Rewards.grant(data, reward, ctx: Context): (boolean, any)
 	if key ~= nil and data.rewards[key] == "claimed" then
 		return false, "already_claimed"
 	end
+	checkCosmetics(reward, ctx.cfg)
 	local granted = {}
 	grantOne(data, reward, ctx, granted)
 	-- Marked after the grant: nothing here yields, so a repeat can't slip

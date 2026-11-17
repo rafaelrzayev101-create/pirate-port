@@ -294,22 +294,35 @@ function ChestReveal.init()
 			ChestReveal.queue(event.chest, event.parts or {}, ChestReveal.DELAY_SECONDS)
 		elseif event.kind == "catalog_reward" then
 			local catalog = Strings.catalog
-			local parts: { any } = { { kind = "coins", amount = event.coins or 0 } }
-			-- The threshold's cosmetic (commit I): "flags", "titles", "figureheads".
-			if event.cosmetic == "flags" then
-				table.insert(parts, { kind = "line", text = catalog.rewardFlag })
-			elseif event.cosmetic == "titles" then
-				table.insert(
-					parts,
-					{ kind = "line", text = string.format(catalog.rewardTitle, catalog.titles[event.seaId] or "") }
-				)
-			elseif event.cosmetic == "figureheads" then
-				table.insert(parts, { kind = "line", text = catalog.rewardFigurehead })
+			local seaName = Strings.seaNames[event.seaId] or ""
+			-- The master's track and the secret title pay no coins (commit J):
+			-- no coins line on their cards.
+			local parts: { any } = {}
+			if (event.coins or 0) > 0 then
+				table.insert(parts, { kind = "coins", amount = event.coins })
 			end
-			ChestReveal.queueBook(
-				string.format(catalog.reward, Strings.seaNames[event.seaId] or "", event.pct or 0),
-				parts
-			)
+			-- The threshold's cosmetic (commits I and J).
+			local cosmetic = event.cosmetic
+			local function title(list: string)
+				local text = catalog[list] and catalog[list][event.seaId] or ""
+				table.insert(parts, { kind = "line", text = string.format(catalog.rewardTitle, text) })
+			end
+			if cosmetic == "flags" then
+				table.insert(parts, { kind = "line", text = catalog.rewardFlag })
+			elseif cosmetic == "titles" or cosmetic == "masterTitles" or cosmetic == "secretTitles" then
+				title(cosmetic)
+			elseif cosmetic == "figureheads" then
+				table.insert(parts, { kind = "line", text = catalog.rewardFigurehead })
+			elseif cosmetic == "masterFlags" then
+				table.insert(parts, { kind = "line", text = catalog.masterFlag })
+			elseif cosmetic == "masterFigureheads" then
+				table.insert(parts, { kind = "line", text = catalog.masterFigurehead })
+			end
+			local heading = if event.track == "master"
+				then string.format(catalog.masterReward, seaName, event.pct or 0)
+				elseif event.track == "secret" then string.format(catalog.secretReward, seaName)
+				else string.format(catalog.reward, seaName, event.pct or 0)
+			ChestReveal.queueBook(heading, parts)
 		elseif event.kind == "cargo" and event.mutation ~= nil then
 			Juice.toast(if event.mutation == "gold" then Strings.chests.golden else Strings.chests.rainbow)
 			Juice.play("chord", if event.mutation == "gold" then 1 else 1.2)

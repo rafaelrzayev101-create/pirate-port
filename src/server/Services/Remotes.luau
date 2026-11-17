@@ -22,8 +22,10 @@ export type Handler = (player: Player, ...any) -> (boolean, string?, boolean?)
 -- Client -> server intents and the exact arguments each one takes.
 Remotes.SCHEMAS = RemoteSchemas
 
--- Server -> client.
-Remotes.SERVER_TO_CLIENT = { "State_Sync" }
+-- Server -> client (SPEC_SYSTEMS §9: no checks -- the server never listens
+-- to them). Announce(kind, playerName, data): a server's announcement
+-- (commit J: "catalog_master", { seaId }; stage 4: "find").
+Remotes.SERVER_TO_CLIENT = { "State_Sync", "Announce" }
 
 local events: { [string]: RemoteEvent } = {}
 local handlers: { [string]: Handler } = {}
@@ -85,6 +87,9 @@ function Remotes.init()
 	for _, name in Remotes.SERVER_TO_CLIENT do
 		local event = Instance.new("RemoteEvent")
 		event.Name = name
+		-- A client firing it is ignored: without a listener the server
+		-- would queue its calls and warn.
+		event.OnServerEvent:Connect(function() end)
 		event.Parent = folder
 		events[name] = event
 	end
@@ -105,6 +110,13 @@ function Remotes.fire(player: Player, name: string, ...: any)
 	local event = events[name]
 	assert(event ~= nil, `unknown Remote {name}`)
 	event:FireClient(player, ...)
+end
+
+-- To every player on the server.
+function Remotes.fireAll(name: string, ...: any)
+	local event = events[name]
+	assert(event ~= nil, `unknown Remote {name}`)
+	event:FireAllClients(...)
 end
 
 return Remotes

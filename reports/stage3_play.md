@@ -1008,4 +1008,59 @@ After the review of the diff:
   source is the 16 px wrapped one). The line goes to the owner with Rojo
   reconnected (plan, the Play checks of the answer-17 section).
 - `python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external).
+- 2026-11-17, Rojo in Studio taking changes again: the book's line is the
+  16 px wrapped one -- 1 line in Studio's window (588 px); at the phone's
+  width (667: the panel 0.9 x 667 = 600, the line 568 px) TextService
+  gives 386 x 16 at 16 px, one line -- PASS.
+
+## Part 4, commit J: «Мастер коллекции»
+
+2026-11-17, Studio through MCP (Rojo taking changes). `python3
+tools/play/run_catalog_master_check.py`: the Studio profile (sea 7) as it
+was, then `Dev_ResetProfile` and sea 1; rows by `Dev_GrantItem`.
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the Studio profile loads as version 13 | version 13 | PASS |
+| its track's keys granted at the load's check | none | info |
+| sea 1's main track at 16 of 21: its flag and «Знаток Тихой бухты» | ship_1 flag normal/1 colour 0.27451, 0.588235, 0.862745 Fabric, marks shown false/false, margin 0.020/0.020, mark 0.745098, 0.156863, 0.156863; figurehead nil/nil shown false, changes false; title «Знаток Тихой бухты» tier normal colour 1, 0.839216, 0.352941 changes false fits true 18 px | PASS |
+| 26 of 53: no master's key yet | catalog_s1_30,catalog_s1_50,catalog_s1_75 | PASS |
+| 27 of 53: 50%, the master's flag, no coins | rewards master s1 50% 0 masterFlags; coins +0 | PASS |
+| the card «Мастер коллекции: Тихая бухта · 50%» | 3.2 card=Мастер коллекции: Тихая бухта · 50%; 6.2 card=- | PASS |
+| the ships' flags gold metal with the sea's mark, 0.02 studs of margin or more | ship_1 flag master/1 colour 0.831373, 0.666667, 0.235294 Metal, marks shown true/true, margin 0.020/0.020, mark 0.27451, 0.588235, 0.862745; figurehead nil/nil shown false, changes false | PASS |
+| 39 of 53: no 75% yet | catalog_master_s1_50,catalog_s1_30,catalog_s1_50,catalog_s1_75 | PASS |
+| 40 of 53: «Мастер Тихой бухты», orange, instead of «Знаток» | title «Мастер Тихой бухты» tier master colour 1, 0.588235, 0.156863 changes false fits true 18 px | PASS |
+| 53 of 53: 100%, the rainbow figurehead (its colour turns) | ship_1 flag master/1 colour 0.831373, 0.666667, 0.235294 Metal, marks shown true/true, margin 0.020/0.020, mark 0.27451, 0.588235, 0.862745; figurehead master/1 shown true, changes true | PASS |
+| the announcement: a system line in the chat and the banner | chat [GustavMay9 получает радужную носовую фигуру: мастер коллекции Тихой бухты на 100%!] | LastChat «GustavMay9 получает радужную носовую фигуру: мастер коллекции Тихой бухты на 100%!» | toast «GustavMay9 — мастер коллекции: Тихая бухта!» shown false | PASS |
+| the secret crew: «Хранитель тайны Тихой бухты», its colour turning, the record | title «Хранитель тайны Тихой бухты» tier secret colour 1, 0.839705, 0.3 changes true fits true 18 px; 1:crew_ghost_cabin_boy.normal@1794873699 | PASS |
+| the card «Тайна: Тихая бухта» | 2.8 card=Тайна: Тихая бухта; 5.8 card=- | PASS |
+| the texts at the phone's width: 14 px or more, fit (the banner in two lines) | failures 0 | PASS |
+| Play again: nothing granted twice, no announcement | no rewards; chat [] | LastChat «nil» | toast «Label» shown false | PASS |
+
+The texts at the phone's width (a width substitution, as
+`run_boss_texts.py`; the chest card is not scaled on a phone):
+
+| Text | Width, px | Font size, px | Lines | OK |
+| --- | --- | --- | --- | --- |
+| the banner «Абвгдеёжзийклмнопрст — мастер коллекции: Острова пряностей!» (a 20-character name) in the phone's toast zone | 345 | 24 | 2 | PASS |
+| card titles «Мастер коллекции: <море> · 100%», seas 2, 4, 6 | 328 | 24 | 2 | PASS |
+| card titles «Тайна: <море>», seas 2, 4, 6 | 328 | 33-35 | 1 | PASS |
+| card lines (the gold flag, the rainbow figurehead, «Мастер …», «Хранитель тайны …»), seas 2, 4, 6 | 328 | 34-41 | 2-3 | PASS |
+| the book's three lines (16 px, wrapped) | 568 | 16 | 1 | PASS |
+| all 21 titles at 18 px GothamBold | 460 | 18 | 166-327 px wide | PASS |
+
+`python3 tools/studio_log.py`: warnings 0, errors 0 (plus 1 external);
+`[RequireCheck]` all 65 server and 75 client modules load.
+
+Then `run_autosend_check.py` (6 of 6 PASS) took the profile back to sea 7:
+it keeps sea 1's full track and its secret crew -- ship 1 wears the gold
+flag with sea 1's mark and the rainbow figurehead, the title «Хранитель
+тайны Тихой бухты» turns round the hues: the owner's 3D look.
+
+After the review of the diff (one tag constant in `Shared.util.Tags`,
+`LastChat` after the chat's setting, a listener on the server-to-client
+events): Play on the sea-7 profile -- both ships wear the gold flag with
+sea 1's mark (margin 0.020 / 0.020) and the rainbow figurehead (its colour
+turns), the secret title turns round the hues; `[RequireCheck]` 66 server
+and 76 client modules load; `tools/studio_log.py` warnings 0, errors 0.
 

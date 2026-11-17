@@ -239,7 +239,24 @@ strings.catalog = {
 	rewardFlag = "Флаг моря на кораблях",
 	rewardFigurehead = "Носовая фигура моря на кораблях",
 	rewardTitle = "Титул «%s»",
-	-- «Знаток <моря>»: the sea's name in the genitive.
+	-- «Мастер коллекции» (commit J): the book's lines, the cards.
+	master = "Мастер коллекции: %d%% (%d из %d)",
+	masterCounted = "Мифические, золотые и радужные строки; секретные — вне процентов",
+	masterReward = "Мастер коллекции: %s · %d%%",
+	masterFlag = "Золотой флаг моря на кораблях",
+	masterFigurehead = "Радужная носовая фигура на кораблях",
+	secretReward = "Тайна: %s",
+	-- The seas' names in the genitive (the titles, the chat's announcement).
+	seaGenitive = {
+		"Тихой бухты",
+		"Банановых островов",
+		"Кораллового рифа",
+		"Островов пряностей",
+		"Железных скал",
+		"Изумрудного берега",
+		"Ледяного моря",
+	},
+	-- «Знаток <моря>» (75% of a section).
 	titles = {
 		"Знаток Тихой бухты",
 		"Знаток Банановых островов",
@@ -248,6 +265,26 @@ strings.catalog = {
 		"Знаток Железных скал",
 		"Знаток Изумрудного берега",
 		"Знаток Ледяного моря",
+	},
+	-- «Мастер <моря>» (75% of the track).
+	masterTitles = {
+		"Мастер Тихой бухты",
+		"Мастер Банановых островов",
+		"Мастер Кораллового рифа",
+		"Мастер Островов пряностей",
+		"Мастер Железных скал",
+		"Мастер Изумрудного берега",
+		"Мастер Ледяного моря",
+	},
+	-- «Хранитель тайны <моря>» (the sea's secret item found).
+	secretTitles = {
+		"Хранитель тайны Тихой бухты",
+		"Хранитель тайны Банановых островов",
+		"Хранитель тайны Кораллового рифа",
+		"Хранитель тайны Островов пряностей",
+		"Хранитель тайны Железных скал",
+		"Хранитель тайны Изумрудного берега",
+		"Хранитель тайны Ледяного моря",
 	},
 	kinds = {
 		plank = "Доски",
@@ -259,6 +296,14 @@ strings.catalog = {
 		captain = "Капитаны",
 		pet = "Питомцы",
 	},
+}
+
+-- Announcements to the server (commit J; SPEC_SYSTEMS §8): the chat's
+-- full line (the player's DisplayName, the sea in the genitive) and the
+-- banner's short one (the sea's name as it is).
+strings.announce = {
+	masterChat = "%s получает радужную носовую фигуру: мастер коллекции %s на 100%%!",
+	masterBanner = "%s — мастер коллекции: %s!",
 }
 
 -- The tavern (stage 3 plan, commit 5.4).

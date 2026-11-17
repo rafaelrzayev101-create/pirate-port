@@ -43,6 +43,18 @@ function Catalog.counted(def, variant: string, cfg): boolean
 		and table.find(cfg.catalog.countedRarities, def.rarity) ~= nil
 end
 
+-- Whether a row is on the «Мастер коллекции» track (owner's answer 18,
+-- commit J): a shown row outside the percent, not a secret item's (mythic
+-- normal rows, gold and rainbow rows; the radiant pine is not shown).
+function Catalog.inMaster(def, variant: string, cfg): boolean
+	return Catalog.shown(def, variant, cfg) and def.rarity ~= SECRET and not Catalog.counted(def, variant, cfg)
+end
+
+-- Whether an item is a secret one (its rows: outside both percents).
+function Catalog.isSecret(def): boolean
+	return def ~= nil and def.rarity == SECRET
+end
+
 -- The book's sections: seas 1..launchLastSea.
 function Catalog.sections(cfg): { number }
 	local list = {}
@@ -123,6 +135,20 @@ end
 function Catalog.has(data, itemId: string, variant: string): boolean
 	local entry = data.catalog[itemId]
 	return entry ~= nil and entry[variant] == true
+end
+
+-- A section's track rows and the found ones among them (commit J).
+function Catalog.masterProgress(data, seaId: number, itemDefs, cfg): (number, number)
+	local found, total = 0, 0
+	for _, row in Catalog.rows(seaId, itemDefs, cfg) do
+		if Catalog.inMaster(itemDefs[row.itemId], row.variant, cfg) then
+			total += 1
+			if Catalog.has(data, row.itemId, row.variant) then
+				found += 1
+			end
+		end
+	end
+	return found, total
 end
 
 -- A section's counted rows and the found ones among them.

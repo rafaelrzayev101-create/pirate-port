@@ -132,9 +132,11 @@ t:test(
 			Testkit.expectEqual(data.cosmetics.titles[sea], true, `title of sea {sea}`)
 			Testkit.expectEqual(data.cosmetics.figureheads[sea], true, `figurehead of sea {sea}`)
 		end
-		Testkit.expectEqual(CatalogRewards.worn(data, "titles"), 2)
-		Testkit.expectEqual(CatalogRewards.worn(data, "flags"), 2)
-		Testkit.expectEqual(CatalogRewards.worn(data, "figureheads"), 2)
+		for _, slot in { "titles", "flags", "figureheads" } do
+			local worn = CatalogRewards.worn(data, slot)
+			Testkit.expectEqual(worn and worn.seaId, 2, `{slot}: the furthest sea`)
+			Testkit.expectEqual(worn and worn.tier, "normal", `{slot}: the main track's`)
+		end
 		Testkit.expectEqual(Items.fleetPower(data, items, config), power)
 		Testkit.expectEqual(Ships.cargoUnits(data, data.ships.ship_1, 1, config, items), cargo)
 		Testkit.expectEqual(Ships.duration(data, data.ships.ship_1, 1, config, items), duration)

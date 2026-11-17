@@ -8,7 +8,7 @@
 
 local ProfileSchema = {}
 
-ProfileSchema.VERSION = 12
+ProfileSchema.VERSION = 13
 
 export type Variant = "normal" | "gold" | "rainbow"
 export type EquippedItem = { id: string, variant: Variant }
@@ -43,9 +43,13 @@ export type Profile = {
 	-- (v10, stage 3 plan, commit G).
 	catalogNew: { [string]: boolean },
 	mutationCatalog: { [string]: { gold: boolean, rainbow: boolean } },
-	-- The book's 100% rewards by sea ("<n>" -> true): flags, figureheads,
-	-- titles (v11, commit H); no power, cargo or speed.
-	cosmetics: { flags: { [string]: boolean }, figureheads: { [string]: boolean }, titles: { [string]: boolean } },
+	-- The book's cosmetics by sea ("<n>" -> true): flags, figureheads,
+	-- titles (v11, commit H); the master's flags, titles, figureheads and
+	-- the secret titles (v13, commit J); no power, cargo or speed.
+	cosmetics: { [string]: { [string]: boolean } },
+	-- A sea's secret find for the hall of fame (v13, commit J): the first
+	-- row found, at the first check after it.
+	catalogSecrets: { [string]: { itemId: string, variant: string, at: number } },
 	warehouse: { [string]: { units: number, goldUnits: number, rainbowUnits: number } },
 	market: { [string]: { S: number, at: number } },
 	pity: { [string]: number },
@@ -65,6 +69,7 @@ export type Profile = {
 	flags: { onboardingStep: number, ftueBoostEnded: boolean, reachedMin15: boolean },
 	settings: {
 		reduceFlash: boolean,
+		noChatAnnouncements: boolean,
 		musicVolume: number,
 		sfxVolume: number,
 		autoSell: { common: boolean, uncommon: boolean },
@@ -135,7 +140,16 @@ function ProfileSchema.template(): Profile
 		tavern = { window = 0, offers = {} },
 		catalogNew = {},
 		mutationCatalog = {},
-		cosmetics = { flags = {}, figureheads = {}, titles = {} },
+		cosmetics = {
+			flags = {},
+			figureheads = {},
+			titles = {},
+			masterFlags = {},
+			masterTitles = {},
+			masterFigureheads = {},
+			secretTitles = {},
+		},
+		catalogSecrets = {},
 		bosses = {},
 		-- The UTC day of each sea boss's last win (Boss.dayOf): one repeat a
 		-- day (owner's answer 7).
@@ -150,8 +164,11 @@ function ProfileSchema.template(): Profile
 		flags = { onboardingStep = 0, ftueBoostEnded = false, reachedMin15 = false },
 		-- autoSell: the "sell commons / uncommons" checkboxes (stage 3
 		-- plan, part 4, decision 2).
+		-- noChatAnnouncements: «Без объявлений в чате» (SPEC_ENGAGEMENT
+		-- §6.6; v13, commit J; its window comes with stage 6).
 		settings = {
 			reduceFlash = false,
+			noChatAnnouncements = false,
 			musicVolume = 0.5,
 			sfxVolume = 0.8,
 			autoSell = { common = false, uncommon = false },
@@ -286,6 +303,21 @@ ProfileSchema.MIGRATIONS = {
 				data.cosmetics[list] = data.cosmetics[list] or {}
 				data.cosmetics[list][seaText] = true
 			end
+		end
+	end,
+	-- v13 (stage 3 plan, commit J): the «Мастер коллекции» cosmetics and
+	-- the secret titles, none yet; the secret finds' records; the chat's
+	-- announcements on. The track's thresholds reached before are granted
+	-- at the first check after load.
+	[12] = function(data: { [string]: any })
+		data.cosmetics = data.cosmetics or {}
+		for _, list in { "masterFlags", "masterTitles", "masterFigureheads", "secretTitles" } do
+			data.cosmetics[list] = data.cosmetics[list] or {}
+		end
+		data.catalogSecrets = data.catalogSecrets or {}
+		data.settings = data.settings or {}
+		if data.settings.noChatAnnouncements == nil then
+			data.settings.noChatAnnouncements = false
 		end
 	end,
 } :: { [number]: (data: { [string]: any }) -> () }

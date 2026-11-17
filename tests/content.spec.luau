@@ -979,6 +979,48 @@ t:test(
 	end
 )
 
+t:test("the validator catches a broken master's track: an empty threshold, an unknown kind, a long title", function()
+	local config = require("../src/shared/data/config")
+	local strings = require("../src/shared/data/strings")
+	local master = config.catalog.master
+	local function found(text: string): boolean
+		local ok, problems = pcall(Validate.run)
+		Testkit.expectTrue(ok, tostring(problems))
+		for _, message in (if ok then problems else {}) :: { string } do
+			if string.find(message, text, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	local cosmetics = master.cosmetics
+	master.cosmetics = table.clone(cosmetics)
+	master.cosmetics[75] = nil
+	Testkit.expectTrue(found("catalog.master.thresholds[2]: 75% has no cosmetic"))
+	master.cosmetics[75] = "hats"
+	Testkit.expectTrue(found("catalog.master.cosmetics[75]: hats is not in catalog.cosmeticKinds"))
+	master.cosmetics = cosmetics
+	local thresholds = master.thresholds
+	master.thresholds = { 50, 40, 100 }
+	Testkit.expectTrue(found("catalog.master.thresholds[2]: 40 must rise to 100 at most"))
+	master.thresholds = thresholds
+	local secret = master.secretCosmetic
+	master.secretCosmetic = "crowns"
+	Testkit.expectTrue(found("catalog.master.secretCosmetic: crowns is not in catalog.cosmeticKinds"))
+	master.secretCosmetic = secret
+	master.announce = "yes" :: any
+	Testkit.expectTrue(found("catalog.master.announce: true or false"))
+	master.announce = true
+	local title = strings.catalog.secretTitles[3]
+	strings.catalog.secretTitles[3] =
+		"Хранитель тайны очень длинного Кораллового рифа"
+	Testkit.expectTrue(found("is over 34 characters"))
+	strings.catalog.secretTitles[3] = nil
+	Testkit.expectTrue(found("strings.catalog.secretTitles[3]: no text"))
+	strings.catalog.secretTitles[3] = title
+	Testkit.expectEqual(#Validate.run(), 0, "every case undone")
+end)
+
 t:test(
 	"the validator catches a broken forge: its top rarity, price, inputs; a rarity up dearer than its sale",
 	function()

@@ -91,12 +91,11 @@ function PlotService.syncPlot(player: Player)
 		if model ~= nil then
 			local hull = ship.equipped.plank_1
 			BoatBuilder.setHull(model, if hull then hull.variant else nil)
-			-- The book's flag and figurehead (commit H), on every sync.
-			BoatBuilder.setCosmetics(
-				model,
-				CatalogRewards.worn(data, "flags"),
-				CatalogRewards.worn(data, "figureheads")
-			)
+			-- The book's flag and figurehead (commit H; the master's, commit
+			-- J), on every sync.
+			local flag = CatalogRewards.worn(data, "flags")
+			local figurehead = CatalogRewards.worn(data, "figureheads")
+			BoatBuilder.setCosmetics(model, flag, figurehead)
 			-- Clients animate boats from these (VoyageView).
 			local voyage = ship.voyage
 			model:SetAttribute("DepartedAt", if voyage then voyage.departedAt else nil)

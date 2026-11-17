@@ -177,6 +177,36 @@ function CatalogPanel.refresh()
 		Text = Strings.catalog.counted,
 		Parent = panel.content,
 	})
+	-- «Мастер коллекции» (commit J): the track's percent, down in whole
+	-- numbers (as its thresholds), and what it counts.
+	local masterFound, masterTotal = Catalog.masterProgress(data, current, items, config)
+	for _, spec in
+		{
+			{
+				"Master",
+				string.format(
+					Strings.catalog.master,
+					if masterTotal > 0 then masterFound * 100 // masterTotal else 0,
+					masterFound,
+					masterTotal
+				),
+			},
+			{ "MasterCounted", Strings.catalog.masterCounted },
+		}
+	do
+		text({
+			Name = spec[1],
+			LayoutOrder = nextOrder(),
+			Size = UDim2.new(1, -8, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			TextScaled = false,
+			TextSize = 16,
+			TextWrapped = true,
+			TextColor3 = Theme.textDim,
+			Text = spec[2],
+			Parent = panel.content,
+		})
+	end
 	line("Book", string.format(Strings.catalog.book, math.floor(Catalog.bookPercent(data, items, config) * 100)), true)
 	local kind = nil
 	for _, row in Catalog.rows(current, items, config) do

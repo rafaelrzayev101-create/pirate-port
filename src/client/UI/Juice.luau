@@ -123,8 +123,9 @@ function Juice.coins(amount: number)
 end
 
 -- A short message in the toast zone (Theme.toastZone: the top row right of
--- the coins, never over a window or a card) -- game refusals, hints.
-function Juice.toast(text: string)
+-- the coins, never over a window or a card) -- game refusals, hints, the
+-- server's banners (commit J: `seconds`, 2.2 by default).
+function Juice.toast(text: string, seconds: number?)
 	toastToken += 1
 	local token = toastToken
 	-- A fade still running would dim the new text.
@@ -136,7 +137,7 @@ function Juice.toast(text: string)
 	toastLabel.Visible = true
 	toastLabel.TextTransparency = 0
 	toastLabel.BackgroundTransparency = Theme.panelTransparency
-	task.delay(2.2, function()
+	task.delay(seconds or 2.2, function()
 		if token ~= toastToken then
 			return
 		end

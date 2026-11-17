@@ -1,0 +1,34 @@
+-- The book's rainbow cosmetics (stage 3 plan, commit J): every part or
+-- text the server tags "RainbowCosmetic" -- the master's rainbow
+-- figurehead, the secret title over a head -- turns round the hues here,
+-- as a rainbow pet does (Theme.rainbowAt). Each client colours its own
+-- copy; the server keeps the base colour.
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Tags = require(ReplicatedStorage:WaitForChild("Shared").util.Tags)
+local Theme = require(script.Parent.Theme)
+
+local RainbowCosmetics = {}
+
+RainbowCosmetics.TAG = Tags.RAINBOW
+-- Rounds of the hues a second.
+local SPEED = 0.25
+
+function RainbowCosmetics.init()
+	RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		for index, instance in CollectionService:GetTagged(RainbowCosmetics.TAG) do
+			local color = Theme.rainbowAt(now * SPEED + index * 0.2)
+			if instance:IsA("BasePart") then
+				instance.Color = color
+			elseif instance:IsA("TextLabel") then
+				instance.TextColor3 = color
+			end
+		end
+	end)
+end
+
+return RainbowCosmetics

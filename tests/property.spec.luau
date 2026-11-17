@@ -368,6 +368,11 @@ local petMoves, petWornMerges = 0, 0
 local catalogSeenCleared = 0
 -- Commit H: the section rewards paid, and paid by a load's check.
 local catalogPaid, catalogPaidAtRejoin, catalogCosmetics = 0, 0, 0
+-- Commit J: the master's thresholds paid, paid by a load's check, the
+-- secret titles.
+local masterPaid, masterPaidAtRejoin, secretPaid = 0, 0, 0
+-- Gold finds put in just before a leave (commit J).
+local masterInjected = 0
 -- Steps that touched a ship back with its cargo and kept its voyage (5.6a).
 local readyKept = 0
 -- Replacements and «Снять» done on a ship back with its cargo (5.6a).
@@ -405,6 +410,25 @@ local function runSequence(seed: number)
 		end
 		if Catalog.counted(items[row.itemId], row.variant, config) then
 			Catalog.mark(data, row.itemId, row.variant)
+		end
+	end
+	-- Sea 1's «Мастер коллекции» track (commit J) one row short of its 50
+	-- or 75% (of this test's rows: its test items are on the track too), so
+	-- a find reaches it; rainbow and mythic rows first, so gold rows of
+	-- sea 1's items stay to find before a rejoin.
+	local _, trackTotal = Catalog.masterProgress(data, 1, items, config)
+	local function oneShort(pct: number): number
+		return math.ceil(pct * trackTotal / 100) - 1
+	end
+	local trackRows = if seed % 3 == 0 then oneShort(50) elseif seed % 3 == 1 then oneShort(75) else 0
+	for _, variant in { "rainbow", "normal", "gold" } do
+		for _, row in Catalog.rows(1, items, config) do
+			if (Catalog.masterProgress(data, 1, items, config)) >= trackRows then
+				break
+			end
+			if row.variant == variant and Catalog.inMaster(items[row.itemId], row.variant, config) then
+				Catalog.mark(data, row.itemId, row.variant)
+			end
 		end
 	end
 	-- A few copies of the speed and cook test items, to equip and merge.
@@ -538,6 +562,55 @@ local function runSequence(seed: number)
 			catalogCosmetics += if given.cosmetic ~= nil then 1 else 0
 		end
 		Testkit.expectEqual(data.coins - coinsBefore, expected, `{where}: the book's coins`)
+		-- «Мастер коллекции» (commit J), after the main track as the server:
+		-- each key once, no coins; a track threshold's key exactly when it
+		-- is reached, its cosmetic exactly with its key; a secret title,
+		-- key and record exactly when a row of the sea's secret item is
+		-- found.
+		local coinsBeforeMaster = data.coins
+		for _, given in CatalogRewards.grantMasterDue(data, config, items, ctx(nil)) do
+			local key = if given.track == "secret"
+				then CatalogRewards.secretKey(given.seaId)
+				else CatalogRewards.masterKey(given.seaId, given.pct)
+			catalogKeys[key] = (catalogKeys[key] or 0) + 1
+			Testkit.expectEqual(catalogKeys[key], 1, `{where}: {key} granted more than once`)
+			if given.track == "secret" then
+				secretPaid += 1
+			else
+				masterPaid += 1
+				masterPaidAtRejoin += if atRejoin then 1 else 0
+			end
+		end
+		Testkit.expectEqual(data.coins, coinsBeforeMaster, `{where}: the master's track paid coins`)
+		for _, seaId in Catalog.sections(config) do
+			local seaKey = tostring(seaId)
+			local found, total = Catalog.masterProgress(data, seaId, items, config)
+			for _, pct in config.catalog.master.thresholds do
+				local key = CatalogRewards.masterKey(seaId, pct)
+				local claimed = data.rewards[key] == "claimed"
+				Testkit.expectEqual(
+					claimed,
+					CatalogRewards.reached(found, total, pct),
+					`{where}: {key} paid vs reached ({found} of {total})`
+				)
+				local kind = config.catalog.master.cosmetics[pct]
+				Testkit.expectEqual(
+					data.cosmetics[kind][seaKey] == true,
+					claimed,
+					`{where}: {kind} of sea {seaId} vs {key}`
+				)
+			end
+			local secretRow = false
+			for _, row in Catalog.rows(seaId, items, config) do
+				if Catalog.isSecret(items[row.itemId]) and Catalog.has(data, row.itemId, row.variant) then
+					secretRow = true
+				end
+			end
+			local secretKey = CatalogRewards.secretKey(seaId)
+			Testkit.expectEqual(data.rewards[secretKey] == "claimed", secretRow, `{where}: {secretKey} vs a find`)
+			Testkit.expectEqual(data.cosmetics.secretTitles[seaKey] == true, secretRow, `{where}: secret title {seaId}`)
+			Testkit.expectEqual(data.catalogSecrets[seaKey] ~= nil, secretRow, `{where}: secret record {seaId}`)
+		end
 		for _, seaId in Catalog.sections(config) do
 			local found, total = Catalog.progress(data, seaId, items, config)
 			for _, pct in config.catalog.rewards.thresholds do
@@ -844,6 +917,31 @@ local function runSequence(seed: number)
 		end
 
 		if math.random() < 0.04 then
+			-- Commit J: finds just before a leave, first checked by the load's
+			-- check -- a gold copy of a sea-1 item whose gold row is not found
+			-- (no boards: a gold board counts as three), and the secret crew.
+			if seed % 3 ~= 2 then
+				for _, row in Catalog.rows(1, items, config) do
+					local def = items[row.itemId]
+					if
+						row.variant == "gold"
+						and def.kind ~= "plank"
+						and Catalog.inMaster(def, "gold", config)
+						and not Catalog.has(data, row.itemId, "gold")
+					then
+						grant({ kind = "item", itemId = row.itemId, variant = "gold" })
+						masterInjected += 1
+						break
+					end
+				end
+			end
+			if seed % 4 == 1 and not Catalog.has(data, "crew_ghost_cabin_boy", "normal") then
+				grant({
+					kind = "item",
+					itemId = "crew_ghost_cabin_boy",
+					variant = if seed % 8 == 1 then "normal" else "gold",
+				})
+			end
 			rejoin()
 			check(`step {step} (rejoin)`)
 		end
@@ -857,6 +955,16 @@ local function runSequence(seed: number)
 		end
 
 		local name, args = randomCall()
+		-- A worn pet with one copy short in the hold: now and then the merge
+		-- that takes the worn one (commit 5.3), so the case doesn't hang on
+		-- the random requests' luck (commit J's finds moved them).
+		for _, worn in data.pets.equipped do
+			local needed = config.merge.requirements[if worn.variant == "normal" then 1 else 2]
+			if Items.count(data, worn.id, worn.variant) == needed - 1 and math.random() < 0.3 then
+				name, args = "Item_Merge", table.pack(worn.id, worn.variant)
+				break
+			end
+		end
 		local offeredEquip = false
 		if name == "Ship_Equip" and math.random() < 0.5 then
 			-- The "Надеть" button: an owned copy into its best slot, as the
@@ -1332,6 +1440,10 @@ t:test("random request sequences keep coins, boards and ftueBoost invariants", f
 	Testkit.expectTrue(catalogPaid > 0, "no section reward was paid")
 	Testkit.expectTrue(catalogPaidAtRejoin > 0, "no section reward was paid by a load's check")
 	Testkit.expectTrue(catalogCosmetics > 0, "no threshold's cosmetic was granted (the cosmetic invariant ran idle)")
+	Testkit.expectTrue(masterPaid > 0, "no master's threshold was granted")
+	Testkit.expectTrue(masterPaidAtRejoin > 0, "no master's threshold was granted by a load's check")
+	Testkit.expectTrue(secretPaid > 0, "no secret title was granted")
+	Testkit.expectTrue(masterInjected > 0, "the gold find before a rejoin never ran")
 end)
 
 -- Owner's answer 5: random gate requests (garbage included) from two seas

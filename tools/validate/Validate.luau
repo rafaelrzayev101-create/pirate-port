@@ -1034,6 +1034,62 @@ function Validate.catalogProblems(problem: (string) -> ())
 			before = coins
 		end
 	end
+	Validate.masterProblems(problem)
+end
+
+-- The «Мастер коллекции» track (stage 3 plan, commit J): thresholds rising
+-- in (0, 100], each with a cosmetic (the track pays no coins: a threshold
+-- without one would be empty), every cosmetic kind -- the main track's
+-- too -- on cfg.catalog.cosmeticKinds; `announce` a boolean; the titles
+-- of all three kinds and the seas' genitive names for every launch sea,
+-- 34 characters at most (the board over the head: 460 px at 18 px).
+local TITLE_CHARACTERS = 34
+function Validate.masterProblems(problem: (string) -> ())
+	local catalog = config.catalog
+	local master = catalog.master
+	local known = {}
+	for _, kind in catalog.cosmeticKinds do
+		known[kind] = true
+	end
+	for pct, kind in catalog.rewards.cosmetics do
+		if not known[kind] then
+			problem(`catalog.rewards.cosmetics[{tostring(pct)}]: {tostring(kind)} is not in catalog.cosmeticKinds`)
+		end
+	end
+	local last = 0
+	for index, pct in master.thresholds do
+		if type(pct) ~= "number" or pct <= last or pct > 100 then
+			problem(`catalog.master.thresholds[{index}]: {tostring(pct)} must rise to 100 at most`)
+		end
+		last = if type(pct) == "number" then pct else last
+		if master.cosmetics[pct] == nil then
+			problem(`catalog.master.thresholds[{index}]: {tostring(pct)}% has no cosmetic (the track pays no coins)`)
+		end
+	end
+	for pct, kind in master.cosmetics do
+		if table.find(master.thresholds, pct) == nil then
+			problem(`catalog.master.cosmetics[{tostring(pct)}]: not a threshold`)
+		end
+		if not known[kind] then
+			problem(`catalog.master.cosmetics[{tostring(pct)}]: {tostring(kind)} is not in catalog.cosmeticKinds`)
+		end
+	end
+	if not known[master.secretCosmetic] then
+		problem(`catalog.master.secretCosmetic: {tostring(master.secretCosmetic)} is not in catalog.cosmeticKinds`)
+	end
+	if type(master.announce) ~= "boolean" then
+		problem("catalog.master.announce: true or false")
+	end
+	for _, list in { "titles", "masterTitles", "secretTitles", "seaGenitive" } do
+		for seaId = 1, config.launchLastSea do
+			local text = strings.catalog[list] and strings.catalog[list][seaId]
+			if type(text) ~= "string" or text == "" then
+				problem(`strings.catalog.{list}[{seaId}]: no text`)
+			elseif list ~= "seaGenitive" and (utf8.len(text) or 0) > TITLE_CHARACTERS then
+				problem(`strings.catalog.{list}[{seaId}]: «{text}» is over {TITLE_CHARACTERS} characters`)
+			end
+		end
+	end
 end
 
 function Validate.forgeProblems(problem: (string) -> ())

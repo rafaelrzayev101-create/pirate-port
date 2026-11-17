@@ -107,7 +107,7 @@ t:test(
 		expected.boosts.aurora = table.clone(IDLE_AURORA)
 		local ok, result = ProfileSchema.migrate(data)
 		Testkit.expectTrue(ok, tostring(result))
-		Testkit.expectEqual(ProfileSchema.VERSION, 12)
+		Testkit.expectEqual(ProfileSchema.VERSION, 13)
 		Testkit.expectTrue(
 			deepEqual(result, expected),
 			"v1 -> v12 changed more than lastLeftAt, market, boosts and autoSell"
@@ -289,10 +289,19 @@ t:test("a played version-10 profile: no cosmetics yet; nothing else changes (com
 	data.cosmetics = nil
 	local expected = ProfileSchema.deepCopy(data)
 	expected.version = ProfileSchema.VERSION
-	expected.cosmetics = { flags = {}, figureheads = {}, titles = {} }
+	-- Through v13 (commit J): the master's lists and the secret titles too.
+	expected.cosmetics = {
+		flags = {},
+		figureheads = {},
+		titles = {},
+		masterFlags = {},
+		masterTitles = {},
+		masterFigureheads = {},
+		secretTitles = {},
+	}
 	local ok, result = ProfileSchema.migrate(data)
 	Testkit.expectTrue(ok, tostring(result))
-	Testkit.expectTrue(deepEqual(result, expected), "v10 -> v11 changed more than the cosmetics")
+	Testkit.expectTrue(deepEqual(result, expected), "v10 -> v13 changed more than the cosmetics")
 	local bare = playedProfile()
 	bare.cosmetics = nil
 	ProfileSchema.MIGRATIONS[10](bare)
@@ -301,6 +310,34 @@ t:test("a played version-10 profile: no cosmetics yet; nothing else changes (com
 		"by the migration itself"
 	)
 end)
+
+t:test(
+	"a played version-12 profile: the master's cosmetics, the secret records, the chat's setting (commit J)",
+	function()
+		local data = playedProfile()
+		data.version = 12
+		data.cosmetics = { flags = { ["1"] = true }, figureheads = {}, titles = { ["1"] = true } }
+		data.catalogSecrets = nil
+		data.settings.noChatAnnouncements = nil
+		data.rewards.catalog_s1_50 = "claimed"
+		local expected = ProfileSchema.deepCopy(data)
+		expected.version = ProfileSchema.VERSION
+		expected.cosmetics.masterFlags = {}
+		expected.cosmetics.masterTitles = {}
+		expected.cosmetics.masterFigureheads = {}
+		expected.cosmetics.secretTitles = {}
+		expected.catalogSecrets = {}
+		expected.settings.noChatAnnouncements = false
+		local ok, result = ProfileSchema.migrate(data)
+		Testkit.expectTrue(ok, tostring(result))
+		Testkit.expectTrue(deepEqual(result, expected), "v12 -> v13 changed more than its new fields")
+		local bare = { cosmetics = { flags = {} }, settings = { noChatAnnouncements = true } }
+		ProfileSchema.MIGRATIONS[12](bare)
+		Testkit.expectTrue(deepEqual(bare.catalogSecrets, {}), "by the migration itself: the records")
+		Testkit.expectEqual(bare.settings.noChatAnnouncements, true, "a setting the player chose stays")
+		Testkit.expectTrue(deepEqual(bare.cosmetics.secretTitles, {}), "by the migration itself: the lists")
+	end
+)
 
 t:test("missing fields are filled from the template without overwriting existing ones", function()
 	local data = playedProfile()

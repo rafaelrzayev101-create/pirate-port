@@ -68,17 +68,99 @@ function CatalogRewards.grantDue(data, cfg, itemDefs, ctx): { { [string]: any } 
 	return granted
 end
 
--- The cosmetic of a kind the player wears: from the furthest sea it holds
--- ("flags", "figureheads", "titles"); nil when none.
-function CatalogRewards.worn(data, kind: string): number?
-	local best = nil
-	for seaKey in (data.cosmetics and data.cosmetics[kind]) or {} do
-		local seaId = tonumber(seaKey)
-		if seaId ~= nil and (best == nil or seaId > best) then
-			best = seaId
+-- «Мастер коллекции» (owner's answer 18, stage 3 plan, commit J). At 50 /
+-- 75 / 100% of a section's track rows (Catalog.inMaster; whole numbers as
+-- the main track) the threshold's cosmetic -- the sea's gold flag, its
+-- title «Мастер <моря>», its rainbow figurehead -- no coins, once each
+-- (key catalog_master_s<n>_<pct>). A row of the sea's secret item, any
+-- variant, gives its title «Хранитель тайны <моря>» (key
+-- catalog_secret_s<n>) and the record for the hall of fame:
+-- catalogSecrets["<n>"] = { itemId, variant, at }, `at` the check's
+-- ctx.now, the first row in the book's order; never rewritten. Checked by
+-- what the profile holds, as grantDue.
+
+function CatalogRewards.masterKey(seaId: number, pct: number): string
+	return `catalog_master_s{seaId}_{pct}`
+end
+
+function CatalogRewards.secretKey(seaId: number): string
+	return `catalog_secret_s{seaId}`
+end
+
+-- The first found row of sea n's secret items in the book's order, or nil.
+local function secretFound(data, seaId: number, itemDefs, cfg): { itemId: string, variant: string }?
+	for _, row in Catalog.rows(seaId, itemDefs, cfg) do
+		if Catalog.isSecret(itemDefs[row.itemId]) and Catalog.has(data, row.itemId, row.variant) then
+			return row
 		end
 	end
-	return best
+	return nil
+end
+
+-- Grants every track threshold and secret title due; returns what it
+-- granted: { { seaId, pct?, track = "master" | "secret", cosmetic } }.
+function CatalogRewards.grantMasterDue(data, cfg, itemDefs, ctx): { { [string]: any } }
+	local granted = {}
+	local master = cfg.catalog.master
+	for _, seaId in Catalog.sections(cfg) do
+		local found, total = Catalog.masterProgress(data, seaId, itemDefs, cfg)
+		for _, pct in master.thresholds do
+			local key = CatalogRewards.masterKey(seaId, pct)
+			local cosmetic = master.cosmetics[pct]
+			if data.rewards[key] ~= "claimed" and CatalogRewards.reached(found, total, pct) then
+				local ok =
+					Rewards.grant(data, { kind = "cosmetic", cosmetic = cosmetic, seaId = seaId, key = key }, ctx)
+				if ok then
+					table.insert(granted, { seaId = seaId, pct = pct, track = "master", cosmetic = cosmetic })
+				end
+			end
+		end
+		local key = CatalogRewards.secretKey(seaId)
+		if data.rewards[key] ~= "claimed" then
+			local row = secretFound(data, seaId, itemDefs, cfg)
+			if row ~= nil then
+				local cosmetic = master.secretCosmetic
+				local ok =
+					Rewards.grant(data, { kind = "cosmetic", cosmetic = cosmetic, seaId = seaId, key = key }, ctx)
+				if ok then
+					data.catalogSecrets = data.catalogSecrets or {}
+					local seaKey = tostring(seaId)
+					if data.catalogSecrets[seaKey] == nil then
+						data.catalogSecrets[seaKey] = { itemId = row.itemId, variant = row.variant, at = ctx.now }
+					end
+					table.insert(granted, { seaId = seaId, track = "secret", cosmetic = cosmetic })
+				end
+			end
+		end
+	end
+	return granted
+end
+
+-- What a slot wears, by tier first, then from the furthest sea (owner's
+-- answer 18: the master's before the main track's; the secret title
+-- before the master's -- the rarer first): `slot` "flags", "figureheads"
+-- or "titles". { seaId, tier = "secret" | "master" | "normal" } or nil.
+local TIERS = {
+	flags = { { "masterFlags", "master" }, { "flags", "normal" } },
+	figureheads = { { "masterFigureheads", "master" }, { "figureheads", "normal" } },
+	titles = { { "secretTitles", "secret" }, { "masterTitles", "master" }, { "titles", "normal" } },
+}
+CatalogRewards.TIERS = TIERS
+
+function CatalogRewards.worn(data, slot: string): { seaId: number, tier: string }?
+	for _, entry in TIERS[slot] or {} do
+		local best = nil
+		for seaKey in (data.cosmetics and data.cosmetics[entry[1]]) or {} do
+			local seaId = tonumber(seaKey)
+			if seaId ~= nil and (best == nil or seaId > best) then
+				best = seaId
+			end
+		end
+		if best ~= nil then
+			return { seaId = best, tier = entry[2] }
+		end
+	end
+	return nil
 end
 
 return CatalogRewards

@@ -435,6 +435,29 @@ config.catalog = {
 			{ 14500978, 44424944, 233515653, 2972265664 },
 		},
 	},
+	-- «Мастер коллекции» (owner's answer 18, stage 3 plan, commit J): a
+	-- track per section of the rows outside the percent but the secret
+	-- items' (mythic normal rows, gold and rainbow rows), no coins: at 50%
+	-- the sea's gold flag, at 75% the title «Мастер <моря>», at 100% the
+	-- rainbow figurehead, announced to the server (`announce`). A secret
+	-- item's find, any variant, gives the sea's title «Хранитель тайны
+	-- <моря>» (`secretCosmetic`) and its record for the hall of fame.
+	master = {
+		thresholds = { 50, 75, 100 },
+		cosmetics = { [50] = "masterFlags", [75] = "masterTitles", [100] = "masterFigureheads" },
+		secretCosmetic = "secretTitles",
+		announce = true,
+	},
+	-- Every cosmetic a reward may grant (Rewards: unknown -> error).
+	cosmeticKinds = {
+		"flags",
+		"titles",
+		"figureheads",
+		"masterFlags",
+		"masterTitles",
+		"masterFigureheads",
+		"secretTitles",
+	},
 }
 
 -- The last sea of the launch (CLAUDE.md: seas 1-7 now, 8-10 come with

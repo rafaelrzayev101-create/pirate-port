@@ -5,10 +5,12 @@
 -- Hull is the PrimaryPart, so Model:PivotTo moves it whole. Everything is
 -- anchored: boats are moved by tweening the pivot.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Parts = require(Shared.util.Parts)
+local Tags = require(Shared.util.Tags)
 local config = require(Shared.data.config)
 local Assets = require(script.Parent.Assets)
 
@@ -76,6 +78,7 @@ function BoatBuilder.build(name: string, pivot: CFrame, classId: string?): Model
 	-- The book's figurehead (commit H), hidden until earned: built with the
 	-- model, so every client gets it with the ship and moves it with it.
 	BoatBuilder.ensureFigurehead(model)
+	BoatBuilder.ensureFlagMarks(model)
 	return model
 end
 
@@ -239,30 +242,109 @@ function BoatBuilder.ensureFigurehead(model: Model)
 	(figurehead :: BasePart).Transparency = 1
 end
 
--- Puts the worn flag and figurehead on a ship's model, or takes them off:
--- the flag recolours the model's own Flag part (a placeholder's on its
--- first mast, a hand-made model's own); the figurehead shows the model's
--- Figurehead part (built hidden with the model) in the sea's colour. Seas
--- nil: the flag back to its own colour, the figurehead hidden.
-function BoatBuilder.setCosmetics(model: Model, flagSea: number?, figureheadSea: number?)
+-- The gold flag's mark (commit J): a dark rim and the sea's colour in the
+-- flag's middle; thicker than the flag by 0.04 studs each, so no faces
+-- meet (no flicker far off), whichever way a hand-made model turns it.
+-- Built hidden with the model (as the figurehead): a part made later on
+-- the server would stand where the server keeps the model -- at its dock
+-- -- while a client moves the model at sea.
+local MARK_RIM = Color3.fromRGB(40, 30, 20)
+local MARK_DEPTH = 0.04
+-- The tag the client's RainbowCosmetics turns round the hues.
+BoatBuilder.RAINBOW_TAG = Tags.RAINBOW
+
+function BoatBuilder.ensureFlagMarks(model: Model)
 	local flag = Parts.find(model, "Flag")
-	if flag ~= nil then
-		local own = flag:GetAttribute("OwnColor")
-		if own == nil then
-			own = flag.Color
-			flag:SetAttribute("OwnColor", own)
-		end
-		flag.Color = if flagSea ~= nil then BoatBuilder.SEA_COLORS[flagSea] or own else own
-		flag:SetAttribute("CatalogSea", flagSea)
+	if flag == nil or Parts.find(model, "FlagMark") ~= nil then
+		return
 	end
-	local figurehead = Parts.find(model, "Figurehead")
-	if figurehead ~= nil then
-		if figureheadSea == nil then
-			figurehead.Transparency = 1
+	local size = flag.Size
+	-- The flag's thin axis: the first smallest of X, Y, Z.
+	local axes = { size.X, size.Y, size.Z }
+	local thin = 1
+	for index = 2, 3 do
+		if axes[index] < axes[thin] then
+			thin = index
+		end
+	end
+	local function scaled(share: number, depth: number): Vector3
+		local out = {}
+		for index, value in axes do
+			out[index] = if index == thin then value + depth else value * share
+		end
+		return Vector3.new(out[1], out[2], out[3])
+	end
+	for _, spec in { { "FlagMarkRim", 0.55, MARK_DEPTH, MARK_RIM }, { "FlagMark", 0.45, 2 * MARK_DEPTH, flag.Color } } do
+		part({
+			Name = spec[1],
+			Size = scaled(spec[2], spec[3]),
+			CFrame = flag.CFrame,
+			Color = spec[4],
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
+		}, model)
+	end
+end
+
+-- Puts the worn flag and figurehead on a ship's model, or takes them off
+-- (CatalogRewards.worn: { seaId, tier } or nil). The flag recolours the
+-- model's own Flag part (a placeholder's on its first mast, a hand-made
+-- model's own): the sea's colour; the master's gold flag (commit J) gold
+-- metal with the sea's mark. The figurehead shows the model's Figurehead
+-- part (built hidden with the model): the sea's colour; the master's
+-- rainbow one tagged for the client to turn round the hues. Nil: the flag
+-- back to its own colour, the figurehead hidden.
+function BoatBuilder.setCosmetics(
+	model: Model,
+	flag: { seaId: number, tier: string }?,
+	figurehead: { seaId: number, tier: string }?
+)
+	local flagPart = Parts.find(model, "Flag")
+	if flagPart ~= nil then
+		local own = flagPart:GetAttribute("OwnColor")
+		if own == nil then
+			own = flagPart.Color
+			flagPart:SetAttribute("OwnColor", own)
+			flagPart:SetAttribute("OwnMaterial", flagPart.Material.Name)
+		end
+		local gold = flag ~= nil and flag.tier == "master"
+		if flag == nil then
+			flagPart.Color = own
+		elseif gold then
+			flagPart.Color = BoatBuilder.HULL_COLORS.gold
 		else
-			figurehead.Transparency = 0
-			figurehead.Color = BoatBuilder.SEA_COLORS[figureheadSea] or figurehead.Color
-			figurehead:SetAttribute("CatalogSea", figureheadSea)
+			flagPart.Color = BoatBuilder.SEA_COLORS[flag.seaId] or own
+		end
+		local ownMaterial = (Enum.Material :: any)[flagPart:GetAttribute("OwnMaterial") or "Fabric"]
+		flagPart.Material = if gold then Enum.Material.Metal else ownMaterial
+		flagPart:SetAttribute("CatalogSea", if flag then flag.seaId else nil)
+		flagPart:SetAttribute("CatalogTier", if flag then flag.tier else nil)
+		local rim, mark = Parts.find(model, "FlagMarkRim"), Parts.find(model, "FlagMark")
+		if rim ~= nil and mark ~= nil then
+			rim.Transparency = if gold then 0 else 1
+			mark.Transparency = if gold then 0 else 1
+			if gold and flag then
+				mark.Color = BoatBuilder.SEA_COLORS[flag.seaId] or mark.Color
+			end
+		end
+	end
+	local figurePart = Parts.find(model, "Figurehead")
+	if figurePart ~= nil then
+		local rainbow = figurehead ~= nil and figurehead.tier == "master"
+		if figurehead == nil then
+			figurePart.Transparency = 1
+		else
+			figurePart.Transparency = 0
+			figurePart.Color = if rainbow
+				then BoatBuilder.HULL_COLORS.rainbow
+				else BoatBuilder.SEA_COLORS[figurehead.seaId] or figurePart.Color
+		end
+		figurePart:SetAttribute("CatalogSea", if figurehead then figurehead.seaId else nil)
+		figurePart:SetAttribute("CatalogTier", if figurehead then figurehead.tier else nil)
+		if rainbow then
+			CollectionService:AddTag(figurePart, BoatBuilder.RAINBOW_TAG)
+		else
+			CollectionService:RemoveTag(figurePart, BoatBuilder.RAINBOW_TAG)
 		end
 	end
 end
