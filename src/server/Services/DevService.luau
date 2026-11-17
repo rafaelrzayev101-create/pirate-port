@@ -63,6 +63,36 @@ function DevService.init()
 		print(`[Dev] {player.Name} got {itemId} ({v})`)
 	end)
 
+	-- The cost of a profile flush (stage 3 plan, commit M): `count` flushes
+	-- of each case, a whole number 1..1000, else nothing; the result as one
+	-- Output line for get_console_output.
+	remote(folder, "Dev_MeasureFlush", function(player, count)
+		if typeof(count) ~= "number" or count ~= count or count < 1 or count > 1000 or count % 1 ~= 0 then
+			return
+		end
+		local result = PlayerData.measureFlushForStudio(player, count)
+		if result == nil then
+			return
+		end
+		local parts = {}
+		for _, name in { "full", "delta", "catalog" } do
+			local entry = result[name]
+			table.insert(
+				parts,
+				string.format("%s median %.3f p90 %.3f max %.3f ms", name, entry.median, entry.p90, entry.max)
+			)
+		end
+		print(
+			string.format(
+				"[Dev] flush x%d: %s; profile keys %d, catalog rows %d",
+				count,
+				table.concat(parts, "; "),
+				result.keys,
+				result.rows
+			)
+		)
+	end)
+
 	-- Coins for Play checks that open many eggs (auto-sell, stage 3 part 4).
 	remote(folder, "Dev_GrantCoins", function(player, amount)
 		if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 or amount > 1e12 or amount % 1 ~= 0 then

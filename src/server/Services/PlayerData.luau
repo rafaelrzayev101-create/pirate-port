@@ -258,6 +258,117 @@ function PlayerData.resetForStudio(player: Player)
 	flush(player, true)
 end
 
+-- Studio only: the cost of a flush (stage 3 plan, commit M; the owner's
+-- audit: before stage 6). `count` flushes of each case -- a full sync, a
+-- delta of a small change (the coins +1 / -1 in turn: every Heartbeat's
+-- path), a delta of the book (one catalog row's flag off / on in turn: the
+-- catalog section copied twice) -- timed by os.clock with the before-sync
+-- hooks; a yield every 100 flushes and between the cases (Studio's script
+-- timeout is 10 s). Nothing stays changed: the coins and the row come back,
+-- the rewards are claimed already. Returns { [case] = { median, p90, max }
+-- in ms }, the profile's keys (all levels) and its catalog rows found.
+local measuring: { [Player]: boolean } = {}
+
+function PlayerData.measureFlushForStudio(player: Player, count: number)
+	assert(RunService:IsStudio(), "the flush measure is Studio-only")
+	local profile = profiles[player]
+	-- One measure at a time: a second one would mix the undoing.
+	if profile == nil or measuring[player] then
+		return nil
+	end
+	measuring[player] = true
+	local data = profile.Data
+	-- A found row to turn off and on (any), else none: the book's case is
+	-- the small change then.
+	local rowId, rowVariant = nil, nil
+	for itemId, entry in data.catalog do
+		for variant, found in entry do
+			if found == true then
+				rowId, rowVariant = itemId, variant
+				break
+			end
+		end
+		if rowId ~= nil then
+			break
+		end
+	end
+	local function stats(times: { number })
+		table.sort(times)
+		local function at(share: number): number
+			return times[math.clamp(math.ceil(share * #times), 1, #times)] * 1000
+		end
+		return { median = at(0.5), p90 = at(0.9), max = times[#times] * 1000 }
+	end
+	local cases = {
+		full = function(_index: number)
+			flush(player, true)
+		end,
+		delta = function(index: number)
+			data.coins += if index % 2 == 1 then 1 else -1
+			flush(player)
+		end,
+		catalog = function(index: number)
+			if rowId ~= nil then
+				data.catalog[rowId][rowVariant] = index % 2 == 0
+			else
+				data.coins += if index % 2 == 1 then 1 else -1
+			end
+			flush(player)
+		end,
+	}
+	local result = {}
+	for _, name in { "full", "delta", "catalog" } do
+		local times = table.create(count)
+		for index = 1, count do
+			local started = os.clock()
+			cases[name](index)
+			times[index] = os.clock() - started
+			if index % 100 == 0 then
+				task.wait()
+				-- The player left while it yielded: stop, nothing to undo.
+				if profiles[player] ~= profile then
+					measuring[player] = nil
+					return nil
+				end
+			end
+		end
+		-- An odd count leaves the change on: undo it.
+		if count % 2 == 1 and name ~= "full" then
+			if name == "catalog" and rowId ~= nil then
+				data.catalog[rowId][rowVariant] = true
+			else
+				data.coins -= 1
+			end
+			flush(player)
+		end
+		result[name] = stats(times)
+		task.wait()
+		if profiles[player] ~= profile then
+			measuring[player] = nil
+			return nil
+		end
+	end
+	measuring[player] = nil
+	local function keys(value: any): number
+		local total = 0
+		if type(value) == "table" then
+			for _, inner in value do
+				total += 1 + keys(inner)
+			end
+		end
+		return total
+	end
+	local rows = 0
+	for _, entry in data.catalog do
+		for _, found in entry do
+			rows += if found == true then 1 else 0
+		end
+	end
+	result.keys = keys(data)
+	result.rows = rows
+	return result
+end
+
 -- Studio only: sends the whole profile copy again (a full State_Sync), for
 -- checks that connect after the join's own full sync (tools/play, MCP).
 function PlayerData.resyncForStudio(player: Player)

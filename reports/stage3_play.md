@@ -1064,3 +1064,39 @@ sea 1's mark (margin 0.020 / 0.020) and the rainbow figurehead (its colour
 turns), the secret title turns round the hues; `[RequireCheck]` 66 server
 and 76 client modules load; `tools/studio_log.py` warnings 0, errors 0.
 
+## Commit M: the cost of a profile flush
+
+2026-11-17, Studio through MCP (Wine, the development machine: 2.82 times
+slower than the owner's by Lune). `python3 tools/play/run_flush_cost.py
+--count 500` on the Studio profile at sea 7 with every shown row of the
+book found (977 rows; the profile 3 803 keys at all levels):
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| the Studio profile is at sea 7 | sea 7 (run_autosend_check.py first) | PASS |
+| every shown row of seas 1-7 found | 977 of 977 | PASS |
+| garbage ("x", 0, 1.5, 1e9, NaN): no measure | 0 new [Dev] flush line(s) | PASS |
+| the measure ran | [Dev] flush x500: full median 2.514 p90 3.771 max 12.590 ms; delta median 0.727 p90 1.036 max 4.688 ms; catalog median 1.327 p90 1.793 max 3.294 ms; profile keys 3803, catalog rows 977 | PASS |
+| the book's delta: median and p90 at 1.0 ms or less | median 1.327, p90 1.793, max 3.294 ms | FAIL |
+| full: median / p90 / max, ms | 2.514 / 3.771 / 12.590 | info |
+| delta: median / p90 / max, ms | 0.727 / 1.036 / 4.688 | info |
+
+FAIL by the plan's threshold (the book's delta 1 ms by median and p90): a
+stage 6 task with options (the plan, «Открытые вопросы к следующим
+этапам»). The parts in Lune on the same book: the before-sync checks 0.82
+ms (grantDue 0.29, grantMasterDue 0.54), deepEqual of the whole profile
+0.45 ms, deepCopy of the book twice 1.10 ms.
+
+Then `Dev_ResetProfile` and `run_autosend_check.py` (6 of 6 PASS) back to
+sea 7 (the whole book is gone, as the other runners need); sea 1's track
+given again (53 of 53) and its secret crew: ship 1 wears the gold flag
+with sea 1's mark and the rainbow figurehead, the title «Хранитель тайны
+Тихой бухты» turns round the hues -- the owner's 3D look of commit J.
+
+After the review (a second measure while one runs is ignored; a leave
+during a yield stops it): two `Dev_MeasureFlush(300)` fired together give
+one `[Dev] flush` line. On that profile -- sea 7 as a player has it, 60
+rows of the book, 433 keys: full 0.567 / 0.720 ms, delta 0.409 / 0.577 ms,
+the book's delta 0.507 / 0.689 ms (median / p90) -- within 1 ms; the whole
+book is what crosses it.
+
