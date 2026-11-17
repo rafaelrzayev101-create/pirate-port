@@ -11,6 +11,11 @@ local config = {}
 config.market = {
 	K = 50000,
 	decayPerMinute = 0.95, -- 5% decay per minute, half-life ~13.5 min
+	-- The price's arrow (stage 4 plan, reading 6; my number): a move of at
+	-- least 1% against the price a minute ago, so decay alone on a quiet
+	-- market (S below 0.25 K moves the price less than 1% a minute) leaves
+	-- no arrow.
+	trendDeadZone = 0.01,
 }
 
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);

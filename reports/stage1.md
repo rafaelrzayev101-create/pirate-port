@@ -1,12 +1,13 @@
 # Stage 1 balance report
 
-Generated 2026-11-17 01:17:17 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-17 22:35:22 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
 time doubling (GateTiming), the chest pity guarantee (ChestPity), a
 reference player's time to each gate (ReferencePlayer), market
-crowding and resource-switching (MarketCrowding), and K/decay
+prices and resource-switching (MarketCrowding), crowds of reference
+players with items on the shared markets (ServerEvents), and K/decay
 sensitivity (Sensitivity), and an early estimate of the stage 2
 first-minutes window (FtueEstimate). ReferencePlayer sails ship classes
 (stage 3 part 1, with §11 sim 8: the class of every sea is needed);
@@ -553,16 +554,37 @@ Price strictly fell on every sale -- PASS
 
 After 10 sales, the crowded resource's price is 3.5714; a fresh resource's price is 5.0000 -- PASS (switching wins)
 
-### Sharing one sea's market: how much the gate slows down
+Crowds of players on one market: the next section (ServerEvents), reference players with items.
 
-| Sea | Market | Solo time, min | 8 players, min | Slowdown |
-| --- | --- | --- | --- | --- |
-| 1 | own per player | 12.3 | 12.3 | 1.00x |
-| 2 | shared | 12.4 | 13.9 | 1.12x |
-| 4 | shared | 40.0 | 57.5 | 1.44x |
-| 7 | shared | 390.0 | 690.0 | 1.77x |
+## Market: crowds of reference players with items (SPEC_SYSTEMS §11 sim 4)
 
-Sharing the market never speeds the gate up (>=1x) in every sampled sea, and an own market is exactly 1.00x -- PASS
+N reference players in step on every shared market (seas 2-10; fish, sea 1's own market, is not shared): each sale puts N times the cargo into the shared S and pays the player 1/N of it. Run (b)'s options, seeds and trials (200 trajectories, seeds from 222): without the crowd, the same trajectories as run (b) up to gate 8. Median minutes (p10-p90); the check is on the median (SPEC_SYSTEMS §11 sim 4). Stage 4 plan, early estimate and M1.
+
+| Sea | Run (b), min | 3 players, min | Slowdown | 8 players, min | Slowdown |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 6.21 (4.7-7.2) | 6.37 (4.7-7.6) | 1.03x | 6.85 (5.1-8.0) | 1.10x |
+| 3 | 9.97 (7.0-12.1) | 10.34 (6.6-12.6) | 1.04x | 11.72 (7.3-12.7) | 1.18x |
+| 4 | 20.18 (13.4-24.7) | 22.28 (14.6-26.1) | 1.10x | 25.39 (17.0-28.8) | 1.26x |
+| 5 | 41.14 (29.9-48.5) | 44.13 (27.7-52.7) | 1.07x | 53.31 (30.8-71.0) | 1.30x |
+| 6 | 89.30 (65.3-101.8) | 103.19 (68.7-127.5) | 1.16x | 138.51 (79.3-182.6) | 1.55x |
+| 7 | 192.45 (126.1-234.2) | 228.39 (162.2-300.8) | 1.19x | 308.75 (195.2-424.7) | 1.60x |
+
+Time to each gate from the start, min: median (p10-p90).
+
+| Gate | Run (b) | 3 players | 8 players |
+| --- | --- | --- | --- |
+| 3 | 16.5 (12.1-17.9) | 16.7 (12.1-18.3) | 17.1 (12.4-18.9) |
+| 4 | 26.3 (20.4-29.3) | 26.7 (21.7-29.6) | 28.1 (22.2-30.8) |
+| 5 | 45.9 (37.1-51.2) | 47.7 (38.8-54.2) | 52.8 (42.1-57.1) |
+| 6 | 85.5 (73.1-96.1) | 91.6 (73.5-102.4) | 105.0 (80.0-125.8) |
+| 7 | 172.2 (144.3-194.2) | 193.3 (156.9-221.1) | 241.1 (184.2-294.6) |
+| 8 | 362.8 (296.3-419.7) | 419.4 (339.1-501.8) | 549.2 (417.6-693.7) |
+
+A single sea's p10 can be shorter in a crowd: a slower sea opens more eggs, and their items speed up the next sea. Eggs opened over the 200 trajectories, run (b) -> crowd3 and crowd8: sea 3 431 -> 515 / 687; sea 4 642 -> 1151 / 1685; sea 5 1175 -> 1464 / 2206; sea 6 10068 -> 10112 / 9632; sea 7 13599 -> 14395 / 15833.
+
+A crowd never speeds a sea up (median at least run (b)'s in every sea 2-7, crowd3 and crowd8) -- PASS
+A crowd never reaches a gate sooner (median, p10 and p90 of the time to every gate 3-8 at least run (b)'s) -- PASS
+Sea 1's own market: the same minutes as run (b) in every trajectory (1.00x) -- PASS
 
 ## Sensitivity: +/-20% to K and to decay rate (SPEC_SYSTEMS §11 sim 5)
 

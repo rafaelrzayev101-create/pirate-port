@@ -1,5 +1,5 @@
 -- Shared fleet shape for the reference-player simulations (ReferenceModel,
--- MarketCrowding, Sensitivity). The per-ship rate r lives in
+-- Sensitivity). The per-ship rate r lives in
 -- config.economy.shipUnitsPerMinute; the fleet is the sum of its ships.
 local ReferenceEconomy = {}
 

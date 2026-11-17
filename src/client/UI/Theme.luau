@@ -22,6 +22,10 @@ Theme.goldDark = Color3.fromRGB(196, 140, 30)
 Theme.green = Color3.fromRGB(76, 196, 104)
 Theme.blue = Color3.fromRGB(58, 138, 228)
 Theme.red = Color3.fromRGB(214, 72, 60)
+-- The warehouse's price arrows (stage 4 plan, M1): up is good for the
+-- seller, down -- a crowded market.
+Theme.priceUp = Theme.green
+Theme.priceDown = Theme.red
 Theme.disabled = Color3.fromRGB(90, 96, 110)
 Theme.white = Color3.fromRGB(255, 255, 255)
 Theme.black = Color3.fromRGB(0, 0, 0)

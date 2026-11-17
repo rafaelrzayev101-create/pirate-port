@@ -89,7 +89,9 @@ strings.voyage = {
 	readyAuto = "Груз! · авто",
 	cargoPopup = "+%d %s",
 	warehouse = "Склад",
-	warehouseLine = "%s: %d / %d",
+	-- Units and capacity as short numbers ("5.3K / 110K"): the line shares
+	-- its row with the price (stage 4 plan, M1).
+	warehouseLine = "%s: %s / %s",
 	sellAll = "Продать всё",
 	-- The hint as a boat leaves with a rolled event (never which one).
 	hints = {

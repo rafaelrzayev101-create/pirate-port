@@ -15,7 +15,8 @@ local Sensitivity = {}
 local SAMPLE_SEAS = { 1, 4, 7 }
 -- A solo reference player barely dents a K=50000 market by design (SPEC_SYSTEMS
 -- §1), so +/-20% to K or decay is invisible to them. 8 players sharing one
--- market (same scenario as MarketCrowding.luau) is where it actually shows up.
+-- market (the fleet without levels that MarketCrowding ran before stage 4)
+-- is where it actually shows up.
 local SHARED_PLAYER_COUNT = 8
 
 -- No-upgrade time (minutes) for SHARED_PLAYER_COUNT symmetric players,

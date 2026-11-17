@@ -45,6 +45,26 @@ function NumberFormat.shortUp(value: number): string
 	return shortRounded(value, true)
 end
 
+-- A market price per unit (stage 4 plan, M1): two decimals below 10 (the
+-- bananas' 4.81), one below 100, whole below 1000, then short(). Money,
+-- so a decimal point as short()'s "1.5K" (percent() on item cards keeps
+-- its comma); rounded down like short(), trailing zeros dropped.
+function NumberFormat.price(value: number): string
+	if value ~= value or value < 0 then
+		return "0"
+	end
+	if value >= 1000 then
+		return NumberFormat.short(value)
+	end
+	local decimals = if value >= 100 then 0 elseif value >= 10 then 1 else 2
+	local scale = 10 ^ decimals
+	local text = string.format(`%.{decimals}f`, math.floor(value * scale + 1e-9) / scale)
+	if string.find(text, ".", 1, true) then
+		text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+	end
+	return text
+end
+
 -- Whole seconds as "M:SS" (play time in Studio output, timers).
 function NumberFormat.clock(seconds: number): string
 	local whole = math.max(0, math.floor(seconds))

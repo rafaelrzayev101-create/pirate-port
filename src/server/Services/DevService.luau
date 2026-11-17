@@ -13,6 +13,7 @@ local Items = require(Shared.logic.Items)
 local items = require(Shared.data.items)
 local PlayerData = require(script.Parent.PlayerData)
 local VoyageService = require(script.Parent.VoyageService)
+local MarketService = require(script.Parent.MarketService)
 
 local DevService = {}
 
@@ -91,6 +92,20 @@ function DevService.init()
 				result.rows
 			)
 		)
+	end)
+
+	-- A sale into a shared market from "another player" without a profile
+	-- (stage 4 plan, M1): the price and its arrow move for everyone; fish
+	-- (an own market per player) has no shared S and is refused.
+	remote(folder, "Dev_MarketSale", function(_player, resourceId, units)
+		if typeof(resourceId) ~= "string" or not MarketService.isShared(resourceId) then
+			return
+		end
+		if typeof(units) ~= "number" or units ~= units or units <= 0 or units > 1e7 or units % 1 ~= 0 then
+			return
+		end
+		MarketService.setSupply(resourceId, MarketService.supply(resourceId) + units)
+		print(`[Dev] market sale: {units} {resourceId}`)
 	end)
 
 	-- Coins for Play checks that open many eggs (auto-sell, stage 3 part 4).

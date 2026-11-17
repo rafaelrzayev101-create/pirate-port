@@ -19,6 +19,7 @@ local OpenEggs = require("./OpenEggs")
 local ReferencePlayer = require("./ReferencePlayer")
 local EggStream = require("./EggStream")
 local CatalogCaps = require("./CatalogCaps")
+local ServerEvents = require("./ServerEvents")
 
 local started = os.clock()
 local function timedSection(name: string, run: () -> any)
@@ -29,7 +30,16 @@ local function timedSection(name: string, run: () -> any)
 end
 local jobCount = Parallel.jobCount()
 local jobs = {}
-for _, list in { OpenEggs.jobs(), ReferencePlayer.jobs(), EggStream.jobs(), CatalogCaps.jobs() } do
+local crowdTrials, crowdSeed = ReferencePlayer.TRIALS, ReferencePlayer.REFERENCE_SEED
+for _, list in
+	{
+		OpenEggs.jobs(),
+		ReferencePlayer.jobs(),
+		EggStream.jobs(),
+		CatalogCaps.jobs(),
+		ServerEvents.jobs(crowdTrials, crowdSeed),
+	}
+do
 	for _, job in list do
 		table.insert(jobs, job)
 	end
@@ -61,6 +71,9 @@ end)
 local marketCrowding = timedSection("MarketCrowding", function()
 	return require("./MarketCrowding").run()
 end)
+local crowds = timedSection("ServerEvents", function()
+	return ServerEvents.section(pooled.ServerEvents, pooled.ReferencePlayer.reference, crowdTrials, crowdSeed)
+end)
 local sensitivity = timedSection("Sensitivity", function()
 	return require("./Sensitivity").run()
 end)
@@ -77,6 +90,7 @@ local sections = {
 	eggStream,
 	catalogCaps,
 	marketCrowding,
+	crowds,
 	sensitivity,
 	ftueEstimate,
 }
@@ -95,7 +109,8 @@ local header = {
 	"guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate",
 	"time doubling (GateTiming), the chest pity guarantee (ChestPity), a",
 	"reference player's time to each gate (ReferencePlayer), market",
-	"crowding and resource-switching (MarketCrowding), and K/decay",
+	"prices and resource-switching (MarketCrowding), crowds of reference",
+	"players with items on the shared markets (ServerEvents), and K/decay",
 	"sensitivity (Sensitivity), and an early estimate of the stage 2",
 	"first-minutes window (FtueEstimate). ReferencePlayer sails ship classes",
 	"(stage 3 part 1, with §11 sim 8: the class of every sea is needed);",

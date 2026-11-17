@@ -7,6 +7,15 @@
 -- The storm's shared goal: every storm window after 10:00 with the
 -- player's sales in it and the goal for this player alone, and
 -- ServerEvents.goalStats over them.
+--
+-- RunAll's section (SPEC_SYSTEMS §11 sim 4; stage 4 plan, M1): crowds of
+-- 3 and 8 reference players with items in step, against run (b) of
+-- ReferencePlayer on the same seeds (its trajectories are the same up to
+-- gate 8). Checks: a crowd never speeds a sea up (median), its time to
+-- every gate 3-8 is never shorter (median, p10 and p90), and sea 1 (fish,
+-- an own market) takes exactly the same minutes in every trajectory. A
+-- single sea's p10 may be shorter in a crowd: a slower sea opens more
+-- eggs, and their items speed up the next one -- the eggs by sea show it.
 
 local ReferenceModel = require("./ReferenceModel")
 local CostCurve = require("../../src/shared/logic/CostCurve")
@@ -84,13 +93,19 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 			target = row.targetMinutes,
 		}
 	end
-	local income, barrel, market = {}, {}, {}
+	local income, barrel, market, sea1 = {}, {}, {}, {}
+	local seaMinutes, eggsBySea = {}, {}
 	local eggs, stormDepartures, windows = 0, 0, {}
 	for _, trajectory in run.trajectories do
 		for sea = 1, ServerEvents.LAST_SEA do
 			income[sea] = (income[sea] or 0) + (trajectory.income[sea] or 0)
 			barrel[sea] = (barrel[sea] or 0) + (trajectory.barrelValue[sea] or 0)
 			market[sea] = (market[sea] or 0) + (trajectory.marketEventValue[sea] or 0)
+		end
+		table.insert(sea1, trajectory.seaMinutes[1])
+		table.insert(seaMinutes, trajectory.seaMinutes)
+		for sea, count in trajectory.eggsOpenedBySea do
+			eggsBySea[sea] = (eggsBySea[sea] or 0) + count
 		end
 		eggs += trajectory.barrelEggs
 		stormDepartures += trajectory.stormDepartures
@@ -107,7 +122,152 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 		barrelEggs = eggs,
 		stormDepartures = stormDepartures,
 		windows = windows,
+		sea1 = sea1,
+		seaMinutes = seaMinutes,
+		eggsBySea = eggsBySea,
 	}
+end
+
+-- The time to gate g (seas 1..g-1) of every trajectory that got there.
+local function toGate(trajectories: { { [number]: number } }, gate: number): { number }
+	local list = {}
+	for _, minutes in trajectories do
+		local total, complete = 0, true
+		for sea = 1, gate - 1 do
+			local value = minutes[sea]
+			if value == nil then
+				complete = false
+				break
+			end
+			total += value
+		end
+		if complete then
+			table.insert(list, total)
+		end
+	end
+	return list
+end
+
+-- RunAll's variants and their jobs for the pool (cost: seconds of a core,
+-- as ReferencePlayer's jobs give theirs).
+ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
+
+function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
+	local list = {}
+	for _, name in ServerEvents.REPORT_VARIANTS do
+		table.insert(list, { module = "ServerEvents", key = `{name}|{trials}|{seed}`, cost = 60 })
+	end
+	return list
+end
+
+-- RunAll's section from the pool's results and run (b) (ReferenceModel.run's
+-- result on the same seeds and trials).
+function ServerEvents.section(results: { [string]: any }, reference: any, trials: number, seed: number)
+	local lines = {
+		"## Market: crowds of reference players with items (SPEC_SYSTEMS §11 sim 4)",
+		"",
+		`N reference players in step on every shared market (seas 2-10; fish, sea 1's own market, is not shared): each sale puts N times the cargo into the shared S and pays the player 1/N of it. Run (b)'s options, seeds and trials ({trials} trajectories, seeds from {seed}): without the crowd, the same trajectories as run (b) up to gate 8. Median minutes (p10-p90); the check is on the median (SPEC_SYSTEMS §11 sim 4). Stage 4 plan, early estimate and M1.`,
+		"",
+		"| Sea | Run (b), min | 3 players, min | Slowdown | 8 players, min | Slowdown |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	local baseRows = {}
+	for _, row in reference.rows do
+		baseRows[row.seaIndex] = row
+	end
+	local neverFaster = true
+	for sea = 2, ServerEvents.LAST_SEA do
+		local row = baseRows[sea]
+		local base = row.medianMinutes
+		local cells = { string.format("| %d | %.2f (%.1f-%.1f)", sea, base, row.p10Minutes, row.p90Minutes) }
+		for _, name in ServerEvents.REPORT_VARIANTS do
+			local crowd = results[`{name}|{trials}|{seed}`].seas[sea]
+			neverFaster = neverFaster and crowd.median >= base - 1e-9
+			table.insert(
+				cells,
+				string.format("%.2f (%.1f-%.1f) | %.2fx", crowd.median, crowd.p10, crowd.p90, crowd.median / base)
+			)
+		end
+		table.insert(lines, table.concat(cells, " | ") .. " |")
+	end
+	-- Sea 1: every trajectory's minutes, not only the median.
+	local ownSame = true
+	for _, name in ServerEvents.REPORT_VARIANTS do
+		local crowd = results[`{name}|{trials}|{seed}`].sea1
+		ownSame = ownSame and #crowd == #reference.trajectories
+		for index, trajectory in reference.trajectories do
+			ownSame = ownSame and crowd[index] == trajectory.seaMinutes[1]
+		end
+	end
+	local variants = table.concat(ServerEvents.REPORT_VARIANTS, " and ")
+	-- The time to every gate 3-8: median, p10 and p90 never shorter.
+	local baseMinutes = {}
+	for _, trajectory in reference.trajectories do
+		table.insert(baseMinutes, trajectory.seaMinutes)
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Time to each gate from the start, min: median (p10-p90).")
+	table.insert(lines, "")
+	table.insert(lines, "| Gate | Run (b) | 3 players | 8 players |")
+	table.insert(lines, "| --- | --- | --- | --- |")
+	local gatesNotShorter = true
+	for gate = 3, ServerEvents.LAST_SEA + 1 do
+		local base = ReferenceModel.spreadOf(toGate(baseMinutes, gate))
+		local cells = { string.format("| %d | %.1f (%.1f-%.1f)", gate, base.median, base.p10, base.p90) }
+		for _, name in ServerEvents.REPORT_VARIANTS do
+			local crowd = ReferenceModel.spreadOf(toGate(results[`{name}|{trials}|{seed}`].seaMinutes, gate))
+			for _, key in { "median", "p10", "p90" } do
+				gatesNotShorter = gatesNotShorter and (crowd :: any)[key] >= (base :: any)[key] - 1e-9
+			end
+			table.insert(cells, string.format("%.1f (%.1f-%.1f)", crowd.median, crowd.p10, crowd.p90))
+		end
+		table.insert(lines, table.concat(cells, " | ") .. " |")
+	end
+	-- Eggs opened by sea: a crowd's slower sea opens more of them.
+	local baseEggs = {}
+	for _, trajectory in reference.trajectories do
+		for sea, count in trajectory.eggsOpenedBySea do
+			baseEggs[sea] = (baseEggs[sea] or 0) + count
+		end
+	end
+	local eggCells = {}
+	for sea = 3, ServerEvents.LAST_SEA do
+		local crowdCells = {}
+		for _, name in ServerEvents.REPORT_VARIANTS do
+			table.insert(crowdCells, tostring(results[`{name}|{trials}|{seed}`].eggsBySea[sea] or 0))
+		end
+		table.insert(eggCells, `sea {sea} {baseEggs[sea] or 0} -> {table.concat(crowdCells, " / ")}`)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`A single sea's p10 can be shorter in a crowd: a slower sea opens more eggs, and their items speed up the next sea. Eggs opened over the {trials} trajectories, run (b) -> {variants}: {table.concat(
+			eggCells,
+			"; "
+		)}.`
+	)
+	local passed = neverFaster and ownSame and gatesNotShorter
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		`A crowd never speeds a sea up (median at least run (b)'s in every sea 2-{ServerEvents.LAST_SEA}, {variants}) -- {if neverFaster
+			then "PASS"
+			else "FAIL"}`
+	)
+	table.insert(
+		lines,
+		`A crowd never reaches a gate sooner (median, p10 and p90 of the time to every gate 3-{ServerEvents.LAST_SEA + 1} at least run (b)'s) -- {if gatesNotShorter
+			then "PASS"
+			else "FAIL"}`
+	)
+	table.insert(
+		lines,
+		`Sea 1's own market: the same minutes as run (b) in every trajectory (1.00x) -- {if ownSame
+			then "PASS"
+			else "FAIL"}`
+	)
+	table.insert(lines, "")
+	return { markdown = table.concat(lines, "\n"), passed = passed }
 end
 
 function ServerEvents.job(key: string): any

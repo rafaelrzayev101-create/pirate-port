@@ -148,4 +148,57 @@ t:test("property: coins stay integer and non-negative across a sequence with gar
 	Testkit.expectEqual(totalCoins, math.floor(totalCoins))
 end)
 
+t:test("trend: the arrow against the price a minute ago, a 1% dead zone (stage 4, M1)", function()
+	local dz = config.market.trendDeadZone
+	Testkit.expectEqual(dz, 0.01)
+	Testkit.expectEqual(Market.trend(4.80, 5.00, dz), "down")
+	Testkit.expectEqual(Market.trend(5.05, 5.00, dz), "up")
+	Testkit.expectEqual(Market.trend(5.04, 5.00, dz), "flat")
+	Testkit.expectEqual(Market.trend(4.96, 5.00, dz), "flat")
+	Testkit.expectEqual(Market.trend(5.00, 5.00, dz), "flat")
+	-- Exactly at the dead zone counts.
+	Testkit.expectEqual(Market.trend(1.01, 1, dz), "up")
+	Testkit.expectEqual(Market.trend(0.99, 1, dz), "down")
+	-- A bad old or new price: no arrow.
+	for _, bad in { 0, -1, 0 / 0, math.huge } do
+		Testkit.expectEqual(Market.trend(5, bad, dz), "flat", `before {bad}`)
+		Testkit.expectEqual(Market.trend(bad, 5, dz), if bad == 0 then "down" else "flat", `now {bad}`)
+	end
+end)
+
+t:test("trend: decay alone on a quiet market leaves no arrow; at S = 0.25 K it shows up", function()
+	local K, base, decay = config.market.K, 5, config.market.decayPerMinute
+	local function minuteLater(S: number): (number, number)
+		return Market.price(S, base, K), Market.price(Market.decaySupply(S, 1, decay), base, K)
+	end
+	-- SPEC_SYSTEMS §7 and the plan's M1: about 12 500 units (0.25 K) is
+	-- where a minute's decay first moves the price by 1%.
+	local before, now = minuteLater(0.24 * K)
+	Testkit.expectEqual(Market.trend(now, before, config.market.trendDeadZone), "flat")
+	before, now = minuteLater(0.25 * K)
+	Testkit.expectEqual(Market.trend(now, before, config.market.trendDeadZone), "up")
+end)
+
+t:test("the price a minute ago: samples every 5 s from t = 0, price = t", function()
+	local list = {}
+	local function sampleUpTo(untilAt: number)
+		local last = if #list > 0 then list[#list].at else -5
+		for at = last + 5, untilAt, 5 do
+			Market.addSample(list, at, at, 60)
+		end
+	end
+	Testkit.expectEqual(Market.priceBefore(list, 0, 60), nil, "no samples")
+	sampleUpTo(30)
+	Testkit.expectEqual(Market.priceBefore(list, 30, 60), 0, "a young server: the oldest")
+	sampleUpTo(60)
+	Testkit.expectEqual(Market.priceBefore(list, 64, 60), 0)
+	sampleUpTo(65)
+	Testkit.expectEqual(Market.priceBefore(list, 65, 60), 5)
+	Testkit.expectEqual(Market.priceBefore(list, 67, 60), 5, "between ticks")
+	Testkit.expectEqual(Market.priceBefore(list, 70, 60), 10, "between ticks, a sample turned a minute old")
+	sampleUpTo(600)
+	Testkit.expectTrue(#list <= 14, `{#list} samples kept`)
+	Testkit.expectEqual(Market.priceBefore(list, 600, 60), 540)
+end)
+
 return t

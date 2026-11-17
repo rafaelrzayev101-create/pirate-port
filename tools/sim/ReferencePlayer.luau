@@ -100,6 +100,10 @@ local NEVER_REBUILD_CAP_MINUTES = 3000
 local NEVER_REBUILD_TRIALS = 50
 -- The report's seeds: trajectory i runs on seed REFERENCE_SEED + i.
 local REFERENCE_SEED = 222
+-- Run (b)'s trials and seeds, for runs compared with it trajectory by
+-- trajectory (ServerEvents' crowds in RunAll).
+ReferencePlayer.TRIALS = TRIALS
+ReferencePlayer.REFERENCE_SEED = REFERENCE_SEED
 
 local function renderRun(title: string, run, checkPassFail: boolean): ({ string }, boolean)
 	local lines = { `### {title}`, "" }

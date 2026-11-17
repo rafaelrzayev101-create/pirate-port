@@ -48,6 +48,54 @@ function Market.sell(S: number, q: number, base: number, K: number): (number?, n
 	return revenue, S + q
 end
 
+-- The arrow next to a price (SPEC_SYSTEMS §7: against the price a minute
+-- ago; stage 4 plan, reading 6): "up" or "down" when it moved by at least
+-- `deadZone` of the old price, else "flat" -- without the dead zone the
+-- arrow would flicker with decay alone. A missing or bad old price is
+-- "flat".
+function Market.trend(now: number, before: number, deadZone: number): "up" | "down" | "flat"
+	if not (before > 0 and before < math.huge) or not (now >= 0 and now < math.huge) then
+		return "flat"
+	end
+	local change = now / before - 1
+	if change >= deadZone then
+		return "up"
+	elseif change <= -deadZone then
+		return "down"
+	end
+	return "flat"
+end
+
+-- The price a minute ago (SPEC_SYSTEMS §7; stage 4 plan, M1): price
+-- samples, oldest first, one a tick. addSample appends one and drops the
+-- samples no longer needed: it keeps the newest one at least `window`
+-- seconds old and everything after it.
+export type Sample = { at: number, price: number }
+
+function Market.addSample(list: { Sample }, at: number, price: number, window: number)
+	table.insert(list, { at = at, price = price })
+	while #list > 2 and at - list[2].at >= window do
+		table.remove(list, 1)
+	end
+end
+
+-- The newest sample at least `window` seconds older than `now`; while
+-- none is that old (a young server), the oldest; nil for no samples.
+-- Read between ticks too: a sample may have turned a minute old since
+-- the last addSample.
+function Market.priceBefore(list: { Sample }, now: number, window: number): number?
+	if #list == 0 then
+		return nil
+	end
+	local found = list[1].price
+	for _, sample in list do
+		if now - sample.at >= window then
+			found = sample.price
+		end
+	end
+	return found
+end
+
 -- SPEC_SYSTEMS §0/§7: revenue is fractional; the fractional part accrues in
 -- a per-player coinRemainder (kept in [0, 1)) instead of being dropped, so
 -- selling a batch in parts pays out exactly what selling it whole would.

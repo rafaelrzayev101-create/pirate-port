@@ -66,4 +66,16 @@ t:test("shortUp rounds up at the shown precision, so a shortfall shows", functio
 	Testkit.expectEqual(up(1e9), "1B")
 end)
 
+t:test("price: decimals for small prices, a point as short(), rounded down", function()
+	Testkit.expectEqual(NumberFormat.price(4.8077), "4.8")
+	Testkit.expectEqual(NumberFormat.price(4.8177), "4.81")
+	Testkit.expectEqual(NumberFormat.price(5), "5")
+	Testkit.expectEqual(NumberFormat.price(0.99), "0.99")
+	Testkit.expectEqual(NumberFormat.price(24.96), "24.9")
+	Testkit.expectEqual(NumberFormat.price(124.96), "124")
+	Testkit.expectEqual(NumberFormat.price(15625), "15.6K")
+	Testkit.expectEqual(NumberFormat.price(0 / 0), "0")
+	Testkit.expectEqual(NumberFormat.price(-3), "0")
+end)
+
 return t

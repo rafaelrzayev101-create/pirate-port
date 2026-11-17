@@ -1,5 +1,11 @@
 -- Warehouse stock under the coin counter: one line per resource held,
--- plus the current sea's resource even when empty.
+-- plus the current sea's resource even when empty. Each line ends with
+-- the resource's market price now and its arrow against the price a
+-- minute ago (SPEC_SYSTEMS §7; stage 4 plan, reading 6): ▲ / ▼ past
+-- config.market.trendDeadZone, else none. Shared resources' prices come
+-- from the server's attributes on ReplicatedStorage.Market (checked as
+-- finite positive numbers, for show only); fish is priced here from the
+-- profile's own S, its minute-old price sampled here too.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -7,6 +13,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
 local Ships = require(Shared.logic.Ships)
+local Market = require(Shared.logic.Market)
+local Warehouse = require(Shared.logic.Warehouse)
+local NumberFormat = require(Shared.logic.NumberFormat)
 local State = require(script.Parent.Parent.State)
 local Build = require(script.Parent.Build)
 local Theme = require(script.Parent.Theme)
@@ -18,10 +27,87 @@ local make = Build.make
 local WarehousePanel = {}
 
 local LINE_HEIGHT = 24
+local STOCK_SHARE = 0.7
+local PRICE_TICK_SECONDS = 5
+local TREND_SECONDS = 60
 
 local frame: Frame
 local list: Frame
 local sellButton: TextButton
+-- The lines' price labels by resource, and own-market price samples.
+local priceLabels: { [string]: TextLabel } = {}
+local ownSamples: { [string]: { Market.Sample } } = {}
+
+local function finitePositive(value: any): number?
+	if typeof(value) == "number" and value > 0 and value < math.huge then
+		return value
+	end
+	return nil
+end
+
+-- An own market's price (fish): the profile's S, decayed to the server's
+-- now (the profile's `at` is the server's os.time()).
+local function ownPrice(data, sea): number
+	local S = 0
+	local entry = (data.market or {})[sea.resourceId]
+	if entry ~= nil and typeof(entry.S) == "number" and entry.S >= 0 and typeof(entry.at) == "number" then
+		S = Warehouse.ownSupply(data, sea.resourceId, State.serverNow(), config)
+	end
+	return Market.price(S, sea.baseValue, config.market.K)
+end
+
+-- (price now, price a minute ago) of a sea's resource, or nil.
+local function prices(data, sea): (number?, number?)
+	if sea.marketScope == "player" then
+		return ownPrice(data, sea), Market.priceBefore(ownSamples[sea.resourceId] or {}, os.clock(), TREND_SECONDS)
+	end
+	local market = ReplicatedStorage:FindFirstChild("Market")
+	if market == nil then
+		return nil, nil
+	end
+	return finitePositive(market:GetAttribute(sea.resourceId)),
+		finitePositive(market:GetAttribute(`{sea.resourceId}_before`))
+end
+
+local function refreshPrices()
+	local data = State.data
+	if data == nil then
+		return
+	end
+	for _, sea in config.seas do
+		local label = priceLabels[sea.resourceId]
+		if label ~= nil then
+			local now, old = prices(data, sea)
+			if now == nil then
+				label.Text = ""
+			else
+				local trend = if old ~= nil then Market.trend(now, old, config.market.trendDeadZone) else "flat"
+				local arrow = if trend == "up" then " ▲" elseif trend == "down" then " ▼" else ""
+				label.Text = NumberFormat.price(now) .. arrow
+				label.TextColor3 = if trend == "up"
+					then Theme.priceUp
+					elseif trend == "down" then Theme.priceDown
+					else Theme.textDim
+			end
+		end
+	end
+end
+
+-- Own markets: a price sample a tick (Market.addSample).
+local function sampleOwn()
+	local data = State.data
+	if data == nil then
+		return
+	end
+	local now = os.clock()
+	for _, sea in config.seas do
+		if sea.marketScope == "player" then
+			local own = ownSamples[sea.resourceId] or {}
+			ownSamples[sea.resourceId] = own
+			Market.addSample(own, now, ownPrice(data, sea), TREND_SECONDS)
+		end
+	end
+end
 
 local function total(entry): number
 	return (entry.units or 0) + (entry.goldUnits or 0) + (entry.rainbowUnits or 0)
@@ -29,10 +115,11 @@ end
 
 local function refresh(data: { [string]: any })
 	for _, child in list:GetChildren() do
-		if child:IsA("TextLabel") then
+		if child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
+	table.clear(priceLabels)
 	local warehouse = data.warehouse or {}
 	local lines = 0
 	local anyStock = false
@@ -51,22 +138,48 @@ local function refresh(data: { [string]: any })
 		if held > 0 or shown[seaId] then
 			lines += 1
 			local name = Strings.resources[sea.resourceId] or sea.resourceId
-			local text = string.format(Strings.voyage.warehouseLine, name, held, capacity)
-			make("TextLabel", {
-				LayoutOrder = seaId,
-				Size = UDim2.new(1, 0, 0, LINE_HEIGHT),
+			local text = string.format(
+				Strings.voyage.warehouseLine,
+				name,
+				NumberFormat.short(held),
+				NumberFormat.short(capacity)
+			)
+			local price = make("TextLabel", {
+				Name = "Price",
+				Position = UDim2.fromScale(STOCK_SHARE, 0),
+				Size = UDim2.fromScale(1 - STOCK_SHARE, 1),
 				BackgroundTransparency = 1,
 				Font = Theme.font,
 				TextScaled = true,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = if held >= capacity then Theme.red else Theme.text,
-				Text = text,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextColor3 = Theme.textDim,
+				Text = "",
+			})
+			priceLabels[sea.resourceId] = price
+			make("Frame", {
+				Name = sea.resourceId,
+				LayoutOrder = seaId,
+				Size = UDim2.new(1, 0, 0, LINE_HEIGHT),
+				BackgroundTransparency = 1,
 				Parent = list,
+			}, {
+				make("TextLabel", {
+					Name = "Stock",
+					Size = UDim2.fromScale(STOCK_SHARE, 1),
+					BackgroundTransparency = 1,
+					Font = Theme.font,
+					TextScaled = true,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextColor3 = if held >= capacity then Theme.red else Theme.text,
+					Text = text,
+				}),
+				price,
 			})
 		end
 	end
 	frame.Size = UDim2.fromOffset(Theme.coinPanelWidth, 34 + lines * LINE_HEIGHT)
 	sellButton.Visible = anyStock
+	refreshPrices()
 end
 
 -- "Продать всё": every resource, in sea order (fish first), so fish
@@ -123,6 +236,20 @@ function WarehousePanel.init()
 	State.onChanged(function(data, keys, full)
 		if full or keys.warehouse or keys.seaUnlocked or keys.ships then
 			refresh(data)
+		elseif keys.market then
+			refreshPrices()
+		end
+	end)
+	task.spawn(function()
+		local market = ReplicatedStorage:WaitForChild("Market")
+		market.AttributeChanged:Connect(refreshPrices)
+		refreshPrices()
+	end)
+	task.spawn(function()
+		while true do
+			sampleOwn()
+			refreshPrices()
+			task.wait(PRICE_TICK_SECONDS)
 		end
 	end)
 end

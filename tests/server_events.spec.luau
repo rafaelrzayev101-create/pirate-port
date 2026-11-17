@@ -69,4 +69,16 @@ t:test("goalStats: shares alone, by sea and together", function()
 	Testkit.expectTrue(stats.together[4] > 0.5, `four players {stats.together[4]}`)
 end)
 
+t:test("a run stopped at an earlier sea: the same trajectories up to its gate", function()
+	-- RunAll compares the crowds (lastSea 7) with run (b) (lastSea 9): up
+	-- to the earlier run's last gate both make the same moves.
+	local short = ReferenceModel.run(ServerEvents.options(nil :: any, TRIALS, SEED, 3))
+	local long = ReferenceModel.run(ServerEvents.options(nil :: any, TRIALS, SEED, 4))
+	for index, trajectory in short.trajectories do
+		for sea = 1, 3 do
+			Testkit.expectEqual(long.trajectories[index].seaMinutes[sea], trajectory.seaMinutes[sea], `sea {sea}`)
+		end
+	end
+end)
+
 return t
