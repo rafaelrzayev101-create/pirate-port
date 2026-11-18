@@ -112,6 +112,9 @@ local function itemRow(itemId: string, variant: string, found: boolean, isNew: b
 			Text = if found then ItemView.title(itemId, variant) else Strings.catalog.unknown,
 		}),
 	})
+	if found then
+		ItemView.paintVariant(row:FindFirstChild("Name") :: TextLabel, itemId, variant, Theme.text)
+	end
 	if isNew then
 		text({
 			Name = "New",

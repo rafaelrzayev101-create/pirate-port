@@ -21,6 +21,8 @@ local config = require(Shared.data.config)
 local Strings = require(Shared.data.strings)
 local Parts = require(Shared.util.Parts)
 local Assets = require(script.Parent.Assets)
+local Style = require(script.Parent.Style)
+local Tags = require(Shared.util.Tags)
 
 local PortBuilder = {}
 
@@ -29,13 +31,21 @@ local PLOT_SPACING = 85
 local WATER_LEVEL = -2
 local WATERLINE = WATER_LEVEL + 0.4
 
-local WOOD = Color3.fromRGB(130, 92, 58)
-local DARK_WOOD = Color3.fromRGB(92, 64, 40)
-local PLANKS = Color3.fromRGB(168, 124, 80)
-local STONE = Color3.fromRGB(150, 146, 136)
-local ROOF = Color3.fromRGB(160, 60, 45)
-local BELT = Color3.fromRGB(45, 45, 50)
-local IRON = Color3.fromRGB(58, 58, 64)
+-- The placeholders' colours: docs/STYLE.md's palette (Style.luau; stage 4
+-- plan, L1). The old middle wood -- the board walls of the warehouse and
+-- the houses, the counter -- went into the light plank (the sheet has no
+-- middle wood), and what the sheet doesn't name stays an accent.
+local DARK_WOOD = Style.color(Style.palette.darkWood)
+local PLANKS = Style.color(Style.palette.plank)
+local WOOD = PLANKS
+local STONE = Style.color(Style.palette.stone)
+local ROOF = Style.color(Style.palette.roof)
+local BELT = Style.color(Style.accents.belt)
+local IRON = Style.color(Style.accents.iron)
+local ROLLER = Style.color(Style.accents.roller)
+local AWNING = Style.color(Style.accents.awning)
+local STRIPE = Style.color(Style.accents.stripe)
+local STRIPE_DARK = Style.color(Style.accents.stripeDark)
 local SIGN_SIZE = Vector2.new(10, 2)
 
 -- Where each required part sits, relative to the plot origin. Placeholders
@@ -110,7 +120,7 @@ local function signLabel(board: BasePart): TextLabel
 	text.BackgroundTransparency = 1
 	text.TextScaled = true
 	text.Font = Enum.Font.FredokaOne
-	text.TextColor3 = Color3.fromRGB(255, 236, 190)
+	text.TextColor3 = Style.color(Style.accents.signText)
 	-- Keep the text off the board's edges (and off anything framing it).
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0.05, 0)
@@ -144,6 +154,38 @@ local function buildTerrain()
 	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 34, 240), Vector3.new(width + 600, 12, 480), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, -7, 3), Vector3.new(width, 10, 6), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, -6, -55), Vector3.new(width, 12, 110), Enum.Material.Grass)
+end
+
+-- The shore's foam (docs/STYLE.md, water): Terrain water has no foam of
+-- its own, so two thin white strips lie on the water along the sand's
+-- edge (z = 6), the outer one fainter. They neither collide nor touch;
+-- the client sways their transparency (Tags.FOAM, the Foam* attributes).
+local SHORE_EDGE_Z = 6
+local function buildFoam(port: Instance)
+	local folder = Instance.new("Folder")
+	folder.Name = "ShoreFoam"
+	local water = Style.water
+	local width = PLOT_SPACING * PortBuilder.PLOT_COUNT + 200
+	for index, strip in { { depth = 1.5, fade = 0 }, { depth = 1.2, fade = water.foamOuterFade } } do
+		local z = SHORE_EDGE_Z + (index - 1) * 1.5 + strip.depth / 2
+		local foam = part({
+			Name = `Foam{index}`,
+			Size = Vector3.new(width, 0.1, strip.depth),
+			CFrame = CFrame.new(0, WATER_LEVEL + 0.05, z),
+			Color = Style.color(water.foamColor),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = water.foamTransparencyMin + strip.fade,
+			CanCollide = false,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
+		}, folder)
+		foam:SetAttribute("FoamMin", math.min(1, water.foamTransparencyMin + strip.fade))
+		foam:SetAttribute("FoamMax", math.min(1, water.foamTransparencyMax + strip.fade))
+		foam:SetAttribute("FoamPeriod", water.foamPeriod)
+		foam:AddTag(Tags.FOAM)
+	end
+	folder.Parent = port
 end
 
 -- Grass decoration grows blades up through parts that sit just above the
@@ -272,7 +314,7 @@ local function placeholderConveyor(origin: CFrame): Model
 			Name = "Rail",
 			Size = Vector3.new(0.5, 0.9, 22),
 			CFrame = origin * CFrame.new(x, 1.0, -12.5),
-			Color = Color3.fromRGB(110, 110, 115),
+			Color = ROLLER,
 			Material = Enum.Material.Metal,
 		}, conveyor)
 	end
@@ -314,7 +356,7 @@ local function placeholderShipyard(origin: CFrame): Model
 		Name = "Awning",
 		Size = Vector3.new(14, 0.6, 12),
 		CFrame = base * CFrame.new(0, 8.8, 0),
-		Color = Color3.fromRGB(40, 90, 150),
+		Color = AWNING,
 		Material = Enum.Material.Fabric,
 	}, shipyard)
 	sign(
@@ -504,7 +546,7 @@ local function buildPlot(index: number, parent: Instance): Plot
 		Name = "Ground",
 		Size = Vector3.new(PLOT_SPACING - 5, 1, 50),
 		CFrame = origin * CFrame.new(0, -0.4, -25),
-		Color = Color3.fromRGB(196, 170, 120),
+		Color = PLANKS,
 		Material = Enum.Material.WoodPlanks,
 	}, folder)
 	clearGrassUnder(ground.CFrame, ground.Size)
@@ -585,6 +627,7 @@ function PortBuilder.build(): { Plot }
 
 	buildTown(port)
 	buildClosedGate(port)
+	buildFoam(port)
 	local plots = {}
 	for index = 1, PortBuilder.PLOT_COUNT do
 		table.insert(plots, buildPlot(index, plotsFolder))
@@ -677,7 +720,7 @@ end
 -- an anvil, a hearth and a chimney, and a «Кузница» prompt on the anvil
 -- (the client opens the window). Built by code, like the tavern.
 local FORGE_BASE = CFrame.new(24, 0, -36)
-local EMBER = Color3.fromRGB(230, 110, 40)
+local EMBER = Style.color(Style.accents.ember)
 function PortBuilder.setForge(plot: Plot, open: boolean)
 	local forge = plot.folder:FindFirstChild("Forge") :: Model?
 	if open and forge == nil then
@@ -771,7 +814,7 @@ function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)
 			Name = "Beam",
 			Size = Vector3.new(5, 0.4, 0.6),
 			CFrame = base * CFrame.new(0, 0.3, z),
-			Color = if index % 2 == 1 then Color3.fromRGB(240, 196, 40) else Color3.fromRGB(40, 40, 40),
+			Color = if index % 2 == 1 then STRIPE else STRIPE_DARK,
 			Material = Enum.Material.WoodPlanks,
 		}, site)
 	end
@@ -782,7 +825,7 @@ function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)
 			Name = "Post",
 			Size = Vector3.new(0.5, 4, 0.5),
 			CFrame = base * CFrame.new(offset),
-			Color = Color3.fromRGB(240, 196, 40),
+			Color = STRIPE,
 			Material = Enum.Material.Wood,
 		}, site)
 	end
@@ -814,7 +857,7 @@ function PortBuilder.setDock2Construction(plot: Plot, readyAt: number?)
 	text.BackgroundTransparency = 1
 	text.TextScaled = true
 	text.Font = Enum.Font.FredokaOne
-	text.TextColor3 = Color3.fromRGB(255, 220, 90)
+	text.TextColor3 = Style.color(Style.accents.gateText)
 	text.Text = ""
 	text.Parent = gui
 	local stroke = Instance.new("UIStroke")

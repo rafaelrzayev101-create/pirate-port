@@ -114,6 +114,7 @@ local function itemRow(
 			BackgroundColor3 = ItemView.color(itemId),
 		}, { Build.corner(4) }),
 		text({
+			Name = "Title",
 			Position = UDim2.fromOffset(28, 6),
 			Size = UDim2.new(1, -250, 0, 28),
 			Text = ItemView.title(itemId, variant)
@@ -128,6 +129,7 @@ local function itemRow(
 			Text = effect,
 		}),
 	})
+	ItemView.paintVariant(row:FindFirstChild("Title") :: TextLabel, itemId, variant)
 	local buttonList: { TextButton } = buttons or {}
 	for index, button in buttonList do
 		button.AnchorPoint = Vector2.new(1, 0.5)

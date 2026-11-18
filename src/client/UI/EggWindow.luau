@@ -116,6 +116,7 @@ local function reveal(event: { [string]: any })
 	cardFrame.Visible = true
 	cardFrame.BackgroundColor3 = color:Lerp(Theme.panel, 0.55)
 	cardTitle.Text = ItemView.title(event.itemId, event.variant)
+	ItemView.paintVariant(cardTitle, event.itemId, event.variant)
 	cardRarity.Text = ItemView.rarityName(event.rarity)
 	cardRarity.TextColor3 = color
 	cardEffect.Text = ItemView.effect(event.itemId, event.variant)

@@ -17,8 +17,19 @@ Theme.panelTransparency = 0.15
 Theme.panelLight = Color3.fromRGB(40, 56, 84)
 Theme.text = Color3.fromRGB(255, 255, 255)
 Theme.textDim = Color3.fromRGB(190, 200, 215)
-Theme.gold = Color3.fromRGB(255, 204, 64)
-Theme.goldDark = Color3.fromRGB(196, 140, 30)
+-- Gold and the golden variant's gradient (docs/STYLE.md, the owner's
+-- style sheet; stage 4 plan, L1): gold to dark gold with a shine.
+Theme.gold = Color3.fromHex("#FFC83D")
+Theme.goldDark = Color3.fromHex("#C98A1B")
+Theme.goldShine = Color3.fromHex("#FFF2B0")
+-- Top to bottom on an item's name (UIGradient, Rotation 90): the shine's
+-- places are mine (docs/STYLE.md).
+Theme.goldGradient = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Theme.gold),
+	ColorSequenceKeypoint.new(0.3, Theme.goldShine),
+	ColorSequenceKeypoint.new(0.45, Theme.gold),
+	ColorSequenceKeypoint.new(1, Theme.goldDark),
+})
 Theme.green = Color3.fromRGB(76, 196, 104)
 Theme.blue = Color3.fromRGB(58, 138, 228)
 Theme.red = Color3.fromRGB(214, 72, 60)
@@ -90,15 +101,17 @@ Theme.world = {
 Theme.icons = icons
 Theme.iconSize = 28
 
--- SPEC_ENGAGEMENT §6.1.
+-- SPEC_ENGAGEMENT §6.1 names them, docs/STYLE.md gives the numbers. The
+-- secret rarity is rainbow (§6.1): its names turn round the hues
+-- (ItemView.paintVariant); this white is the fallback where nothing turns.
 Theme.rarity = {
-	common = Color3.fromRGB(170, 174, 180),
-	uncommon = Color3.fromRGB(86, 200, 96),
-	rare = Color3.fromRGB(64, 140, 240),
-	epic = Color3.fromRGB(168, 84, 230),
-	legendary = Color3.fromRGB(255, 150, 40),
-	mythic = Color3.fromRGB(230, 50, 60),
-	secret = Color3.fromRGB(255, 255, 255),
+	common = Color3.fromHex("#9AA3AD"),
+	uncommon = Color3.fromHex("#3ED36A"),
+	rare = Color3.fromHex("#3D8BFF"),
+	epic = Color3.fromHex("#A45CFF"),
+	legendary = Color3.fromHex("#FF8A1F"),
+	mythic = Color3.fromHex("#FF4046"),
+	secret = Color3.fromHex("#FFFFFF"),
 }
 
 -- Smallest tap target on phones, in pixels (SPEC_ENGAGEMENT §6.6).
@@ -172,13 +185,20 @@ Theme.pet = {
 		[6] = Color3.fromRGB(140, 190, 120),
 		[7] = Color3.fromRGB(250, 140, 50),
 	},
-	gold = Color3.fromRGB(255, 205, 64),
+	-- One gold (docs/STYLE.md): the gold variant's base.
+	gold = Theme.gold,
 	eye = Color3.fromRGB(20, 20, 26),
 }
 
--- A rainbow pet's colour at `phase` (0..1 goes round the hues once).
+-- The rainbow variant (docs/STYLE.md): one round of the hues in
+-- rainbowPeriod seconds (the sheet: 3-4) at rainbowSaturation. Rainbow
+-- pets, the book's rainbow cosmetics and rainbow or secret names turn so.
+Theme.rainbowPeriod = 3.5
+Theme.rainbowSaturation = 0.75
+
+-- The rainbow colour at `phase` (0..1 goes round the hues once).
 function Theme.rainbowAt(phase: number): Color3
-	return Color3.fromHSV(phase % 1, 0.7, 1)
+	return Color3.fromHSV(phase % 1, Theme.rainbowSaturation, 1)
 end
 
 return Theme

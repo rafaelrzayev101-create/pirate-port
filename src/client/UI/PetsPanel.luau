@@ -105,6 +105,7 @@ local function petRow(name: string, itemId: string, variant: string, count: numb
 			Text = effect,
 		}),
 	})
+	ItemView.paintVariant(row:FindFirstChild("Title") :: TextLabel, itemId, variant)
 	if button ~= nil then
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -10, 0.5, 0)

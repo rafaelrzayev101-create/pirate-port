@@ -10,6 +10,7 @@ local Ships = require(Shared.logic.Ships)
 local config = require(Shared.data.config)
 local items = require(Shared.data.items)
 local Strings = require(Shared.data.strings)
+local Tags = require(Shared.util.Tags)
 local Theme = require(script.Parent.Theme)
 
 local ItemView = {}
@@ -67,6 +68,35 @@ end
 
 function ItemView.rarityName(rarity: string): string
 	return Strings.rarity[rarity] or rarity
+end
+
+-- An item's name label in its variant's look (docs/STYLE.md; stage 4 plan,
+-- L1): a golden copy's name in the gold gradient with its shine
+-- (Theme.goldGradient), a rainbow copy's -- and any secret item's, the
+-- rainbow rarity of SPEC_ENGAGEMENT §6.1 -- turning round the hues
+-- (RainbowCosmetics, Tags.RAINBOW); a normal copy in `normalColor` (the
+-- label's usual colour, Theme.text by default). Safe on a reused label: it
+-- undoes the last call's look first.
+local GRADIENT = "VariantGradient"
+function ItemView.paintVariant(label: TextLabel, itemId: string, variant: string, normalColor: Color3?)
+	local old = label:FindFirstChild(GRADIENT)
+	if old ~= nil then
+		old:Destroy()
+	end
+	label:RemoveTag(Tags.RAINBOW)
+	local def = items[itemId]
+	if variant == "rainbow" or (def ~= nil and def.rarity == "secret") then
+		label:AddTag(Tags.RAINBOW)
+	elseif variant == "gold" then
+		label.TextColor3 = Theme.white
+		local gradient = Instance.new("UIGradient")
+		gradient.Name = GRADIENT
+		gradient.Color = Theme.goldGradient
+		gradient.Rotation = 90
+		gradient.Parent = label
+	else
+		label.TextColor3 = normalColor or Theme.text
+	end
 end
 
 return ItemView

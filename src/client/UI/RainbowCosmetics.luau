@@ -14,8 +14,8 @@ local Theme = require(script.Parent.Theme)
 local RainbowCosmetics = {}
 
 RainbowCosmetics.TAG = Tags.RAINBOW
--- Rounds of the hues a second.
-local SPEED = 0.25
+-- Rounds of the hues a second (docs/STYLE.md: one in Theme.rainbowPeriod).
+local SPEED = 1 / Theme.rainbowPeriod
 
 function RainbowCosmetics.init()
 	RunService.Heartbeat:Connect(function()

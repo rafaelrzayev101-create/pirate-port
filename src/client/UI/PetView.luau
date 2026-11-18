@@ -176,7 +176,9 @@ local function step()
 					model:SetAttribute("Frame", frame)
 				end
 				local hidden = root == nil or frame == nil
-				local rainbow = if model:GetAttribute("Rainbow") then Theme.rainbowAt(now * 0.25 + index * 0.2) else nil
+				local rainbow = if model:GetAttribute("Rainbow")
+					then Theme.rainbowAt(now / Theme.rainbowPeriod + index * 0.2)
+					else nil
 				body.Transparency = if hidden then 1 else 0
 				if frame ~= nil then
 					body.CFrame = frame * (body:GetAttribute("Turn") or CFrame.new())
