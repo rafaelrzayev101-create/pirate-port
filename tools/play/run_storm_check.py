@@ -2,13 +2,14 @@
 """Play check through Studio's MCP, stage 4 plan, S1 (server storms;
 tools/play/storm_check.lua on the client), on the Studio profile:
   1. outside a storm a departure would roll the table x1 (Dev_PrintChances);
-  2. Dev_ForceServerEvent("storm"): the banner shows ("Шторм! ... x3 ...
-     ещё M:SS") and a departure would roll x3 ("nothing" 0.700, or 0.631
-     over the aurora);
+  2. Dev_ForceServerEvent("storm"): the banner shows ("Шторм! ... xM ...
+     ещё M:SS", M = config.storms.eventMult) and a departure would roll xM
+     ("nothing" 1 - 0.1 M, or 1 - 0.077 M - 0.046 M over the aurora: 0.600
+     and 0.508 at x4);
   3. a profile before 10:00 of play (Dev_SetPlaySeconds) gets no banner of
      a new storm, and its departure would roll nothing ("forced nothing");
   4. back past 10:00 in the same storm: the banner comes with the time
-     left (less than the storm's 5:00);
+     left (less than the storm's length, config.storms.durationMinutes);
   5. Studio's log: no errors.
 The profile is put past 10:00 of play first (PAST) and its play seconds
 are put back at the end. Only DECISIONS' allowed tools.
@@ -26,6 +27,17 @@ from mcp_session import Session, Checks, TOOLS, script  # noqa: E402
 
 QUIET = 600
 PAST = 3600
+CONFIG = open(os.path.join(os.path.dirname(__file__), "..", "..", "src", "shared", "data", "config.luau")).read()
+STORMS = re.search(r"config\.storms = \{(.*?)\n\}", CONFIG, re.S).group(1)
+MULT = int(re.search(r"eventMult = (\d+)", STORMS).group(1))
+LENGTH = float(re.search(r"durationMinutes = ([\d.]+)", STORMS).group(1)) * 60
+CHANCES = re.search(r"eventChances = \{(.*?)\n\t\}", CONFIG, re.S).group(1)
+EVENT = {key: float(value) for key, value in re.findall(r"(\w+) = ([\d.]+)", CHANCES)}
+MUTATIONS = EVENT["golden_mutation"] + EVENT["rainbow_mutation"]
+OTHERS = 1 - EVENT["nothing"] - MUTATIONS
+# "nothing" in a storm, alone and over the aurora (x2 to the mutations).
+NOTHING = 1 - MULT * (OTHERS + MUTATIONS)
+NOTHING_AURORA = 1 - MULT * OTHERS - 2 * MULT * MUTATIONS
 
 
 def chances_line(s, before):
@@ -65,12 +77,12 @@ def main():
         step("force")
         time.sleep(1.5)
         text, shown = step("toast").strip().rsplit("|", 1)
-        checks.check("the storm's banner", shown == "true" and text.startswith("Шторм!") and "×3" in text, text)
+        checks.check("the storm's banner", shown == "true" and text.startswith("Шторм!") and f"×{MULT}" in text, text)
         step("chances")
         line, count = chances_line(s, count)
         storm = nothing_of(line)
-        checks.check("in the storm a departure rolls x3", line is not None and "storm x3 " in line
-                     and (abs(storm - 0.700) < 1e-4 or abs(storm - 0.631) < 1e-4), line or "no line")
+        checks.check(f"in the storm a departure rolls x{MULT}", line is not None and f"storm x{MULT} " in line
+                     and (abs(storm - NOTHING) < 1e-4 or abs(storm - NOTHING_AURORA) < 1e-4), line or "no line")
 
         # 3. Before 10:00 of play: a new storm, no banner.
         time.sleep(5)  # the first banner fades
@@ -93,7 +105,7 @@ def main():
         left = re.search(r"ещё (\d+):(\d\d)", text)
         seconds_left = int(left.group(1)) * 60 + int(left.group(2)) if left else -1
         checks.check("reaching 10:00 in a storm: the banner with the time left",
-                     shown == "true" and text.startswith("Шторм!") and 0 < seconds_left < 300, text)
+                     shown == "true" and text.startswith("Шторм!") and 0 < seconds_left < LENGTH, text)
         step("set", seconds=original)
         time.sleep(1.5)
         play_after = int(float(step("play").strip()))

@@ -613,7 +613,11 @@ function FtueEstimate.run()
 		"",
 		"Scripted first-minutes player on the calibrated r and c0, buying by",
 		"`tools/sim/FtuePolicy.luau`; a simplified model of the stage 2 rules",
-		"(cargo fixed at departure, warehouse 200 in sea 1 and 540 from gate 2,",
+		string.format(
+			"(cargo fixed at departure, warehouse %d in sea 1 and %d from gate 2,",
+			inputs.warehouseCapacityBySea[1],
+			inputs.warehouseCapacityBySea[2]
+		),
 		"sale after the conveyor). The",
 		"scenario simulation (reports/stage2_ftue.md) repeats it on the game's own",
 		"modules. Checked column: the game now -- no departure events in the first",

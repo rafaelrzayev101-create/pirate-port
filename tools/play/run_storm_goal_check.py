@@ -30,6 +30,9 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 from mcp_session import Session, Checks, TOOLS, script  # noqa: E402
 
+CONFIG = open(os.path.join(os.path.dirname(__file__), "..", "..", "src", "shared", "data", "config.luau")).read()
+MULT = int(re.search(r"eventMult = (\d+)", re.search(r"config\.storms = \{(.*?)\n\}", CONFIG, re.S).group(1)).group(1))
+
 PAST = 3600
 EGG = "[StormService] storm egg for"
 
@@ -62,7 +65,7 @@ def main():
         active, left, progress = step("goal").strip().split("|")
         bar = step("boosts").strip()
         checks.check("a storm: Storm.Active, the boost bar shows it and the goal at 0%",
-                     active == "true" and "Шторм ×3" in bar and "цель 0%" in bar, f"{active} {left}s; '{bar}'")
+                     active == "true" and f"Шторм ×{MULT}" in bar and "цель 0%" in bar, f"{active} {left}s; '{bar}'")
         size, fits = step("measure").strip().split("|")
         checks.check("the widest storm line fits one line of the boost bar at 14 px or more",
                      fits == "true" and int(size) >= 14, f"{size} px")

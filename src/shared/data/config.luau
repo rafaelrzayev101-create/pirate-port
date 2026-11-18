@@ -22,12 +22,16 @@ config.market = {
 -- starts uniform(everyMinMinutes, everyMaxMinutes) after the previous
 -- one's start (GAME_DESIGN §7), lasts durationMinutes, multiplies the
 -- chances of every voyage event but "nothing" by eventMult. A player's
--- storms come from 10:00 of play (owner, 2026-11-17).
+-- storms come from 10:00 of play (owner, 2026-11-17). The reference gets
+-- them, and their share of its income stays within 10-15% as the chests'
+-- (owner's answer 24): fitted by tools/sim/CalibrateStorms.luau (S2b;
+-- reading 16): at x3 (SPEC_SYSTEMS §8 had x3 and 5 min) sea 4 sat at
+-- -19..-20% after the k refit at every length, so x4 by the same rule.
 config.storms = {
 	everyMinMinutes = 15,
 	everyMaxMinutes = 20,
-	durationMinutes = 5,
-	eventMult = 3,
+	durationMinutes = 4,
+	eventMult = 4,
 	-- The shared goal (SPEC_SYSTEMS §8; S2): this many minutes of the
 	-- reference income of every player present with 10:00 of play.
 	goalMinutes = 10,
@@ -619,8 +623,9 @@ config.ftue = {
 -- seas 4+, commit 5.4 (after its review's fixes to the tavern); seas 6-9
 -- again with the book's section rewards, commit H; seas 5-9 again with
 -- the forge of seas 5+ and the mast's weight 0.65, commit 5.5, seas 3-9;
--- seas 3-9 again with the book's normal rows and the cap, commit I:
--- seas in order, the median time to the next gate on T(n), seeds 444,
+-- seas 3-9 again with the book's normal rows and the cap, commit I;
+-- seas 3-9 again with the server's storms in the reference, stage 4 S2b
+-- (owner's answer 24): seas in order, the median time to the next gate on T(n), seeds 444,
 -- 50 trajectories (the owner's rule of 2026-11-16: fitting on 50 seeds,
 -- 200 for the final report only; 200 before it); the class of sea 10
 -- takes sea 9's k). `future` classes (seas 9-10) come
@@ -640,50 +645,50 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 1.13,
+		cargoFactor = 0.97,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.26,
+		cargoFactor = 1.09,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4, captain = 1 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.39,
+		cargoFactor = 1.01,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6, captain = 1 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 1.07,
+		cargoFactor = 0.89,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8, captain = 1 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 1.06,
+		cargoFactor = 0.98,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1, captain = 1 },
 	},
 	flagship = {
 		seaId = 8,
 		price = 2e8,
-		cargoFactor = 0.63,
+		cargoFactor = 0.56,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.55,
+		cargoFactor = 0.48,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.55,
+		cargoFactor = 0.48,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
@@ -775,7 +780,8 @@ config.shipyard = {
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	capacityBySea = { 200, 540, 2800, 7900, 22000, 44000, 110000, 110000, 110000, 110000 },
+	-- Re-derived with the storms in the reference and their k (stage 4, S2b).
+	capacityBySea = { 200, 480, 1500, 4200, 9600, 40000, 91000, 91000, 92000, 92000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

@@ -4,8 +4,9 @@
 --   lune run tools/sim/ServerEventsEstimate.luau [trials] [seed] [--jobs J]
 -- (default 200 trials on the reference's seeds 222, as run (b)). Prints
 -- per variant and sea the median minutes against T(n) and against the
--- reference (variant "base"), p10-p90, the minutes to sea 7, the barrels'
--- and the market event's share of income, and the storm's goal: one
+-- reference (variant "base": run (b), with its storms since the owner's
+-- answer 24; "noStorms" without them), p10-p90, the minutes to sea 7, the
+-- barrels' and the market event's share of income, and the storm's goal: one
 -- player, by sea, 1 / 3 / 8 players at random points of their play
 -- (draws from an LCG on seed 444), and N players in step in one sea (the
 -- crowd N variant's own share: their windows are the same).
@@ -81,9 +82,9 @@ for _, name in { "barrels", "market", "solo" } do
 	end
 	print(`share of income, {name}: {table.concat(cells, ", ")}`)
 end
-print(`storm departures: storm {result("storm").stormDepartures}, solo {result("solo").stormDepartures}`)
-print("Storm goal (10 M per present player; sales during the 5 minutes)")
-for _, name in { "storm", "solo", "crowd3solo", "crowd8solo" } do
+print(`storm departures: base {result("base").stormDepartures}, solo {result("solo").stormDepartures}`)
+print("Storm goal (10 M per present player; sales during the storm)")
+for _, name in { "base", "solo", "crowd3solo", "crowd8solo" } do
 	local stats = ServerEvents.goalStats(result(name).windows, GOAL_PLAYERS, GOAL_DRAWS, GOAL_SEED)
 	print(
 		string.format(

@@ -93,11 +93,19 @@ local CLOSEST_FIT_R = 86
 -- reports/stage2_ftue.md (tools/sim/Ftue.luau); update it with that gate.
 local SCENARIO_SEA1_MINUTES = 181 / 60
 -- §11 sim 8 "never rebuilds" stops a trajectory after this much play, on
--- fewer trajectories than the rest: boats buying eggs for 3000 minutes are
--- most of the report's time (commit D), and its margin is huge (sea 5
--- alone takes it some 20 times the reference's).
-local NEVER_REBUILD_CAP_MINUTES = 3000
-local NEVER_REBUILD_TRIALS = 50
+-- fewer trajectories than the rest: boats buying eggs for thousands of
+-- minutes are most of the report's time (commit D), and its margin is huge
+-- (sea 5 alone takes it some 20 times the reference's). With the storms in
+-- the reference (stage 4 plan, S2b) a boat's trajectory opens four times
+-- the eggs and costs 3.5 times as much: 2000 minutes (still past the
+-- reference's p90 to gate 10, about 1840) on 30 trajectories, 3000 on 50
+-- before.
+local NEVER_REBUILD_CAP_MINUTES = 2000
+local NEVER_REBUILD_TRIALS = 30
+-- The storms in the reference (owner's answer 24): their share of income,
+-- the mean over seas 3-9, within this band (stage 4 plan, reading 16).
+local STORM_FIRST_SEA = 3
+local STORM_SHARE_LOW, STORM_SHARE_HIGH = 0.10, 0.15
 -- The report's seeds: trajectory i runs on seed REFERENCE_SEED + i.
 local REFERENCE_SEED = 222
 -- Run (b)'s trials and seeds, for runs compared with it trajectory by
@@ -109,9 +117,12 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 	local lines = { `### {title}`, "" }
 	table.insert(
 		lines,
-		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | First-entry event share | All ships rebuilt | First rebuild, min | OK (median) |"
+		"| Sea -> gate | Target T(n), min | Mean, min | Delta (mean) | Median, min | Delta (median) | p10 .. p90, min | Cargo L | Speed L | new goods, units/min | Chest share | Storm share | First-entry event share | All ships rebuilt | First rebuild, min | OK (median) |"
 	)
-	table.insert(lines, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	table.insert(
+		lines,
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+	)
 
 	local passed = true
 	local expectedNotes = {}
@@ -130,7 +141,7 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 		table.insert(
 			lines,
 			string.format(
-				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %.1f%% | %.0f%% | %s | %s |",
+				"| %d -> %d | %.0f | %.1f | %+.1f%% | %.1f | %+.1f%% | %.1f .. %.1f | %.1f | %.1f | %.0f | %.1f%% | %.1f%% | %.1f%% | %.0f%% | %s | %s |",
 				row.seaIndex,
 				row.seaIndex + 1,
 				row.targetMinutes,
@@ -144,6 +155,7 @@ local function renderRun(title: string, run, checkPassFail: boolean): ({ string 
 				row.speedLevel,
 				row.unitsPerMinute,
 				row.chestShare * 100,
+				row.stormShare * 100,
 				row.seaEventShare * 100,
 				row.allRebuiltShare * 100,
 				if row.firstRebuildMinute then string.format("%.1f", row.firstRebuildMinute) else "--",
@@ -1239,8 +1251,10 @@ job("flatPersistent", 28, function()
 		seedBase = 333,
 	}))
 end)
+-- Without voyage events, and so without the storms that multiply them
+-- (and their goal's eggs).
 job("noEvents", 100, function()
-	return timedRun(options({ events = false }))
+	return timedRun(options({ events = false, server = { storms = false } }))
 end)
 job("closestFit", 77, function()
 	local closestCfg = table.clone(config)
@@ -1292,7 +1306,7 @@ job("giftsFromQuiet", 29, function()
 	}))
 end)
 job("giftsNoEvents", 38, function()
-	return timedRun(options({ timeGifts = true, events = false, lastSea = 7 }))
+	return timedRun(options({ timeGifts = true, events = false, server = { storms = false }, lastSea = 7 }))
 end)
 -- The item book's measure (a), and (a') with the forge (commit 5.5).
 for _, forge in { false, true } do
@@ -1418,6 +1432,48 @@ function ReferencePlayer.run(results: { [string]: any }?)
 	end
 
 	local incomeOk = reference.minIncomeRatio >= 1 - 1e-9
+	-- The storms' share of income (owner's answer 24; stage 4 plan, reading
+	-- 16): the mean over seas 3-9 of each sea's share within 10-15%, as the
+	-- chests'; the spread over trajectories (each one's share of a sea, and
+	-- its mean over seas 3-9) for information.
+	local stormCells, stormSum, stormSeas = {}, 0, 0
+	local perTrajectory = {}
+	for seaIndex = STORM_FIRST_SEA, LAST_SEA_TO_SIMULATE do
+		local share = rowOf(reference, seaIndex).stormShare
+		stormSum += share
+		stormSeas += 1
+		local shares = {}
+		for index, trajectory in reference.trajectories do
+			local income = trajectory.income[seaIndex] or 0
+			if trajectory.seaMinutes[seaIndex] ~= nil and income > 0 then
+				local value = (trajectory.stormValue[seaIndex] or 0) / income
+				table.insert(shares, value)
+				local entry = perTrajectory[index] or { sum = 0, count = 0 }
+				entry.sum += value
+				entry.count += 1
+				perTrajectory[index] = entry
+			end
+		end
+		local spread = ReferenceModel.spreadOf(shares)
+		table.insert(
+			stormCells,
+			string.format(
+				"%d: %.1f%% (median %.1f, p10-p90 %.1f-%.1f)",
+				seaIndex,
+				share * 100,
+				spread.median * 100,
+				spread.p10 * 100,
+				spread.p90 * 100
+			)
+		)
+	end
+	local stormMean = stormSum / stormSeas
+	local stormOk = stormMean >= STORM_SHARE_LOW and stormMean <= STORM_SHARE_HIGH
+	local trajectoryMeans = {}
+	for _, entry in perTrajectory do
+		table.insert(trajectoryMeans, entry.sum / entry.count)
+	end
+	local meanSpread = ReferenceModel.spreadOf(trajectoryMeans)
 	-- A spread of per-trajectory values over a gate's price, in percent.
 	local function shareOf(values: { number }, gateSea: number): string
 		local shares = {}
@@ -1471,6 +1527,14 @@ function ReferencePlayer.run(results: { [string]: any }?)
 		"Every run gets the seas' first-entry events (stage 3 plan, part 3,",
 		"decision 2): the gate marks one, it waits until 10:00 of play and",
 		"comes with a gate or a return, one per trigger (SeaEvents).",
+		"Every run but (d) gets the server's storms (owner's answer 24, stage 4",
+		"plan, S2b): config.storms' interval, length and multiplier, from 10:00",
+		"of play on the scenario's clock (10:00 plus the sea-1 lag behind the",
+		"scenario's gate 2), and a lone player's storm goal with its silver egg.",
+		"The storm share: of a departure in a storm with an event, the storm's",
+		"(mult - 1) / mult of its chest's coins and of its mutation's extra",
+		"revenue, over the sea's income (the chest share counts coins the same",
+		"way, and holds the storm's chests too: their storm part is in both).",
 		"",
 		`r = {config.economy.shipUnitsPerMinute} units/min per ship at level 0, c0 = {config.costCurve.c0} (owner). k of each`,
 		`class (seeds 444, tools/sim/CalibrateReference.luau): {table.concat(kLine, ", ")}; the`,
@@ -1483,6 +1547,21 @@ function ReferencePlayer.run(results: { [string]: any }?)
 			reference.minIncomeRatio,
 			if incomeOk then "PASS" else "FAIL",
 			reference.minIncomeRatioBoosted
+		),
+		string.format(
+			"The storms' share of income (owner's answer 24: within %.0f-%.0f%%, as the chests'), mean over seas %d-%d: %.1f%% -- %s; a trajectory's mean over seas %d-%d (info): median %.1f%%, p10-p90 %.1f-%.1f%%; by sea, the mean (info; over trajectories): %s.",
+			STORM_SHARE_LOW * 100,
+			STORM_SHARE_HIGH * 100,
+			STORM_FIRST_SEA,
+			LAST_SEA_TO_SIMULATE,
+			stormMean * 100,
+			if stormOk then "PASS" else "FAIL",
+			STORM_FIRST_SEA,
+			LAST_SEA_TO_SIMULATE,
+			meanSpread.median * 100,
+			meanSpread.p10 * 100,
+			meanSpread.p90 * 100,
+			table.concat(stormCells, ", ")
 		),
 		string.format(
 			"Sea 1 of the model (no levels until gate 2, no ftueBoost): median %.1f min; the time to sea 7 with the scenario's sea 1 (%.2f min) instead: %.1f min (info).",
@@ -1526,7 +1605,13 @@ function ReferencePlayer.run(results: { [string]: any }?)
 		{ renderRun("(a) No level purchases (rebuilds still bought)", noLevels, false) },
 		{ renderRun("(b) The game: levels per class, rebuilds, routes (checked)", reference, true) },
 		{ renderRun("(c) Disproven flat cost, one level table (comparison only)", flatPersistent, false) },
-		{ renderRun("(d) Run (b) without voyage events (the events' share of the spread)", noEvents, false) },
+		{
+			renderRun(
+				"(d) Run (b) without voyage events and storms (the events' share of the spread)",
+				noEvents,
+				false
+			),
+		},
 	}
 	local referencePassed = chunks[2][2]
 	local holdChecked = true
@@ -1575,7 +1660,7 @@ function ReferencePlayer.run(results: { [string]: any }?)
 
 	return {
 		markdown = table.concat(lines, "\n"),
-		passed = referencePassed and sim8Passed and incomeOk and holdChecked and warehouseOk,
+		passed = referencePassed and sim8Passed and incomeOk and holdChecked and warehouseOk and stormOk,
 	}
 end
 

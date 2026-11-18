@@ -13,12 +13,19 @@ local t = Testkit.new("Storms")
 local MIN, MAX = config.storms.everyMinMinutes * 60, config.storms.everyMaxMinutes * 60
 local DURATION = config.storms.durationMinutes * 60
 local QUIET = config.ftue.quietEvents.untilSeconds
+-- "nothing" in a storm: every other outcome x eventMult (0.600 at x4).
+local STORM_NOTHING = 1 - config.storms.eventMult * (1 - config.voyage.eventChances.nothing)
+-- Four sigma of a share near STORM_NOTHING over 20 000 departures.
+local FOUR_SIGMA = 4 * math.sqrt(STORM_NOTHING * (1 - STORM_NOTHING) / 20000)
 
 t:test("config: SPEC_SYSTEMS §8 numbers, storms never overlap", function()
 	Testkit.expectEqual(config.storms.everyMinMinutes, 15)
 	Testkit.expectEqual(config.storms.everyMaxMinutes, 20)
-	Testkit.expectEqual(config.storms.durationMinutes, 5)
-	Testkit.expectEqual(config.storms.eventMult, 3)
+	-- x3 and 5 min until the owner's answer 24 (stage 4 plan, S2b;
+	-- tools/sim/CalibrateStorms, reading 16).
+	Testkit.expectEqual(config.storms.durationMinutes, 4)
+	Testkit.expectEqual(config.storms.eventMult, 4)
+	Testkit.expectClose(STORM_NOTHING, 0.6, 1e-9)
 	Testkit.expectTrue(DURATION < MIN, "a storm ends before the next can start")
 end)
 
@@ -55,7 +62,7 @@ t:test("active, seconds left and the multiplier", function()
 	Testkit.expectTrue(not Storms.advance(state, rng, at - 1, config))
 	Testkit.expectTrue(Storms.advance(state, rng, at, config))
 	Testkit.expectTrue(Storms.active(state, at))
-	Testkit.expectEqual(Storms.eventMult(state, at + 10, config), 3)
+	Testkit.expectEqual(Storms.eventMult(state, at + 10, config), config.storms.eventMult)
 	Testkit.expectEqual(Storms.secondsLeft(state, at + 10), DURATION - 10)
 	Testkit.expectTrue(not Storms.active(state, at + DURATION))
 	Testkit.expectEqual(Storms.secondsLeft(state, at + DURATION), 0)
@@ -106,15 +113,15 @@ t:test("before 10:00 of play a storm doesn't reach the departure", function()
 	Testkit.expectEqual(before.nothing, 1, "the quiet minutes roll nothing")
 end)
 
-t:test("from 10:00 a storm's departures roll the x3 table", function()
-	-- 20 000 departures: "nothing" 0.700 against 0.900, 4 sigma about 0.013.
+t:test("from 10:00 a storm's departures roll the storm's table", function()
+	-- 20 000 departures: "nothing" STORM_NOTHING against 0.900.
 	local storm = shares(QUIET, config.storms.eventMult, 20000, 32)
-	Testkit.expectTrue(math.abs(storm.nothing - 0.700) < 0.013, `nothing {storm.nothing}`)
+	Testkit.expectTrue(math.abs(storm.nothing - STORM_NOTHING) < FOUR_SIGMA, `nothing {storm.nothing}`)
 	local calm = shares(QUIET, 1, 20000, 33)
 	Testkit.expectTrue(math.abs(calm.nothing - 0.900) < 0.009, `nothing {calm.nothing}`)
 end)
 
-t:test("chancesNow: a set outcome before 10:00, the x3 table in a storm from 10:00", function()
+t:test("chancesNow: a set outcome before 10:00, the storm's table in a storm from 10:00", function()
 	local before = profile(QUIET - 1)
 	local forced, table1 = Departures.chancesNow(before, config, config.storms.eventMult)
 	Testkit.expectEqual(forced, "nothing")
@@ -122,7 +129,7 @@ t:test("chancesNow: a set outcome before 10:00, the x3 table in a storm from 10:
 	local after = profile(QUIET)
 	local none, storm = Departures.chancesNow(after, config, config.storms.eventMult)
 	Testkit.expectEqual(none, nil)
-	Testkit.expectClose((storm :: any).nothing, 0.700, 1e-9)
+	Testkit.expectClose((storm :: any).nothing, STORM_NOTHING, 1e-9)
 	local _, calm = Departures.chancesNow(after, config, 1)
 	Testkit.expectClose((calm :: any).nothing, 0.900, 1e-9)
 	-- A Studio test event wins.
@@ -149,7 +156,10 @@ t:test("the send on leave and the engine's departure after a claim get the storm
 	local onLeave = function(data, rng)
 		Departures.beforeRelease(data, T, rng, config, items, config.storms.eventMult)
 	end
-	Testkit.expectTrue(math.abs(nothingShare(QUIET, 20000, 41, onLeave) - 0.700) < 0.013, "on leave, from 10:00")
+	Testkit.expectTrue(
+		math.abs(nothingShare(QUIET, 20000, 41, onLeave) - STORM_NOTHING) < FOUR_SIGMA,
+		"on leave, from 10:00"
+	)
 	Testkit.expectEqual(nothingShare(QUIET - 1, 500, 42, onLeave), 1, "on leave, before 10:00")
 	-- An engine's ship leaves again once unloaded (Departures.afterClaim).
 	local afterClaim = function(data, rng)
@@ -158,7 +168,7 @@ t:test("the send on leave and the engine's departure after a claim get the storm
 		Departures.afterClaim(data, "ship_1", T, rng, config, items, nil, config.storms.eventMult)
 	end
 	Testkit.expectTrue(
-		math.abs(nothingShare(QUIET, 20000, 43, afterClaim) - 0.700) < 0.013,
+		math.abs(nothingShare(QUIET, 20000, 43, afterClaim) - STORM_NOTHING) < FOUR_SIGMA,
 		"after a claim, from 10:00"
 	)
 	Testkit.expectEqual(nothingShare(QUIET - 1, 500, 44, afterClaim), 1, "after a claim, before 10:00")

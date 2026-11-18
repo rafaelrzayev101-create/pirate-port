@@ -25,19 +25,39 @@ local ServerEvents = {}
 
 -- The numbers of SPEC_SYSTEMS §7-§8 and SPEC_ENGAGEMENT §4; the storms'
 -- from config.storms (stage 4 plan, S1), the rest until their commits.
-local STORMS = {
-	everyMin = config.storms.everyMinMinutes,
-	everyMax = config.storms.everyMaxMinutes,
-	duration = config.storms.durationMinutes,
-	eventMult = config.storms.eventMult,
-	goalMinutes = config.storms.goalMinutes,
-}
--- "The departure waits for the storm" (plan, S1): with the storm's x3 a
--- departure's events are worth about 0.855 V instead of 0.285 V, so
--- waiting pays while the storm comes within 0.44 of the voyage (plan,
--- open questions); the waiter knows the next storm's start -- an upper
--- bound.
-local WAIT_SHARE = 0.44
+-- The storms are the reference's since the owner's answer 24 (S2b): every
+-- variant gets them but "noStorms".
+local STORMS = ReferenceModel.stormOptions(config)
+-- The expected coins of a departure's voyage events, in V (the voyage's
+-- value): the chests' coins (their coin entries' mean) and the mutations'
+-- extra -- 0.285 with the documents' table (0.133 + 0.152).
+function ServerEvents.eventCoinsPerVoyage(cfg): number
+	local chances, extra = cfg.voyage.eventChances, cfg.voyage.mutationMultiplier
+	local total = 0
+	for outcome, mult in extra do
+		total += (chances[outcome] or 0) * (mult - 1)
+	end
+	for chestId, entries in cfg.voyage.chestContents do
+		local chance = chances[chestId] or 0
+		for _, entry in entries do
+			if entry.kind == "coins" then
+				total += chance * entry.chance * (entry.min + entry.max) / 2
+			end
+		end
+	end
+	return total
+end
+
+-- "The departure waits for the storm" (plan, S1): in a storm a departure's
+-- events are worth eventMult x E instead of E, so waiting w of a voyage
+-- (losing w x (1 + E) of the voyage's value) pays while the storm comes
+-- within (eventMult - 1) E / (1 + E) of the voyage: 0.44 at x3, 0.67 at x4
+-- (S2b); the waiter knows the next storm's start -- an upper bound.
+function ServerEvents.waitShare(cfg): number
+	local events = ServerEvents.eventCoinsPerVoyage(cfg)
+	return (cfg.storms.eventMult - 1) * events / (1 + events)
+end
+local WAIT_SHARE = ServerEvents.waitShare(config)
 local STORM_WAIT = table.clone(STORMS)
 STORM_WAIT.waitShare = WAIT_SHARE
 -- "Holds the goods for the storm" (plan, S2): every sale from 10:00
@@ -50,7 +70,7 @@ local MARKET = { every = 60, duration = 20, mult = 2 }
 ServerEvents.LAST_SEA = 7
 ServerEvents.VARIANTS = {
 	"base",
-	"storm",
+	"noStorms",
 	"barrels",
 	"market",
 	"f105",
@@ -65,20 +85,23 @@ ServerEvents.VARIANTS = {
 	"stormWait",
 	"stormHold",
 }
+-- "base" is the reference (run (b): its storms); "solo" adds the other
+-- two events of the first kind (plan, reading 1), barrels and the market
+-- event.
 local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	base = {},
-	storm = { storms = STORMS },
+	noStorms = { storms = false },
 	barrels = { barrels = BARRELS },
 	market = { marketEvent = MARKET },
 	f105 = { friendsMult = 1.05 },
 	f125 = { friendsMult = 1.25 },
-	solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET },
-	soloF125 = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, friendsMult = 1.25 },
+	solo = { barrels = BARRELS, marketEvent = MARKET },
+	soloF125 = { barrels = BARRELS, marketEvent = MARKET, friendsMult = 1.25 },
 	crowd3 = { crowd = 3 },
 	crowd4 = { crowd = 4 },
 	crowd8 = { crowd = 8 },
-	crowd3solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 3 },
-	crowd8solo = { storms = STORMS, barrels = BARRELS, marketEvent = MARKET, crowd = 8 },
+	crowd3solo = { barrels = BARRELS, marketEvent = MARKET, crowd = 3 },
+	crowd8solo = { barrels = BARRELS, marketEvent = MARKET, crowd = 8 },
 	stormWait = { storms = STORM_WAIT },
 	stormHold = { storms = STORM_HOLD },
 }
@@ -121,6 +144,9 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 	local eggs, stormDepartures, windows = 0, 0, {}
 	local stormWaits, stormWaitSeconds = 0, 0
 	local earliestStormDeparture = math.huge
+	-- The least of (a departure in a storm - that trajectory's 10:00 on the
+	-- scenario's clock): never negative when nothing comes before it.
+	local quietMargin = math.huge
 	for _, trajectory in run.trajectories do
 		for sea = 1, ServerEvents.LAST_SEA do
 			income[sea] = (income[sea] or 0) + (trajectory.income[sea] or 0)
@@ -138,9 +164,12 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 		stormWaitSeconds += trajectory.stormWaitSeconds
 		for _, at in trajectory.stormDepartureTimes do
 			earliestStormDeparture = math.min(earliestStormDeparture, at)
+			quietMargin = math.min(quietMargin, at - trajectory.serverQuietUntil)
 		end
 		for _, window in trajectory.stormWindows do
-			table.insert(windows, { window.sea, window.sales, window.goal })
+			if window.sea <= ServerEvents.LAST_SEA then
+				table.insert(windows, { window.sea, window.sales, window.goal })
+			end
 		end
 	end
 	return {
@@ -154,6 +183,7 @@ function ServerEvents.measure(name: string, trials: number, seed: number)
 		stormWaits = stormWaits,
 		stormWaitSeconds = stormWaitSeconds,
 		earliestStormDeparture = earliestStormDeparture,
+		quietMargin = quietMargin,
 		windows = windows,
 		sea1 = sea1,
 		seaMinutes = seaMinutes,
@@ -185,7 +215,7 @@ end
 -- as ReferencePlayer's jobs give theirs): the crowds (M1) and one player
 -- with the server's events, for information (S1 on; question 24).
 ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
-ServerEvents.EVENT_VARIANTS = { "storm", "stormWait", "stormHold" }
+ServerEvents.EVENT_VARIANTS = { "noStorms", "stormWait", "stormHold" }
 
 function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
 	local list = {}
@@ -197,19 +227,58 @@ function ServerEvents.jobs(trials: number, seed: number): { { module: string, ke
 	return list
 end
 
--- RunAll's section of one player with the server's events against run (b),
--- for information: they don't enter the reference (plan, reading 1,
--- question 24). Checks only that nothing of the server reaches a player
--- before 10:00 of play: no departure in a storm before it, and every
--- trajectory whose gate 2 comes before it has run (b)'s sea 1 minutes (a
--- slow one still in sea 1 after 10:00 meets the storms there, rightly).
+-- Run (b) runs to gate 10, the variants to gate 8 (LAST_SEA 7); its
+-- trajectories are the same up to there, so its windows and departures in
+-- a storm are counted on the variants' horizon: windows of seas up to
+-- LAST_SEA, departures before the trajectory's gate LAST_SEA + 1.
+function ServerEvents.windowsOf(trajectories: { any }): { { number } }
+	local list = {}
+	for _, trajectory in trajectories do
+		for _, window in trajectory.stormWindows do
+			if window.sea <= ServerEvents.LAST_SEA then
+				table.insert(list, { window.sea, window.sales, window.goal })
+			end
+		end
+	end
+	return list
+end
+
+-- A trajectory's play seconds at its gate LAST_SEA + 1 (math.huge if it
+-- never got there).
+function ServerEvents.horizonOf(trajectory): number
+	local total = 0
+	for sea = 1, ServerEvents.LAST_SEA do
+		local minutes = trajectory.seaMinutes[sea]
+		if minutes == nil then
+			return math.huge
+		end
+		total += minutes * 60
+	end
+	return total
+end
+
+-- RunAll's section of one player and the storms, for information: run (b)
+-- gets them since the owner's answer 24 (S2b), so the variants are run (b)
+-- without them (their pace), "the departure waits" and "goods held". Checks
+-- only that nothing of the server reaches a player before 10:00 of play on
+-- the scenario's clock (ReferenceModel's quietUntil): no departure in a
+-- storm before it in run (b) or any variant, and sea 1 takes the same
+-- minutes in every trajectory of every variant as in run (b) (nothing of
+-- the server comes before gate 2).
 function ServerEvents.eventsSection(results: { [string]: any }, reference: any, trials: number, seed: number)
-	local labels =
-		{ storm = "storms", stormWait = "storms, the departure waits", stormHold = "storms, goods held for them" }
+	local labels = {
+		noStorms = "without storms",
+		stormWait = "storms, the departure waits",
+		stormHold = "storms, goods held for them",
+	}
+	local storms = config.storms
 	local lines = {
 		"## Server events, one player (information; SPEC_SYSTEMS §8)",
 		"",
-		`One reference player with the server's events from 10:00 of play (config.storms: every {config.storms.everyMinMinutes}-{config.storms.everyMaxMinutes} min start to start, {config.storms.durationMinutes} min, events x{config.storms.eventMult}), against run (b) on its seeds ({trials} trajectories from {seed}). Not in the reference: stage 4 plan, reading 1 and question 24. "The departure waits": a ship leaving outside a storm waits for the next if it starts within {WAIT_SHARE} of its voyage, knowing when -- a ceiling for this waiting rule. "Goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).`,
+		`Run (b) gets the server's storms (owner's answer 24, stage 4 plan, S2b; config.storms: every {storms.everyMinMinutes}-{storms.everyMaxMinutes} min start to start, {storms.durationMinutes} min, events x{storms.eventMult}) from 10:00 of play on the scenario's clock: 10:00 plus the reference's sea-1 lag behind the scenario's gate 2, as the sea-2 boss's floor. Against it on its seeds ({trials} trajectories from {seed}): "without storms" -- their pace; "the departure waits": a ship leaving outside a storm waits for the next if it starts within {string.format(
+			"%.2f",
+			WAIT_SHARE
+		)} of its voyage (the break-even of x{storms.eventMult}), knowing when -- a ceiling for this waiting rule; "goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).`,
 		"",
 	}
 	local header = { "| Sea | T(n) | Run (b)" }
@@ -256,12 +325,23 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 	end
 	table.insert(lines, "")
 	local base7 = reference.cumulativeSpread
+	local baseStormDepartures, baseMargin = 0, math.huge
+	for _, trajectory in reference.trajectories do
+		local horizon = ServerEvents.horizonOf(trajectory)
+		for _, at in trajectory.stormDepartureTimes do
+			baseMargin = math.min(baseMargin, at - trajectory.serverQuietUntil)
+			if at <= horizon then
+				baseStormDepartures += 1
+			end
+		end
+	end
 	local toSea7 = {
 		string.format(
-			"Minutes to sea 7, median (p10-p90): run (b) %.1f (%.0f-%.0f)",
+			"Minutes to sea 7, median (p10-p90): run (b) %.1f (%.0f-%.0f); %d departures in a storm",
 			base7.median,
 			base7.p10,
-			base7.p90
+			base7.p90,
+			baseStormDepartures
 		),
 	}
 	for _, name in ServerEvents.EVENT_VARIANTS do
@@ -288,15 +368,20 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 	-- The storm's shared goal (S2): goalMinutes x the present players'
 	-- reference income, filled by their sales in the storm; windows of one
 	-- player alone, and of 1 / 3 / 8 players at random points of their play
-	-- (goalStats: draws on an LCG, seed 444).
+	-- (goalStats: draws on an LCG, seed 444). Run (b)'s lone player gets the
+	-- silver egg of each goal reached (S2b).
 	table.insert(lines, "")
 	table.insert(
 		lines,
-		`The storm's shared goal ({config.storms.goalMinutes} minutes of the present players' reference income; the plan's threshold for a question: under 5% or over 95% for a lone player):`
+		`The storm's shared goal ({storms.goalMinutes} minutes of the present players' reference income; the plan's threshold for a question: under 5% or over 95% for a lone player):`
 	)
 	table.insert(lines, "")
-	for _, name in { "storm", "stormHold" } do
-		local stats = ServerEvents.goalStats(results[`{name}|{trials}|{seed}`].windows, { 1, 3, 8 }, 20000, 444)
+	local goalRuns = {
+		{ label = "run (b)", windows = ServerEvents.windowsOf(reference.trajectories) },
+		{ label = labels.stormHold, windows = results[`stormHold|{trials}|{seed}`].windows },
+	}
+	for _, goalRun in goalRuns do
+		local stats = ServerEvents.goalStats(goalRun.windows, { 1, 3, 8 }, 20000, 444)
 		local bySea = {}
 		for sea = 1, ServerEvents.LAST_SEA do
 			local entry = stats.bySea[sea]
@@ -308,7 +393,7 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 			lines,
 			string.format(
 				"- %s: %d windows, reached by one player %.1f%% (sales/goal median %.2f, p10-p90 %.2f-%.2f; by sea %s); players at random points of their play: 1 / 3 / 8 -- %.1f / %.1f / %.1f%%.",
-				labels[name] or name,
+				goalRun.label,
 				stats.count,
 				100 * stats.reached,
 				stats.median,
@@ -321,25 +406,18 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 			)
 		)
 	end
-	local quietMinutes = config.ftue.quietEvents.untilSeconds / 60
-	local quiet, early = true, 0
+	local quiet = baseMargin >= 0
 	for _, name in ServerEvents.EVENT_VARIANTS do
 		local r = results[`{name}|{trials}|{seed}`]
-		quiet = quiet and #r.sea1 == #reference.trajectories
-		quiet = quiet and r.earliestStormDeparture >= quietMinutes * 60
-		early = 0
+		quiet = quiet and r.quietMargin >= 0 and #r.sea1 == #reference.trajectories
 		for index, trajectory in reference.trajectories do
-			local minutes = trajectory.seaMinutes[1]
-			if minutes < quietMinutes then
-				early += 1
-				quiet = quiet and r.sea1[index] == minutes
-			end
+			quiet = quiet and r.sea1[index] == trajectory.seaMinutes[1]
 		end
 	end
 	table.insert(lines, "")
 	table.insert(
 		lines,
-		`Before 10:00 of play nothing of the server reaches the player: no departure in a storm before it, and the {early} of {#reference.trajectories} trajectories with gate 2 before it take run (b)'s sea 1 minutes -- {if quiet
+		`Before 10:00 of play on the scenario's clock nothing of the server reaches the player: no departure in a storm before it in run (b) or any variant, and sea 1 takes run (b)'s minutes in every trajectory of every variant -- {if quiet
 			then "PASS"
 			else "FAIL"}`
 	)

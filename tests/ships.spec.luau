@@ -197,7 +197,7 @@ t:test("a gold board and cargo level 25 stack, and the warehouse still caps the 
 	Testkit.expectEqual(expectedBase(2), 63, "sea 2: r x 45 / 60")
 	Testkit.expectEqual(sent.cargo, math.floor(63 * 1.75 * 2 + 1e-9), "x1.75 board times x2 level")
 	Testkit.expectEqual(sent.cargo, 220)
-	-- 100 units of room left in sea 2's warehouse (540).
+	-- 100 units of room left in sea 2's warehouse.
 	local capacity = Ships.capacity(2, config)
 	data.warehouse.banana = { units = capacity - 100, goldUnits = 0, rainbowUnits = 0 }
 	local ok, result = Ships.claim(data, "ship_1", Ships.readyAt(data.ships.ship_1.voyage), config)
@@ -451,9 +451,10 @@ t:test(
 		local bySea = config.warehouse.capacityBySea
 		Testkit.expectEqual(#bySea, #config.seas)
 		Testkit.expectEqual(Ships.capacity(1, config), 200)
-		Testkit.expectEqual(Ships.capacity(2, config), 540)
-		Testkit.expectEqual(Ships.capacity(3, config), 2800)
-		Testkit.expectEqual(Ships.capacity(7, config), 110000)
+		-- Re-derived with the storms in the reference (stage 4 plan, S2b).
+		Testkit.expectEqual(Ships.capacity(2, config), 480)
+		Testkit.expectEqual(Ships.capacity(3, config), 1500)
+		Testkit.expectEqual(Ships.capacity(7, config), 91000)
 		for seaId = 2, #bySea do
 			Testkit.expectTrue(
 				Ships.capacity(seaId, config) >= Ships.capacity(seaId - 1, config),
@@ -486,7 +487,7 @@ t:test("the warehouse grows at the gate: a full one takes the cargo once gate 3 
 	Testkit.expectTrue(ok)
 	Testkit.expectEqual(result.moved, cargo)
 	Testkit.expectEqual(result.remaining, 0)
-	Testkit.expectEqual(Ships.warehouseTotal(data.warehouse[resourceId]), 540 + cargo)
+	Testkit.expectEqual(Ships.warehouseTotal(data.warehouse[resourceId]), Ships.capacity(2, config) + cargo)
 end)
 
 t:test("cargo of sea 3 fills a sea-3 warehouse up to its own capacity", function()
