@@ -109,7 +109,7 @@ local function itemRow(itemId: string, variant: string, found: boolean, isNew: b
 			Position = UDim2.fromOffset(34, 3),
 			Size = UDim2.new(1, -110, 0, ROW_HEIGHT - 6),
 			TextColor3 = if found then Theme.text else Theme.textDim,
-			Text = if found then ItemView.title(itemId, variant) else Strings.catalog.unknown,
+			Text = if found then ItemView.name(itemId) else Strings.catalog.unknown,
 		}),
 	})
 	if found then

@@ -117,7 +117,7 @@ local function itemRow(
 			Name = "Title",
 			Position = UDim2.fromOffset(28, 6),
 			Size = UDim2.new(1, -250, 0, 28),
-			Text = ItemView.title(itemId, variant)
+			Text = ItemView.name(itemId)
 				.. (if count and count > 1 then "  " .. string.format(Strings.inventory.count, count) else ""),
 		}),
 		text({

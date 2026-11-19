@@ -115,7 +115,7 @@ local function reveal(event: { [string]: any })
 	skipButton.Visible = false
 	cardFrame.Visible = true
 	cardFrame.BackgroundColor3 = color:Lerp(Theme.panel, 0.55)
-	cardTitle.Text = ItemView.title(event.itemId, event.variant)
+	cardTitle.Text = ItemView.name(event.itemId)
 	ItemView.paintVariant(cardTitle, event.itemId, event.variant)
 	cardRarity.Text = ItemView.rarityName(event.rarity)
 	cardRarity.TextColor3 = color
@@ -240,7 +240,10 @@ function EggWindow.init()
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		make("UIStroke", { Thickness = 4, Color = Theme.egg.stroke }),
 	})
-	cardTitle = label({ Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 56) })
+	-- Narrower by the variant mark's room on both sides (ItemView.paintVariant
+	-- puts it just before the centred text; stage 4 plan, V2), so a long name
+	-- scaled to the full width keeps its mark on the card.
+	cardTitle = label({ Position = UDim2.fromOffset(48, 70), Size = UDim2.new(1, -96, 0, 56) })
 	-- Narrower than the card: the NEW badge sits in the top-right corner.
 	cardRarity = label({ Position = UDim2.fromOffset(86, 16), Size = UDim2.new(1, -172, 0, 40) })
 	cardEffect = label({

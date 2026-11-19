@@ -14,14 +14,20 @@ profile:
      parts and Terrain's Sand, Grass, Ground and Water in the sheet's
      colours; the land at the plots' height (y 0 +/- 0.5), the yards
      planks, the sand strip at the foam, Water under the foam;
-  5. a gold and a rainbow copy in the hold: the gold name carries the
-     gradient, the rainbow one turns, each 14 px or more; the hold is
-     captured (the interface only: MCP gives no 3D world here, so the
-     harbour's shot is the owner's);
+  5. a normal, a gold and a rainbow copy of the longest-named item in the
+     hold (stage 4 plan, V2): no variant words; the gold name carries the
+     gradient and a gold mark, the rainbow one turns and has a turning
+     mark, the normal one none; the three names the same size, 14 px or
+     more, the title as wide as before V2; a secret item's gold and rainbow
+     copies differ by their marks; the hold is captured (the interface
+     only: MCP gives no 3D world here, so the harbour's shot is the
+     owner's);
   6. Studio's log: no errors.
 Only DECISIONS' allowed tools.
 
-usage: python3 tools/play/run_look_check.py
+usage: python3 tools/play/run_look_check.py [--phone]
+  --phone: only step 5, in Studio's 667 x 375 device emulator, which the
+           owner switches on (MCP can't); the viewport is printed.
 """
 import os
 import re
@@ -30,10 +36,16 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mcp_session import Session, Checks, TOOLS, script, shots_dir  # noqa: E402
+from mcp_session import Session, Checks, TOOLS, flag, script, shots_dir  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-ITEM = "sail_s7_mythic"
+# The longest item name (37 letters) and a secret item (stage 4 plan, V2).
+ITEM = "plank_s4_legendary"
+SECRET = "crew_sailor_s4_secret"
+# Before V2, on the 1272 x 757 window: the hold's title 338 px wide, the
+# normal copy's name of ITEM 22 px (the worded gold and rainbow ones 15).
+BASE_VIEW, BASE_WIDTH, BASE_PX = "1272x757", 338, 22
+WORDS = ("версия", "золот", "радуж")
 
 
 def sheet():
@@ -65,12 +77,86 @@ def same(actual, expected):
         return False
 
 
+def names_check(s, step, checks):
+    """Step 5: the variants' names and marks in the hold, then its capture."""
+    step("grant")
+    time.sleep(1.5)
+    s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
+    time.sleep(1.5)
+    lines = step("names").strip().splitlines()
+    view = lines[0].removeprefix("view ") if lines and lines[0].startswith("view ") else "?"
+    checks.info("the viewport", view)
+    rows = []
+    for line in lines[1:]:
+        if line.count("|") < 2:
+            continue
+        item, text, *fields = line.split("|")
+        row = dict(field.split("=", 1) for field in fields)
+        row.update(item=item, text=text)
+        rows.append(row)
+    item_rows = [row for row in rows if row["item"] == ITEM]
+    secret_rows = [row for row in rows if row["item"] == SECRET]
+    by_mark = {row["mark"]: row for row in item_rows}
+    worded = [row["text"] for row in rows if any(word in row["text"] for word in WORDS)]
+    sizes = sorted({int(row["px"]) for row in item_rows})
+    widths = sorted({int(row["w"]) for row in item_rows})
+    looks = (set(by_mark) == {"none", "gold", "rainbow"}
+             and by_mark["none"]["gradient"] == "false" and by_mark["none"]["rainbow"] == "false"
+             and by_mark["gold"]["gradient"] == "true" and by_mark["rainbow"]["rainbow"] == "true")
+    checks.check("variant marks instead of words: gold gradient and mark, rainbow turning and mark, none on a normal copy",
+                 looks and not worded and len(item_rows) == 3,
+                 " / ".join(f"{row['text']} mark={row['mark']}" for row in item_rows) + (f"; words: {worded}" if worded else ""))
+    same = len(sizes) == 1 and sizes[0] >= 14
+    detail = f"{sizes} px, title {widths} px wide"
+    if view == BASE_VIEW:
+        same = same and widths == [BASE_WIDTH]
+        detail += f" (before V2: {BASE_WIDTH} px wide, the normal name {BASE_PX} px, the worded ones 15)"
+    checks.check("the three names one size, 14 px or more, the title as wide as before V2", same, detail)
+    secret_marks = sorted(row["mark"] for row in secret_rows)
+    checks.check("a secret item's gold and rainbow copies differ by the mark", secret_marks == ["gold", "rainbow"],
+                 " / ".join(f"{row['text']} mark={row['mark']} rainbow={row['rainbow']}" for row in secret_rows) or "no rows")
+    step("scroll")
+    time.sleep(0.5)
+    shots = s.capture(shots_dir(), "look-hold")
+    checks.info("the hold's capture", ", ".join(shots))
+    # The pets (from the hold's header) and the book: no variant words left.
+    s.click("LocalPlayer.PlayerGui.Windows.Inventory.Pets")
+    time.sleep(1.5)
+    pets = step("windows", WINDOW="Pets").strip()
+    s.click("LocalPlayer.PlayerGui.Windows.Pets.Close")
+    time.sleep(1)
+    s.click("LocalPlayer.PlayerGui.Hud.Menu.Catalog")
+    time.sleep(1.5)
+    book = step("windows", WINDOW="Catalog").strip()
+    checks.info("the book's capture", ", ".join(s.capture(shots_dir(), "look-book")))
+    s.click("LocalPlayer.PlayerGui.Windows.Catalog.Close")
+    checks.check("the pets and the book: no variant words, marks where painted",
+                 pets.startswith("rows=") and book.startswith("rows=") and pets.endswith("words=")
+                 and book.endswith("words="), f"pets {pets}; book {book}")
+    # The egg card's centred title, reused: gold, then normal.
+    gold_line, normal_line = (step("reuse").strip().splitlines() + ["", ""])[:2]
+    found = re.search(r"markRight=([\d.]+) textLeft=([\d.]+) markLeft=([\d.]+) cardLeft=([\d.]+)", gold_line)
+    checks.check("the egg card's centred title, the longest name: the mark just before the text and on the card; "
+                 "gold then normal leaves neither",
+                 "mark=true gradient=true" in gold_line and found is not None
+                 and 0 <= float(found.group(2)) - float(found.group(1)) <= 12
+                 and float(found.group(3)) >= float(found.group(4))
+                 and normal_line == "normal: mark=false gradient=false", f"{gold_line}; {normal_line}")
+
+
 def main():
     rows = sheet()
     with Session(on_exit="leave") as s:
         s.wait_studio(60)
+        if flag("--phone"):
+            s.ensure_play(settle=4)
+            step = s.scenario(script("look_check.lua"), ITEM=ITEM, SECRET=SECRET, ALLOWED="")
+            checks = Checks(live=True)
+            names_check(s, step, checks)
+            checks.report()
+            return
         s.restart(start_settle=11)
-        step = s.scenario(script("look_check.lua"), ITEM=ITEM, ALLOWED="")
+        step = s.scenario(script("look_check.lua"), ITEM=ITEM, SECRET=SECRET, ALLOWED="")
         checks = Checks(live=True)
 
         # 1-2. The light, the sky, the water.
@@ -113,22 +199,8 @@ def main():
                      <= rows["foamTransparencyMax"] + rows["foamOuterFade"] + 1e-3,
                      f"{count} parts at z/y {where}; transparency {low_t}-{high_t}")
 
-        # 5. The gold and rainbow names in the hold.
-        step("grant")
-        time.sleep(1.5)
-        s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
-        time.sleep(1.5)
-        names = step("names").strip().splitlines()
-        gold = [line for line in names if "gradient=true" in line]
-        rainbow = [line for line in names if "rainbow=true" in line]
-        small = [line for line in names if int(line.rsplit("px=", 1)[1]) < 14] if names and names[0] != "closed" else names
-        checks.check("the gold name in the gradient, the rainbow one turning, 14 px or more",
-                     bool(gold) and bool(rainbow) and not small, " / ".join(names) or "no rows")
-        step("scroll")
-        time.sleep(0.5)
-        shots = s.capture(shots_dir(), "look-hold")
-        checks.info("the hold's capture", ", ".join(shots))
-        s.click("LocalPlayer.PlayerGui.Hud.Menu.Inventory")
+        # 5. The variants' names and marks in the hold.
+        names_check(s, step, checks)
 
         # 6. The log of this Play.
         log = subprocess.run([sys.executable, os.path.join(TOOLS, "studio_log.py")], capture_output=True, text=True).stdout

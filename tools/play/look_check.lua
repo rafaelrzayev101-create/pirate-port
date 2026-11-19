@@ -15,10 +15,21 @@
 --            sand at 0 +/- 0.5 over the water; Water at -2 under each foam
 --            strip; counts on the first line;
 --   "foam"   the foam parts: their count, z, and transparency over 2 s;
---   "grant"  Dev_GrantItem of %ITEM% gold and rainbow (for the hold);
---   "names"  the open hold's rows of %ITEM%: the gold one has the gradient,
---            the rainbow one turns, each name 14 px or more;
---   "scroll" the open hold scrolled to the gold row (for the capture).
+--   "grant"  Dev_GrantItem of %ITEM% normal, gold and rainbow and of
+--            %SECRET% gold and rainbow (for the hold);
+--   "names"  the open hold's rows of %ITEM% and %SECRET% (stage 4 plan, V2),
+--            one a line: "text|gradient=|rainbow=|mark=none/gold/rainbow|
+--            px=" -- the gold name has the gradient, the rainbow one turns,
+--            the mark shows the variant without words;
+--   "scroll" the open hold scrolled to the gold row (for the capture);
+--   "windows" the open window %WINDOW% (Pets, Catalog): its painted names
+--            ("Title", "Name") -- how many carry a gold or rainbow mark and
+--            how many still have a variant word;
+--   "reuse"  a card and its centred title as the egg card's (340 wide, the
+--            title 48 in from each side), %ITEM% painted gold and then
+--            normal by ItemView.paintVariant (two eggs in a row): the gold
+--            mark sits just before the text and on the card, the normal one
+--            has neither mark nor gradient.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -261,8 +272,11 @@ end
 
 if STEP == "grant" then
 	local dev = ReplicatedStorage:WaitForChild("DevRemotes")
-	dev.Dev_GrantItem:FireServer("%ITEM%", "gold")
-	dev.Dev_GrantItem:FireServer("%ITEM%", "rainbow")
+	for _, variant in { "normal", "gold", "rainbow" } do
+		dev.Dev_GrantItem:FireServer("%ITEM%", variant)
+	end
+	dev.Dev_GrantItem:FireServer("%SECRET%", "gold")
+	dev.Dev_GrantItem:FireServer("%SECRET%", "rainbow")
 	return "ok"
 end
 
@@ -273,22 +287,33 @@ if STEP == "names" then
 		return "closed"
 	end
 	local items = require(ReplicatedStorage.Shared.data.items)
-	local name = items["%ITEM%"].name
-	local lines = {}
-	for _, label in window:GetDescendants() do
-		if label:IsA("TextLabel") and label.Name == "Title" and string.find(label.Text, name, 1, true) then
-			local gradient = label:FindFirstChild("VariantGradient")
-			local turning = label:HasTag("RainbowCosmetic")
-			table.insert(
-				lines,
-				string.format(
-					"%s|gradient=%s|rainbow=%s|px=%d",
-					label.Text,
-					tostring(gradient ~= nil),
-					tostring(turning),
-					label.TextBounds.Y
+	local lines = { `view {workspace.CurrentCamera.ViewportSize.X}x{workspace.CurrentCamera.ViewportSize.Y}` }
+	for _, itemId in { "%ITEM%", "%SECRET%" } do
+		local name = items[itemId].name
+		for _, label in window:GetDescendants() do
+			if label:IsA("TextLabel") and label.Name == "Title" and string.find(label.Text, name, 1, true) then
+				local gradient = label:FindFirstChild("VariantGradient")
+				local turning = label:HasTag("RainbowCosmetic")
+				local mark = label:FindFirstChild("VariantMark")
+				local kind = if mark == nil
+					then "none"
+					elseif mark:FindFirstChildOfClass("UIGradient") ~= nil then "gold"
+					elseif mark:HasTag("RainbowCosmetic") then "rainbow"
+					else "plain"
+				table.insert(
+					lines,
+					string.format(
+						"%s|%s|gradient=%s|rainbow=%s|mark=%s|px=%d|w=%d",
+						itemId,
+						label.Text,
+						tostring(gradient ~= nil),
+						tostring(turning),
+						kind,
+						label.TextBounds.Y,
+						label.AbsoluteSize.X
+					)
 				)
-			)
+			end
 		end
 	end
 	return table.concat(lines, "\n")
@@ -310,6 +335,74 @@ if STEP == "scroll" then
 		end
 	end
 	return "no gold row"
+end
+
+if STEP == "windows" then
+	local gui = game:GetService("Players").LocalPlayer.PlayerGui
+	local window = gui:FindFirstChild("Windows") and gui.Windows:FindFirstChild("%WINDOW%")
+	if window == nil or not window.Visible then
+		return "closed"
+	end
+	local rows, gold, rainbow, worded = 0, 0, 0, {}
+	for _, label in window:GetDescendants() do
+		if label:IsA("TextLabel") and (label.Name == "Title" or label.Name == "Name") then
+			rows += 1
+			local mark = label:FindFirstChild("VariantMark")
+			if mark ~= nil and mark:FindFirstChildOfClass("UIGradient") ~= nil then
+				gold += 1
+			elseif mark ~= nil and mark:HasTag("RainbowCosmetic") then
+				rainbow += 1
+			end
+			for _, word in { "версия", "золотая", "радужная" } do
+				if string.find(label.Text, word, 1, true) and #worded < 5 then
+					table.insert(worded, label.Text)
+				end
+			end
+		end
+	end
+	return string.format("rows=%d gold=%d rainbow=%d words=%s", rows, gold, rainbow, table.concat(worded, " / "))
+end
+
+if STEP == "reuse" then
+	local player = game:GetService("Players").LocalPlayer
+	local ItemView = require(player.PlayerScripts.Client.UI.ItemView)
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "LookCheckReuse"
+	local card = Instance.new("Frame")
+	card.Size = UDim2.fromOffset(340, 264)
+	card.Position = UDim2.fromOffset(100, 100)
+	card.Parent = screen
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -96, 0, 56)
+	label.Position = UDim2.fromOffset(48, 70)
+	label.TextScaled = true
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Text = ItemView.name("%ITEM%")
+	label.Parent = card
+	screen.Parent = player.PlayerGui
+	ItemView.paintVariant(label, "%ITEM%", "gold")
+	task.wait(0.2)
+	local mark = label:FindFirstChild("VariantMark") :: Frame?
+	local textLeft = label.AbsolutePosition.X + (label.AbsoluteSize.X - label.TextBounds.X) / 2
+	local goldLine = if mark == nil
+		then "gold: no mark"
+		else string.format(
+			"gold: mark=%s gradient=%s markRight=%.1f textLeft=%.1f markLeft=%.1f cardLeft=%.1f",
+			tostring(mark:FindFirstChildOfClass("UIGradient") ~= nil),
+			tostring(label:FindFirstChild("VariantGradient") ~= nil),
+			mark.AbsolutePosition.X + mark.AbsoluteSize.X,
+			textLeft,
+			mark.AbsolutePosition.X,
+			card.AbsolutePosition.X
+		)
+	ItemView.paintVariant(label, "%ITEM%", "normal")
+	local normalLine = string.format(
+		"normal: mark=%s gradient=%s",
+		tostring(label:FindFirstChild("VariantMark") ~= nil),
+		tostring(label:FindFirstChild("VariantGradient") ~= nil)
+	)
+	screen:Destroy()
+	return goldLine .. "\n" .. normalLine
 end
 
 return "unknown step " .. STEP

@@ -19,6 +19,15 @@ function ItemView.def(itemId: string)
 	return items[itemId]
 end
 
+-- The item's name alone: a painted label (paintVariant) shows the variant
+-- by its colour and mark, not by words (owner, 2026-11-19).
+function ItemView.name(itemId: string): string
+	local def = items[itemId]
+	return if def then def.name else itemId
+end
+
+-- The name with the variant in words, for plain text where nothing is
+-- painted: toasts, chat, the forge's, chest's and merge's lines.
 function ItemView.title(itemId: string, variant: string): string
 	local def = items[itemId]
 	local name = if def then def.name else itemId
@@ -77,7 +86,77 @@ end
 -- (RainbowCosmetics, Tags.RAINBOW); a normal copy in `normalColor` (the
 -- label's usual colour, Theme.text by default). Safe on a reused label: it
 -- undoes the last call's look first.
+--
+-- A golden or rainbow copy also gets its mark in place of the words
+-- (owner, 2026-11-19; stage 4 plan, V2): a round of MARK_SIZE, gold
+-- gradient or turning hues, a child of the label just before its text --
+-- over the rarity stripe of a left-aligned row, beside the text of a
+-- centred one (following its TextBounds). The label's text and size stay
+-- those of a normal copy, so its font is the same; a secret item's gold
+-- and rainbow copies, both rainbow-named, differ by the mark.
 local GRADIENT = "VariantGradient"
+local MARK = "VariantMark"
+local MARK_SIZE = 20
+-- From the mark's centre to the text's start.
+local MARK_GAP = 14
+-- Centred labels that already follow their TextBounds: one watcher each,
+-- for the label's life (it moves whatever mark the label has then).
+local markFollow: { [TextLabel]: boolean } = {}
+
+local function placeMark(label: TextLabel, mark: Frame)
+	if label.TextXAlignment == Enum.TextXAlignment.Left then
+		mark.Position = UDim2.new(0, -MARK_GAP, 0.5, 0)
+	else
+		mark.Position = UDim2.new(0.5, -label.TextBounds.X / 2 - MARK_GAP, 0.5, 0)
+	end
+end
+
+local function setMark(label: TextLabel, variant: string)
+	local old = label:FindFirstChild(MARK)
+	if old ~= nil then
+		old:Destroy()
+	end
+	if variant ~= "gold" and variant ~= "rainbow" then
+		return
+	end
+	local mark = Instance.new("Frame")
+	mark.Name = MARK
+	mark.AnchorPoint = Vector2.new(0.5, 0.5)
+	mark.Size = UDim2.fromOffset(MARK_SIZE, MARK_SIZE)
+	mark.BorderSizePixel = 0
+	mark.BackgroundColor3 = Theme.white
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = mark
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Theme.track
+	stroke.Parent = mark
+	if variant == "gold" then
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = Theme.goldGradient
+		gradient.Rotation = 90
+		gradient.Parent = mark
+	else
+		mark:AddTag(Tags.RAINBOW)
+	end
+	placeMark(label, mark)
+	mark.Parent = label
+	if label.TextXAlignment ~= Enum.TextXAlignment.Left and not markFollow[label] then
+		markFollow[label] = true
+		local follow = label:GetPropertyChangedSignal("TextBounds"):Connect(function()
+			local current = label:FindFirstChild(MARK)
+			if current ~= nil then
+				placeMark(label, current :: Frame)
+			end
+		end)
+		label.Destroying:Once(function()
+			follow:Disconnect()
+			markFollow[label] = nil
+		end)
+	end
+end
+
 function ItemView.paintVariant(label: TextLabel, itemId: string, variant: string, normalColor: Color3?)
 	local old = label:FindFirstChild(GRADIENT)
 	if old ~= nil then
@@ -97,6 +176,7 @@ function ItemView.paintVariant(label: TextLabel, itemId: string, variant: string
 	else
 		label.TextColor3 = normalColor or Theme.text
 	end
+	setMark(label, variant)
 end
 
 return ItemView

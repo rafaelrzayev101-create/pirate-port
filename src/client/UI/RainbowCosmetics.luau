@@ -1,6 +1,7 @@
 -- The book's rainbow cosmetics (stage 3 plan, commit J): every part or
 -- text the server tags "RainbowCosmetic" -- the master's rainbow
--- figurehead, the secret title over a head -- turns round the hues here,
+-- figurehead, the secret title over a head -- and the rainbow names and
+-- marks of the interface (ItemView.paintVariant) turn round the hues here,
 -- as a rainbow pet does (Theme.rainbowAt). Each client colours its own
 -- copy; the server keeps the base colour.
 
@@ -26,6 +27,8 @@ function RainbowCosmetics.init()
 				instance.Color = color
 			elseif instance:IsA("TextLabel") then
 				instance.TextColor3 = color
+			elseif instance:IsA("GuiObject") then
+				instance.BackgroundColor3 = color
 			end
 		end
 	end)
