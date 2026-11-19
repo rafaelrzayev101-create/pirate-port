@@ -58,6 +58,9 @@ Style.palette = {
 	stone = "#E8DCC4",
 	sand = "#F0D9A0",
 	grass = "#7DB855",
+	-- Mine: Terrain's Ground (grass without blades under the plots and in
+	-- the 4-stud grid's gaps round them) in the grass's green.
+	ground = "#7DB855",
 }
 
 Style.accents = {

@@ -58,6 +58,7 @@ function LightingService.init()
 	terrain.WaterWaveSpeed = water.waterWaveSpeed
 	terrain:SetMaterialColor(Enum.Material.Sand, color(Style.palette.sand))
 	terrain:SetMaterialColor(Enum.Material.Grass, color(Style.palette.grass))
+	terrain:SetMaterialColor(Enum.Material.Ground, color(Style.palette.ground))
 end
 
 return LightingService

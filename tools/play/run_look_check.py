@@ -10,6 +10,10 @@ profile:
      accent colour of the sheet (the boats and the foam aside);
   4. the foam is there along the shore and its transparency sways within
      the sheet's range;
+  4b. rays down over the port (stage 4 plan, L1b): only the palette's
+     parts and Terrain's Sand, Grass, Ground and Water in the sheet's
+     colours; the land at the plots' height (y 0 +/- 0.5), the yards
+     planks, the sand strip at the foam, Water under the foam;
   5. a gold and a rainbow copy in the hold: the gold name carries the
      gradient, the rainbow one turns, each 14 px or more; the hold is
      captured (the interface only: MCP gives no 3D world here, so the
@@ -77,7 +81,7 @@ def main():
         keys = ["clockTime", "geographicLatitude", "brightness", "sunColor", "shadowColor", "ambient", "outdoorAmbient",
                 "hazeDensity", "hazeOffset", "haze", "hazeGlare", "hazeColor", "hazeDecay", "cloudCover", "cloudDensity",
                 "cloudColor", "waterColor", "waterTransparency", "waterReflectance", "waterWaveSize", "waterWaveSpeed",
-                "sand", "grass"]
+                "sand", "grass", "ground"]
         wrong = [f"{key} {values.get(key)} (sheet {rows.get(key)})" for key in keys
                  if key not in values or not same(values[key], rows[key])]
         checks.check("light, sky, water and terrain as in the sheet", not wrong, "; ".join(wrong) or f"{len(keys)} values")
@@ -92,6 +96,15 @@ def main():
         counts = [line for line in colours if not line.startswith("off ")]
         checks.check("the placeholders in the sheet's palette and accents", not off and counts,
                      "; ".join(off[:5]) or ", ".join(counts))
+
+        # 4b. The ground seen from above.
+        ground = step("ground", ALLOWED=allowed).strip().splitlines()
+        head = ground[0] if ground else ""
+        found = dict(item.split("=", 1) for item in head.removeprefix("counts ").replace(" ", ",").split(",") if "=" in item)
+        issues = ground[1:]
+        checks.check("from above: the palette, the sheet's terrain, the land at the plots' height", head.startswith("counts")
+                     and not issues and int(found.get("sand", 0)) > 0 and int(found.get("foamWater", 0)) > 0
+                     and int(found.get("plots", 0)) > 0, "; ".join(issues[:6]) or head)
 
         # 4. The foam.
         count, low_t, high_t, where = step("foam").strip().split("|", 3)

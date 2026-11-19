@@ -147,20 +147,31 @@ local function sign(name: string, text: string, cframe: CFrame, size: Vector2, p
 	return board
 end
 
+-- Smooth terrain draws a full voxel's edge half a voxel (2 studs) above
+-- the fill: grass filled to y = 0 stood at y = 2 and buried the plots'
+-- plank yards and the buildings (the owner's harbour shots, 2026-11-19;
+-- stage 4 plan, L1b). The land is filled to y = -2, so the voxel y -4..0 is
+-- half full and its surface lies about y = 0, where the plots stand -- as
+-- the sand strip, filled to the same top, always did (lower, the sand would
+-- sink under the first fill's water and the shore would leave the foam).
+local LAND_FILL_TOP = -2
 local function buildTerrain()
 	local terrain = workspace.Terrain
 	local width = PLOT_SPACING * PortBuilder.PLOT_COUNT + 200
 	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 14, 240), Vector3.new(width + 600, 28, 480), Enum.Material.Water)
 	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 34, 240), Vector3.new(width + 600, 12, 480), Enum.Material.Sand)
-	terrain:FillBlock(CFrame.new(0, -7, 3), Vector3.new(width, 10, 6), Enum.Material.Sand)
-	terrain:FillBlock(CFrame.new(0, -6, -55), Vector3.new(width, 12, 110), Enum.Material.Grass)
+	terrain:FillBlock(CFrame.new(0, LAND_FILL_TOP - 5, 3), Vector3.new(width, 10, 6), Enum.Material.Sand)
+	terrain:FillBlock(CFrame.new(0, LAND_FILL_TOP - 6, -55), Vector3.new(width, 12, 110), Enum.Material.Grass)
 end
 
 -- The shore's foam (docs/STYLE.md, water): Terrain water has no foam of
 -- its own, so two thin white strips lie on the water along the sand's
--- edge (z = 6), the outer one fainter. They neither collide nor touch;
--- the client sways their transparency (Tags.FOAM, the Foam* attributes).
-local SHORE_EDGE_Z = 6
+-- edge, the outer one fainter. They neither collide nor touch; the client
+-- sways their transparency (Tags.FOAM, the Foam* attributes). The sand is
+-- filled to z = 6, but smooth terrain runs its edge down a slope to the
+-- water at z = 8 (rays in Play, stage 4 plan, L1b: sand -0.7 at z 6, -1.0
+-- at z 7, water from z 8): the foam starts there, not under the sand.
+local SHORE_EDGE_Z = 8
 local function buildFoam(port: Instance)
 	local folder = Instance.new("Folder")
 	folder.Name = "ShoreFoam"
@@ -190,7 +201,10 @@ end
 
 -- Grass decoration grows blades up through parts that sit just above the
 -- terrain (the plot's plank ground is 0.1 stud higher), so under buildings
--- the grass becomes Ground, which has no blades.
+-- the grass becomes Ground, which has no blades. The region snaps to the
+-- 4-stud grid, so Ground shows in the gaps between yards and round the
+-- town's houses: LightingService paints it the grass's green
+-- (docs/STYLE.md, `ground`).
 local function clearGrassUnder(cframe: CFrame, size: Vector3)
 	local half = size / 2
 	local center = cframe.Position
