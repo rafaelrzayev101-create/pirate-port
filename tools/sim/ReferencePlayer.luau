@@ -14,11 +14,15 @@
 --   (d) run (b) with no voyage events (chests and mutations): the spread's
 --       share from events;
 --   §11 sim 8: "never rebuilds" and "skips the class of sea n" (n = 3-9),
---       each no faster than (b) by the median.
+--       each no faster than (b) by the median. "Never rebuilds" in full
+--       (3000 minutes, 50 trajectories) is tools/sim/RunSlow.luau's
+--       (owner, 2026-11-19); here a smoke version, and the check that
+--       reports/slow.md was made with this config's classes.
 -- k of each class is calibrated on seeds 444 without the bosses of seas
 -- 2-7 (CalibrateReference.luau, commit E); the verdict is on these seeds
 -- (222), with them.
 
+local fs = require("@lune/fs")
 local CostCurve = require("../../src/shared/logic/CostCurve")
 local Ships = require("../../src/shared/logic/Ships")
 local WarehouseCapacity = require("./WarehouseCapacity")
@@ -92,16 +96,24 @@ local CLOSEST_FIT_R = 86
 -- Sea 1 of the first-minutes scenario: gate 2 at 3:01 in
 -- reports/stage2_ftue.md (tools/sim/Ftue.luau); update it with that gate.
 local SCENARIO_SEA1_MINUTES = 181 / 60
--- §11 sim 8 "never rebuilds" stops a trajectory after this much play, on
--- fewer trajectories than the rest: boats buying eggs for thousands of
--- minutes are most of the report's time (commit D), and its margin is huge
--- (sea 5 alone takes it some 20 times the reference's). With the storms in
--- the reference (stage 4 plan, S2b) a boat's trajectory opens four times
--- the eggs and costs 3.5 times as much: 2000 minutes (still past the
--- reference's p90 to gate 10, about 1840) on 30 trajectories, 3000 on 50
--- before.
-local NEVER_REBUILD_CAP_MINUTES = 2000
-local NEVER_REBUILD_TRIALS = 30
+-- §11 sim 8 "never rebuilds" stops a trajectory after this much play:
+-- boats buying eggs for thousands of minutes cost more than the rest of
+-- the report (commit D; with the storms in the reference, S2b, a boat's
+-- trajectory opens four times the eggs). The full check -- 3000 minutes
+-- on 50 trajectories -- is tools/sim/RunSlow.luau, run when k or the
+-- rebuild rules change (owner, 2026-11-19). RunAll keeps a smoke version
+-- (my numbers, stage 4 plan, RS1): its margin is huge -- sea 5 alone takes
+-- the variant some 20 times the reference's -- so 10 trajectories and
+-- 1000 minutes still see seas 3-4, and RunSlow the rest.
+local NEVER_SMOKE_CAP_MINUTES = 1000
+local NEVER_SMOKE_TRIALS = 10
+local NEVER_FULL_CAP_MINUTES = 3000
+local NEVER_FULL_TRIALS = 50
+-- RunSlow's trajectories go to the pool in pieces of this many (trajectory
+-- i is seed REFERENCE_SEED + i in any piece, so the pieces add up to one
+-- run).
+local NEVER_PIECE = 2
+local SLOW_REPORT = "reports/slow.md"
 -- The storms in the reference (owner's answer 24): their share of income,
 -- the mean over seas 3-9, within this band (stage 4 plan, reading 16).
 local STORM_FIRST_SEA = 3
@@ -1280,11 +1292,10 @@ end)
 job("bareBosses", 79, function()
 	return timedRun(options({ bossDamage = false }))
 end)
--- §11 sim 8: never rebuilds, to sea 9 with a cap on play.
-job("never", 352, function()
-	return timedRun(
-		options({ rebuild = "never", maxMinutes = NEVER_REBUILD_CAP_MINUTES, trials = NEVER_REBUILD_TRIALS })
-	)
+-- §11 sim 8: never rebuilds, to sea 9 with a cap on play -- the smoke
+-- version (RunSlow runs it in full).
+job("never", 18, function()
+	return timedRun(options({ rebuild = "never", maxMinutes = NEVER_SMOKE_CAP_MINUTES, trials = NEVER_SMOKE_TRIALS }))
 end)
 local SKIP_COST = { [3] = 3, [4] = 6, [5] = 10, [6] = 24, [7] = 43, [8] = 61, [9] = 93 }
 for seaIndex = 3, LAST_SEA_TO_SIMULATE do
@@ -1332,10 +1343,169 @@ function ReferencePlayer.jobs(): { { module: string, key: string, cost: number }
 	return list
 end
 
+-- A piece of RunSlow's "never rebuilds": trajectories from..to of the
+-- full run, on their own seeds (seed REFERENCE_SEED + i for trajectory i),
+-- `minutes` of play each; only their minutes by sea come back.
+function ReferencePlayer.neverPiece(from: number, to: number, minutes: number?): { trajectories: { any } }
+	local run = timedRun(options({
+		rebuild = "never",
+		maxMinutes = minutes or NEVER_FULL_CAP_MINUTES,
+		seedBase = REFERENCE_SEED + from - 1,
+		trials = to - from + 1,
+	}))
+	local trajectories = {}
+	for _, trajectory in run.trajectories do
+		table.insert(trajectories, { seaMinutes = trajectory.seaMinutes })
+	end
+	return { trajectories = trajectories }
+end
+
 function ReferencePlayer.job(key: string): any
+	local from, to = key:match("^never:(%d+)%-(%d+)$")
+	if from ~= nil then
+		return ReferencePlayer.neverPiece(tonumber(from) :: number, tonumber(to) :: number)
+	end
 	local build = JOBS[key]
 	assert(build ~= nil, `ReferencePlayer: no job {key}`)
 	return build()
+end
+
+-- RunSlow's jobs: run (b) for its medians and the full "never rebuilds"
+-- in pieces (each piece's cost: two of a boat's trajectories).
+function ReferencePlayer.slowJobs(): { { module: string, key: string, cost: number } }
+	local list = { { module = "ReferencePlayer", key = "reference", cost = COSTS.reference } }
+	for from = 1, NEVER_FULL_TRIALS, NEVER_PIECE do
+		local to = math.min(from + NEVER_PIECE - 1, NEVER_FULL_TRIALS)
+		table.insert(list, { module = "ReferencePlayer", key = `never:{from}-{to}`, cost = 30 * (to - from + 1) })
+	end
+	return list
+end
+
+-- What the full check stands on among config's numbers: each class's k,
+-- price and slots, and the cargo of a class sent past its own sea --
+-- reports/slow.md carries it, and RunAll's report compares it with the
+-- config (owner, 2026-11-19: RunSlow when k or the rebuild rules change;
+-- the rules in code -- ReferenceModel's, Shipyard -- it cannot see).
+function ReferencePlayer.rebuildFingerprint(cfg): string
+	local classes = {}
+	for classId, class in cfg.shipClasses do
+		table.insert(classes, { id = classId, class = class })
+	end
+	table.sort(classes, function(a, b)
+		if a.class.seaId ~= b.class.seaId then
+			return a.class.seaId < b.class.seaId
+		end
+		return a.id < b.id
+	end)
+	local parts = {}
+	for _, entry in classes do
+		local slots = {}
+		for slot, count in entry.class.slots do
+			table.insert(slots, `{slot}{count}`)
+		end
+		table.sort(slots)
+		table.insert(
+			parts,
+			-- tostring: Luau's shortest text that reads back to the same
+			-- double, so no change hides in rounding (a 2e10 price + 1).
+			string.format(
+				"%s@%d k=%s price=%s slots=%s",
+				entry.id,
+				entry.class.seaId,
+				tostring(entry.class.cargoFactor),
+				tostring(entry.class.price or 0),
+				table.concat(slots, ",")
+			)
+		)
+	end
+	table.insert(parts, `olderClassFactor={tostring(cfg.economy.olderClassFactor)}`)
+	return table.concat(parts, "; ")
+end
+
+-- reports/slow.md's fingerprint and verdict (nil when a line is missing).
+function ReferencePlayer.readSlowReport(text: string): (string?, boolean?)
+	local fingerprint = text:match("\nFingerprint: `([^`]*)`")
+	local verdict = text:match("\nOverall: %*%*(%u+)%*%*")
+	return fingerprint, if verdict == nil then nil else verdict == "PASS"
+end
+
+-- Whether RunSlow's report is fresh for `cfg`: made with its classes and
+-- passed; the detail says what to do when not.
+function ReferencePlayer.slowFresh(text: string?, cfg): (boolean, string)
+	if text == nil then
+		return false, `no {SLOW_REPORT} -- run \`lune run tools/sim/RunSlow.luau\``
+	end
+	local fingerprint, passed = ReferencePlayer.readSlowReport(text)
+	if fingerprint == nil or passed == nil then
+		return false, `{SLOW_REPORT} has no fingerprint or verdict -- run \`lune run tools/sim/RunSlow.luau\``
+	end
+	if fingerprint ~= ReferencePlayer.rebuildFingerprint(cfg) then
+		return false, "k or the rebuild rules changed since RunSlow -- run `lune run tools/sim/RunSlow.luau`"
+	end
+	if not passed then
+		return false, `{SLOW_REPORT}: FAIL`
+	end
+	return true, `{SLOW_REPORT}: PASS with this config's classes`
+end
+
+-- RunSlow's report: the full "never rebuilds" against run (b), seas 3-9.
+function ReferencePlayer.slowReport(results: { [string]: any }): { markdown: string, passed: boolean }
+	local reference = results.reference
+	local trajectories = {}
+	for from = 1, NEVER_FULL_TRIALS, NEVER_PIECE do
+		local to = math.min(from + NEVER_PIECE - 1, NEVER_FULL_TRIALS)
+		local piece = results[`never:{from}-{to}`]
+		assert(piece ~= nil, `RunSlow: no piece {from}-{to}`)
+		for _, trajectory in piece.trajectories do
+			table.insert(trajectories, trajectory)
+		end
+	end
+	assert(#trajectories == NEVER_FULL_TRIALS, "RunSlow: the pieces don't add up to the run")
+	local lines = {
+		"# Slow check: never rebuilds (SPEC_SYSTEMS §11 sim 8)",
+		"",
+		`Generated {os.date("%Y-%m-%d %H:%M:%S")} by \`lune run tools/sim/RunSlow.luau\`.`,
+		"",
+		string.format(
+			'A player who never rebuilds (the boats of sea 2 only, levels and eggs as the reference) against run (b), seas 3-9: %d trajectories on the report\'s seeds (%d + i), each stopped at %d minutes of play; one that did not open a gate by then counts as "never" there (the padded median). Run when k or the rebuild rules change (owner, 2026-11-19); RunAll checks the fingerprint below against the config and runs a smoke version.',
+			NEVER_FULL_TRIALS,
+			REFERENCE_SEED,
+			NEVER_FULL_CAP_MINUTES
+		),
+		"",
+		"| Sea | Median, min (never rebuilds) | Reached | Median, min (reference) | Not faster | OK |",
+		"| --- | --- | --- | --- | --- | --- |",
+	}
+	local passed = true
+	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
+		local median = ReferenceModel.paddedMedian(trajectories, seaIndex, NEVER_FULL_TRIALS)
+		local reached = 0
+		for _, trajectory in trajectories do
+			reached += if trajectory.seaMinutes[seaIndex] ~= nil then 1 else 0
+		end
+		local base = rowOf(reference, seaIndex).medianMinutes
+		local ok = median >= base
+		passed = passed and ok
+		table.insert(
+			lines,
+			string.format(
+				"| %d | %s | %d of %d | %.1f | %s | %s |",
+				seaIndex,
+				if median == math.huge then "never" else string.format("%.1f", median),
+				reached,
+				NEVER_FULL_TRIALS,
+				base,
+				if ok then "yes" else "no",
+				if ok then "PASS" else "FAIL"
+			)
+		)
+	end
+	table.insert(lines, "")
+	table.insert(lines, `Fingerprint: \`{ReferencePlayer.rebuildFingerprint(config)}\``)
+	table.insert(lines, "")
+	table.insert(lines, `Overall: **{if passed then "PASS" else "FAIL"}**`)
+	table.insert(lines, "")
+	return { markdown = table.concat(lines, "\n"), passed = passed }
 end
 
 -- The section; `results` (by job key) from Parallel.run, the rest built
@@ -1359,8 +1529,12 @@ function ReferencePlayer.run(results: { [string]: any }?)
 		"| --- | --- | --- | --- | --- | --- |",
 	}
 	local sim8Passed = true
-	-- Never rebuilds: to sea 9 with a cap on play; a trajectory that did not
-	-- open a gate in time counts as never there (the padded median).
+	-- Never rebuilds, the smoke version: to sea 9 with a cap on play; a
+	-- trajectory that did not open a gate in time counts as never there (the
+	-- padded median). It and the next row -- reports/slow.md fresh and
+	-- passed -- both hold sim 8 here; the full verdict on seas 3-9 is
+	-- RunSlow's, and its PASS doesn't excuse a smoke FAIL (the rules in code
+	-- are seen only here).
 	local never = got("never")
 	local neverParts, neverOk = {}, true
 	for seaIndex = 3, LAST_SEA_TO_SIMULATE do
@@ -1382,12 +1556,26 @@ function ReferencePlayer.run(results: { [string]: any }?)
 	table.insert(
 		sim8Lines,
 		string.format(
-			'| never rebuilds (%d trajectories, stopped at %d min of play; "never": most did not get there) | 3-9 | %s | (after "vs") | %s | %s |',
-			NEVER_REBUILD_TRIALS,
-			NEVER_REBUILD_CAP_MINUTES,
+			'| never rebuilds, smoke (%d trajectories, stopped at %d min of play; "never": most did not get there; in full -- %d and %d -- reports/slow.md) | 3-9 | %s | (after "vs") | %s | %s |',
+			NEVER_SMOKE_TRIALS,
+			NEVER_SMOKE_CAP_MINUTES,
+			NEVER_FULL_TRIALS,
+			NEVER_FULL_CAP_MINUTES,
 			table.concat(neverParts, "; "),
 			if neverOk then "yes" else "no",
 			if neverOk then "PASS" else "FAIL"
+		)
+	)
+	local slowText = if fs.isFile(SLOW_REPORT) then fs.readFile(SLOW_REPORT) else nil
+	local slowOk, slowDetail = ReferencePlayer.slowFresh(slowText, config)
+	sim8Passed = sim8Passed and slowOk
+	table.insert(
+		sim8Lines,
+		string.format(
+			"| never rebuilds in full (RunSlow, made with this config's k and classes) | 3-9 | %s | | %s | %s |",
+			slowDetail,
+			if slowOk then "yes" else "no",
+			if slowOk then "PASS" else "FAIL"
 		)
 	)
 	for seaIndex = 3, LAST_SEA_TO_SIMULATE do

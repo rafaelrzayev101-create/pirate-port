@@ -16,8 +16,9 @@ DevPackages/
 wally_installed.lock
 
 # Reports (generated) -- stage1.md, stage2_ftue.md, stage2_play.md,
-# stage3_play.md (the Play checks through MCP) and stage4_security.md (the
-# Remotes under garbage) are tracked as proof of the stages' acceptance
+# stage3_play.md (the Play checks through MCP), stage4_security.md (the
+# Remotes under garbage) and slow.md (RunSlow: §11 sim 8 in full, whose
+# fingerprint RunAll checks) are tracked as proof of the stages' acceptance
 # criteria; other auto-generated reports stay ignored.
 /reports/*
 !/reports/.gitkeep
@@ -26,6 +27,7 @@ wally_installed.lock
 !/reports/stage2_play.md
 !/reports/stage3_play.md
 !/reports/stage4_security.md
+!/reports/slow.md
 
 # Screen captures of the Play checks (tools/play, --shots) and the
 # owner's 3D screenshots: looked at, not tracked.

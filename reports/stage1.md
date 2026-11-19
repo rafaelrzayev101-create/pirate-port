@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-18 06:43:07 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-20 00:12:10 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -428,7 +428,8 @@ The config holds the table re-derived on seeds 444 (200 / 480 / 1500 / 4200 / 96
 
 | Variant | Sea | Median, min (variant) | Median, min (reference) | Not faster | OK |
 | --- | --- | --- | --- | --- | --- |
-| never rebuilds (30 trajectories, stopped at 2000 min of play; "never": most did not get there) | 3-9 | 3: 12.1 vs 10.4; 4: 148.1 vs 19.9; 5: 812.9 vs 43.4; 6: never vs 91.7; 7: never vs 179.2; 8: never vs 350.5; 9: never vs 744.5 | (after "vs") | yes | PASS |
+| never rebuilds, smoke (10 trajectories, stopped at 1000 min of play; "never": most did not get there; in full -- 50 and 3000 -- reports/slow.md) | 3-9 | 3: 12.1 vs 10.4; 4: 158.1 vs 19.9; 5: never vs 43.4; 6: never vs 91.7; 7: never vs 179.2; 8: never vs 350.5; 9: never vs 744.5 | (after "vs") | yes | PASS |
+| never rebuilds in full (RunSlow, made with this config's k and classes) | 3-9 | reports/slow.md: PASS with this config's classes | | yes | PASS |
 | skips the sloop (sea 3) | 3 | 12.2 | 10.4 | yes | PASS |
 | skips the brig (sea 4) | 4 | 35.8 | 19.9 | yes | PASS |
 | skips the frigate (sea 5) | 5 | 80.7 | 43.4 | yes | PASS |

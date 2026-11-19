@@ -1991,6 +1991,25 @@ function ReferenceModel.spreadOf(values: { number }): Spread
 	return { median = percentile(sorted, 0.5), p10 = percentile(sorted, 0.1), p90 = percentile(sorted, 0.9) }
 end
 
+-- The median of a sea's minutes over `trials` trajectories, one that never
+-- opened the sea's gate counting as never (math.huge): §11 sim 8's measure,
+-- shared by run and by tools/sim/RunSlow.luau, which gathers its
+-- trajectories from pieces run apart (trajectory i is seed seedBase + i in
+-- any piece).
+function ReferenceModel.paddedMedian(trajectories: { any }, seaIndex: number, trials: number): number
+	local padded = {}
+	for _, trajectory in trajectories do
+		local minutes = trajectory.seaMinutes[seaIndex]
+		if minutes ~= nil then
+			table.insert(padded, minutes)
+		end
+	end
+	for _ = #padded + 1, trials do
+		table.insert(padded, math.huge)
+	end
+	return ReferenceModel.spreadOf(padded).median
+end
+
 -- Over opts.trials independent trajectories: the mean, the median and
 -- p10-p90 of the time to each gate and to sea 7, plus the rebuilds and the
 -- owner's income invariant (the least after/before ratio at any gate).
@@ -2128,10 +2147,6 @@ function ReferenceModel.run(opts: Options): {
 		local n = math.max(sum.reached, 1)
 		local measuredMinutes = sum.minutes / n
 		local spread = ReferenceModel.spreadOf(perSea[seaIndex] or {})
-		local padded = table.clone(perSea[seaIndex] or {})
-		for _ = sum.reached + 1, opts.trials do
-			table.insert(padded, math.huge)
-		end
 		table.insert(rows, {
 			seaIndex = seaIndex,
 			targetMinutes = targetMinutes,
@@ -2152,7 +2167,7 @@ function ReferenceModel.run(opts: Options): {
 				then ReferenceModel.spreadOf(sum.firstRebuild).median
 				else nil,
 			reached = sum.reached,
-			paddedMedianMinutes = ReferenceModel.spreadOf(padded).median,
+			paddedMedianMinutes = ReferenceModel.paddedMedian(trajectories, seaIndex, opts.trials),
 		})
 	end
 
