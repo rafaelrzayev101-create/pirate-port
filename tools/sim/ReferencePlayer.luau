@@ -994,19 +994,26 @@ local function warehouseLines(reference): ({ string }, boolean)
 		"",
 		"A fleet return: the cargo of every ship sailing for one resource, one voyage each, at each departure; a trajectory's largest over the sea. One «Продать всё» a return is enough when it fits the capacity (the owner's check, on every trajectory). The table is two of the largest over 200 trajectories on seeds 444 (tools/sim/WarehouseCapacity.luau); the largest of 200 is a tail value -- the luckiest finds -- and moves with the seed set, while p90 holds (sea 5: p90 4 534 on seeds 444), so on these seeds a sea can hold fewer than two of its largest.",
 		"",
-		"| Sea | Largest return: p10 .. p90 (median) | p99 | Max | Capacity | Max returns it holds | One fits | Two fit | OK |",
-		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+		"In a storm (owner, 2026-11-19; stage 4 plan, W1), for information: the same largest return over the departures in a storm only, and how many trajectories that met a storm in the sea fit it into the capacity. A storm multiplies the chances of the voyage events, not the units: a chest brings coins, an egg, an item or a boost, a mutation turns the same units golden or rainbow. The departures in a storm are a part of all departures, so the storm's largest is never above the largest, and the table -- two of the largest -- holds two of the storm's too (a table of the storm's alone would be lower in sea 2, which few trajectories reach after 10:00: the owner's storm rule comes on top of the two returns of any kind, stage 4 plan, W1); the PASS stays the column «One fits».",
+		"",
+		"| Sea | Largest return: p10 .. p90 (median) | p99 | Max | In a storm: median, p99, max (trajectories) | Capacity | Max returns it holds | One fits | One fits in a storm | Two fit | Two fit in a storm | OK |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	}
 	local passed = tableOk
 	local underTwo = {}
 	for seaIndex = 1, LAST_SEA_TO_SIMULATE do
 		local values = WarehouseCapacity.largest(reference, seaIndex)
 		local most = values[#values] or 0
+		local storm = WarehouseCapacity.largest(reference, seaIndex, "stormFleetReturn")
 		local capacity = Ships.capacity(seaIndex, config)
-		local one, two = 0, 0
+		local one, two, oneStorm, twoStorm = 0, 0, 0, 0
 		for _, value in values do
 			one += if value <= capacity then 1 else 0
 			two += if 2 * value <= capacity then 1 else 0
+		end
+		for _, value in storm do
+			oneStorm += if value <= capacity then 1 else 0
+			twoStorm += if 2 * value <= capacity then 1 else 0
 		end
 		local ok = one == #values
 		passed = passed and ok
@@ -1016,19 +1023,30 @@ local function warehouseLines(reference): ({ string }, boolean)
 		table.insert(
 			lines,
 			string.format(
-				"| %d | %d .. %d (%d) | %d | %d | %d | %.2f | %d of %d | %d of %d | %s |",
+				"| %d | %d .. %d (%d) | %d | %d | %s | %d | %.2f | %d of %d | %s | %d of %d | %s | %s |",
 				seaIndex,
 				WarehouseCapacity.percentile(values, 0.1),
 				WarehouseCapacity.percentile(values, 0.9),
 				WarehouseCapacity.percentile(values, 0.5),
 				WarehouseCapacity.percentile(values, 0.99),
 				most,
+				if #storm == 0
+					then "-"
+					else string.format(
+						"%d, %d, %d (%d)",
+						WarehouseCapacity.percentile(storm, 0.5),
+						WarehouseCapacity.percentile(storm, 0.99),
+						storm[#storm],
+						#storm
+					),
 				capacity,
 				if most > 0 then capacity / most else 0,
 				one,
 				#values,
+				if #storm == 0 then "-" else string.format("%d of %d", oneStorm, #storm),
 				two,
 				#values,
+				if #storm == 0 then "-" else string.format("%d of %d", twoStorm, #storm),
 				if ok then "PASS" else "FAIL"
 			)
 		)

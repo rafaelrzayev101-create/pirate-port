@@ -49,4 +49,49 @@ t:test("the table: two of the largest, never under 200 nor under the sea before,
 	Testkit.expectEqual(WarehouseCapacity.percentile({}, 0.5), 0)
 end)
 
+-- The owner's storm return (2026-11-19; stage 4 plan, W1) on a real short
+-- run: the departures in a storm are a part of all departures, so a
+-- trajectory's largest return in a storm is never above its largest, and
+-- the table -- two of the largest -- holds two of the storm's.
+t:test("a real run: the largest return in a storm never above the largest, and storms do come", function()
+	local CostCurve = require("../src/shared/logic/CostCurve")
+	local ReferenceModel = require("../tools/sim/ReferenceModel")
+	local run = ReferenceModel.run({
+		costFn = function(level, sea)
+			return CostCurve.upgradePrice(level, sea, config.costCurve)
+		end,
+		resetLevelsPerSea = true,
+		canPurchase = true,
+		seedBase = WarehouseCapacity.SEED,
+		trials = 3,
+		lastSea = 4,
+		cfg = config,
+	})
+	local stormed = 0
+	for index, trajectory in run.trajectories do
+		for seaIndex, value in trajectory.stormFleetReturn do
+			stormed += 1
+			Testkit.expectTrue(
+				value <= trajectory.fleetReturn[seaIndex],
+				`trajectory {index}, sea {seaIndex}: {value} in a storm over {trajectory.fleetReturn[seaIndex]}`
+			)
+		end
+	end
+	Testkit.expectTrue(stormed > 0, "some departure in a storm")
+	-- The storm filter itself: no storm before 10:00 (sea 1), and somewhere
+	-- the storm's largest is strictly below the largest (seeds 444: the third
+	-- trajectory's sea 4).
+	local below = false
+	for index, trajectory in run.trajectories do
+		Testkit.expectEqual(trajectory.stormFleetReturn[1], nil, `trajectory {index}: a storm in sea 1`)
+		for seaIndex, value in trajectory.stormFleetReturn do
+			below = below or value < trajectory.fleetReturn[seaIndex]
+		end
+	end
+	Testkit.expectTrue(below, "some storm return below its sea's largest")
+	local storm = WarehouseCapacity.largest(run, 3, "stormFleetReturn")
+	local all = WarehouseCapacity.largest(run, 3)
+	Testkit.expectTrue(#storm == 0 or storm[#storm] <= all[#all], "the storm's largest of sea 3 within the largest")
+end)
+
 return t

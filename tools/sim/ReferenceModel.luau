@@ -665,6 +665,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		-- resource while the sea is the furthest -- the cargo of every ship
 		-- sailing for it, one voyage each, at each departure.
 		fleetReturn = {},
+		-- The same, over the departures in a storm only (events x the
+		-- storm's eventMult; stage 4 plan, W1).
+		stormFleetReturn = {},
 		-- The most shop eggs bought at one instant, with its sea and minute.
 		eggBurst = { count = 0, sea = 0, minute = 0 },
 		-- The first gold -> rainbow merge (stage 3 part 5, reading 2): the
@@ -1030,6 +1033,9 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		end
 		local m = data.seaUnlocked
 		result.fleetReturn[m] = math.max(result.fleetReturn[m] or 0, round)
+		if eventMult > 1 then
+			result.stormFleetReturn[m] = math.max(result.stormFleetReturn[m] or 0, round)
+		end
 	end
 
 	-- As Warehouse.saleMultiplier: the bigger of the coins boost and the
@@ -2056,6 +2062,7 @@ function ReferenceModel.run(opts: Options): {
 			bossOpenBeforeGate = result.bossOpenBeforeGate,
 			bossEggs = result.bossEggs,
 			fleetReturn = result.fleetReturn,
+			stormFleetReturn = result.stormFleetReturn,
 			eggBurst = result.eggBurst,
 			firstRainbowSea = result.firstRainbowSea,
 			firstRainbowMinute = result.firstRainbowMinute,

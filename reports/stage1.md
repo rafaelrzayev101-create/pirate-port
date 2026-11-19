@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-20 00:12:10 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-20 01:31:45 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -409,17 +409,19 @@ The book's rewards (commit H) in the income of the sea they arrive in: the traje
 
 A fleet return: the cargo of every ship sailing for one resource, one voyage each, at each departure; a trajectory's largest over the sea. One «Продать всё» a return is enough when it fits the capacity (the owner's check, on every trajectory). The table is two of the largest over 200 trajectories on seeds 444 (tools/sim/WarehouseCapacity.luau); the largest of 200 is a tail value -- the luckiest finds -- and moves with the seed set, while p90 holds (sea 5: p90 4 534 on seeds 444), so on these seeds a sea can hold fewer than two of its largest.
 
-| Sea | Largest return: p10 .. p90 (median) | p99 | Max | Capacity | Max returns it holds | One fits | Two fit | OK |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 28 .. 28 (28) | 28 | 28 | 200 | 7.14 | 200 of 200 | 200 of 200 | PASS |
-| 2 | 152 .. 171 (152) | 196 | 265 | 480 | 1.81 | 200 of 200 | 199 of 200 | PASS |
-| 3 | 396 .. 472 (423) | 612 | 706 | 1500 | 2.12 | 200 of 200 | 200 of 200 | PASS |
-| 4 | 1129 .. 1416 (1247) | 1977 | 2105 | 4200 | 2.00 | 200 of 200 | 199 of 200 | PASS |
-| 5 | 2661 .. 3413 (2928) | 4689 | 7412 | 9600 | 1.30 | 200 of 200 | 198 of 200 | PASS |
-| 6 | 6853 .. 10343 (7771) | 17864 | 19431 | 40000 | 2.06 | 200 of 200 | 200 of 200 | PASS |
-| 7 | 16000 .. 25530 (19122) | 43193 | 47109 | 91000 | 1.93 | 200 of 200 | 198 of 200 | PASS |
-| 8 | 12357 .. 23281 (18335) | 43193 | 45768 | 91000 | 1.99 | 200 of 200 | 199 of 200 | PASS |
-| 9 | 9968 .. 15546 (12291) | 26383 | 30424 | 92000 | 3.02 | 200 of 200 | 200 of 200 | PASS |
+In a storm (owner, 2026-11-19; stage 4 plan, W1), for information: the same largest return over the departures in a storm only, and how many trajectories that met a storm in the sea fit it into the capacity. A storm multiplies the chances of the voyage events, not the units: a chest brings coins, an egg, an item or a boost, a mutation turns the same units golden or rainbow. The departures in a storm are a part of all departures, so the storm's largest is never above the largest, and the table -- two of the largest -- holds two of the storm's too (a table of the storm's alone would be lower in sea 2, which few trajectories reach after 10:00: the owner's storm rule comes on top of the two returns of any kind, stage 4 plan, W1); the PASS stays the column «One fits».
+
+| Sea | Largest return: p10 .. p90 (median) | p99 | Max | In a storm: median, p99, max (trajectories) | Capacity | Max returns it holds | One fits | One fits in a storm | Two fit | Two fit in a storm | OK |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 28 .. 28 (28) | 28 | 28 | - | 200 | 7.14 | 200 of 200 | - | 200 of 200 | - | PASS |
+| 2 | 152 .. 171 (152) | 196 | 265 | 157, 166, 166 (4) | 480 | 1.81 | 200 of 200 | 4 of 4 | 199 of 200 | 4 of 4 | PASS |
+| 3 | 396 .. 472 (423) | 612 | 706 | 418, 612, 706 (153) | 1500 | 2.12 | 200 of 200 | 153 of 153 | 200 of 200 | 153 of 153 | PASS |
+| 4 | 1129 .. 1416 (1247) | 1977 | 2105 | 1215, 1977, 1986 (196) | 4200 | 2.00 | 200 of 200 | 196 of 196 | 199 of 200 | 196 of 196 | PASS |
+| 5 | 2661 .. 3413 (2928) | 4689 | 7412 | 2884, 4820, 7412 (198) | 9600 | 1.30 | 200 of 200 | 198 of 198 | 198 of 200 | 196 of 198 | PASS |
+| 6 | 6853 .. 10343 (7771) | 17864 | 19431 | 7582, 18592, 19431 (199) | 40000 | 2.06 | 200 of 200 | 199 of 199 | 200 of 200 | 199 of 199 | PASS |
+| 7 | 16000 .. 25530 (19122) | 43193 | 47109 | 18462, 45768, 47109 (199) | 91000 | 1.93 | 200 of 200 | 199 of 199 | 198 of 200 | 197 of 199 | PASS |
+| 8 | 12357 .. 23281 (18335) | 43193 | 45768 | 12911, 39126, 41333 (200) | 91000 | 1.99 | 200 of 200 | 200 of 200 | 199 of 200 | 200 of 200 | PASS |
+| 9 | 9968 .. 15546 (12291) | 26383 | 30424 | 11683, 26077, 27676 (200) | 92000 | 3.02 | 200 of 200 | 200 of 200 | 200 of 200 | 200 of 200 | PASS |
 
 Fewer than two of a trajectory's largest fit: sea 2 (1 of 200), sea 4 (1 of 200), sea 5 (2 of 200), sea 7 (2 of 200), sea 8 (1 of 200) -- one always fits.
 The config holds the table re-derived on seeds 444 (200 / 480 / 1500 / 4200 / 9600 / 40000 / 91000 / 91000 / 92000 / 92000): PASS.

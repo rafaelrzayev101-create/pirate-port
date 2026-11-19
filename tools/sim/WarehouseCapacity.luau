@@ -29,11 +29,14 @@ function WarehouseCapacity.roundUp2(x: number): number
 	return math.ceil(x / step - 1e-9) * step
 end
 
--- Each trajectory's largest fleet return in the sea, sorted.
-function WarehouseCapacity.largest(run, seaIndex: number): { number }
+-- Each trajectory's largest fleet return in the sea, sorted; `field`
+-- "stormFleetReturn" takes the departures in a storm only (owner,
+-- 2026-11-19; stage 4 plan, W1) -- a part of all departures, so never more
+-- than the largest over all, and the table stays two of those.
+function WarehouseCapacity.largest(run, seaIndex: number, field: string?): { number }
 	local values = {}
 	for _, trajectory in run.trajectories do
-		local value = trajectory.fleetReturn[seaIndex]
+		local value = (trajectory :: any)[field or "fleetReturn"][seaIndex]
 		if value ~= nil then
 			table.insert(values, value)
 		end
