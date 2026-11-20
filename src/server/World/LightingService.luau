@@ -2,7 +2,8 @@
 -- plan, part 10, L1): one fixed morning -- ClockTime is set here once and
 -- nothing else changes it -- a warm white sun, cold blue-violet shadows, a
 -- light haze at the horizon, clouds, turquoise water, and the terrain's
--- sand and grass in the sheet's palette. The shore's foam is PortBuilder's
+-- sand and grass -- in colours that show the sheet's on the snapshot
+-- (Style.calibration; owner's answer 32). The shore's foam is PortBuilder's
 -- (it knows where the shore is). Runs once at the server's start, before
 -- the port is built.
 
@@ -34,6 +35,17 @@ function LightingService.init()
 	Lighting.ColorShift_Bottom = color(light.shadowColor)
 	Lighting.Ambient = color(light.ambient)
 	Lighting.OutdoorAmbient = color(light.outdoorAmbient)
+	Lighting.EnvironmentDiffuseScale = light.environmentDiffuseScale
+	Lighting.EnvironmentSpecularScale = light.environmentSpecularScale
+	Lighting.ExposureCompensation = light.exposureCompensation
+	-- The place template's post effects are off (stage 4 plan, L2): Bloom
+	-- whitens the bright under a strong sun, sun rays and depth of field
+	-- aren't the sheet's. The snapshot then shows the sheet's colours.
+	for _, effect in Lighting:GetChildren() do
+		if effect:IsA("PostEffect") then
+			effect.Enabled = false
+		end
+	end
 
 	local sky = Style.sky
 	local atmosphere = child(Lighting, "Atmosphere") :: Atmosphere
@@ -44,21 +56,26 @@ function LightingService.init()
 	atmosphere.Color = color(sky.hazeColor)
 	atmosphere.Decay = color(sky.hazeDecay)
 
+	local skybox = child(Lighting, "Sky") :: Sky
+	skybox.SunAngularSize = sky.sunAngularSize
+
 	local terrain = workspace.Terrain
 	local clouds = child(terrain, "Clouds") :: Clouds
 	clouds.Cover = sky.cloudCover
 	clouds.Density = sky.cloudDensity
 	clouds.Color = color(sky.cloudColor)
 
-	local water = Style.water
-	terrain.WaterColor = color(water.waterColor)
+	-- The engine's colours that show the sheet's on the snapshot (owner's
+	-- answer 32; Style.calibration).
+	local water, engine = Style.water, Style.calibration
+	terrain.WaterColor = color(engine.engineWater)
 	terrain.WaterTransparency = water.waterTransparency
 	terrain.WaterReflectance = water.waterReflectance
 	terrain.WaterWaveSize = water.waterWaveSize
 	terrain.WaterWaveSpeed = water.waterWaveSpeed
-	terrain:SetMaterialColor(Enum.Material.Sand, color(Style.palette.sand))
-	terrain:SetMaterialColor(Enum.Material.Grass, color(Style.palette.grass))
-	terrain:SetMaterialColor(Enum.Material.Ground, color(Style.palette.ground))
+	terrain:SetMaterialColor(Enum.Material.Sand, color(engine.engineSand))
+	terrain:SetMaterialColor(Enum.Material.Grass, color(engine.engineGrass))
+	terrain:SetMaterialColor(Enum.Material.Ground, color(engine.engineGrass))
 end
 
 return LightingService

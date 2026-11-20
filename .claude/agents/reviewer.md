@@ -176,6 +176,11 @@ tools/typecheck.sh
       текст не мельче примерно 14 px, ничего не обрезано и не наложено,
       угол кнопки прыжка свободен.
     - Стиль совпадает с листом стиля `docs/STYLE.md` (с 2026-11-18).
+    - Коммит, меняющий `src/server/World/Style.luau` (свет, небо, вода,
+      палитра, калибровка), несёт новый `reports/look_palette.md` от
+      `python3 tools/build/palette.py <метка>` без `--set`: три прогона,
+      пять цветов в ±10%, итог PASS (ответ владельца 32, план этапа 4, L2);
+      `tests/style.spec.luau` сверяет числа отчёта со `Style`.
     - **Снимки builder-а** (слово владельца 2026-11-20; план этапа 4,
       часть 12): три камеры (`play-shots/build-<метка>-harbour|plot|water.jpg`)
       против референсов `docs/refs/harbour-*.jpeg` и `STYLE.md`:

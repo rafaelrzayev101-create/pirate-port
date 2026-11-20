@@ -164,14 +164,20 @@ def main():
         low, high = rows["sunElevation"]
         elevation = float(values.get("sunElevation", "nan"))
         checks.check("the sun over the horizon", low <= elevation <= high, f"{elevation:.1f} degrees ({low:.0f}-{high:.0f})")
+        # The engine's water and terrain colours are the calibration's
+        # (owner's answer 32; stage 4 plan, L2): the sheet's are the targets
+        # on the snapshot (tools/build/palette.py).
+        engine = {"waterColor": "engineWater", "sand": "engineSand", "grass": "engineGrass", "ground": "engineGrass"}
         keys = ["clockTime", "geographicLatitude", "brightness", "sunColor", "shadowColor", "ambient", "outdoorAmbient",
+                "environmentDiffuseScale", "environmentSpecularScale", "exposureCompensation",
                 "hazeDensity", "hazeOffset", "haze", "hazeGlare", "hazeColor", "hazeDecay", "cloudCover", "cloudDensity",
-                "cloudColor", "waterColor", "waterTransparency", "waterReflectance", "waterWaveSize", "waterWaveSpeed",
-                "sand", "grass", "ground"]
-        wrong = [f"{key} {values.get(key)} (sheet {rows.get(key)})" for key in keys
-                 if key not in values or not same(values[key], rows[key])]
+                "cloudColor", "sunAngularSize", "waterColor", "waterTransparency", "waterReflectance", "waterWaveSize",
+                "waterWaveSpeed", "sand", "grass", "ground"]
+        wrong = [f"{key} {values.get(key)} (sheet {rows.get(engine.get(key, key))})" for key in keys
+                 if key not in values or not same(values[key], rows[engine.get(key, key)])]
         checks.check("light, sky, water and terrain as in the sheet", not wrong, "; ".join(wrong) or f"{len(keys)} values")
-        checks.info("Lighting's children", values.get("children", "?"))
+        checks.check("the place's post effects off, a Sky", values.get("effectsOn") == "none" and "Sky" in values.get("children", ""),
+                     f"on: {values.get('effectsOn')}; children: {values.get('children', '?')}")
 
         # 3. The palette.
         palette = ["roof", "darkWood", "plank", "stone", "sand", "grass", "iron", "belt", "roller", "ember", "awning",

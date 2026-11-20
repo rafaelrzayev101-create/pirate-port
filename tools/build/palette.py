@@ -14,11 +14,19 @@ through src/server/World/Style.luau.
   accent colour of the sheet.
 Only nodes whose four neighbours are of the same class count (no edges).
 
+The guard (owner's answer 32; stage 4 plan, L2): without --set it first
+checks that the live light, sky, water and terrain colours in Play equal
+Style.luau (post effects off), then makes three runs, and if every run
+passes writes reports/look_palette.md with Style's numbers --
+tests/style.spec.luau fails when Style changes without a new run.
+
 usage: python3 tools/build/palette.py <label> [--cameras ...] [--method ...] [--set Lighting.OutdoorAmbient=#7A82B8 ...]
 
 --set: values set on the server for this run only (Lighting.<prop>,
-Terrain.<prop>; colours as #RRGGBB, numbers as numbers) -- for tuning.
-Exit 1 if a check fails, 2 on a white frame."""
+Lighting.<child>.<prop>, Terrain.<prop>, Material.<Terrain material> for
+its colour; colours as #RRGGBB, true / false,
+numbers as numbers) -- for tuning.
+Exit 1 if a check fails or the live look is not Style's, 2 on a white frame."""
 import os
 import random
 import re
@@ -32,6 +40,9 @@ from mcp_session import Checks, Session, WhiteFrame, positional  # noqa: E402
 import shots  # noqa: E402
 
 TOLERANCE = 0.10
+RUNS = 3
+REPORT = os.path.join(ROOT, "reports", "look_palette.md")
+SECTIONS = ("light", "sky", "water", "palette", "accents", "calibration")
 COLD = 1.15
 SHARE = 0.15
 MIN_NODES = 30
@@ -98,8 +109,16 @@ def apply_settings(s, settings):
     for item in settings:
         key, value = item.split("=", 1)
         owner, prop = key.split(".", 1)
+        if owner == "Material":
+            lines.append(f'workspace.Terrain:SetMaterialColor(Enum.Material.{prop}, Color3.fromHex("{value}"))')
+            continue
         target = {"Lighting": 'game:GetService("Lighting")', "Terrain": "workspace.Terrain"}[owner]
-        literal = f'Color3.fromHex("{value}")' if value.startswith("#") else str(float(value))
+        if value.startswith("#"):
+            literal = f'Color3.fromHex("{value}")'
+        elif value in ("true", "false"):
+            literal = value
+        else:
+            literal = str(float(value))
         lines.append(f"{target}.{prop} = {literal}")
     if lines:
         s.server("\n".join(lines) + "\nreturn 'set'")
@@ -142,6 +161,8 @@ def measure(s, label, settings=()):
     from PIL import Image
     tables = style()
     sheet_parts = [tables["palette"]["plank"], tables["palette"]["roof"]]
+    # --set goes to the server, which is there in Play only.
+    s.ensure_play(settle=8)
     apply_settings(s, settings)
     taken = shots.take(s, label)
     classes, models = {}, {}
@@ -200,22 +221,152 @@ def check(classes, models, checks):
         checks.check(f"model {slot}: dominant colours", not bad, ", ".join(parts))
 
 
+# The live look on the client: Style key -> value as Style writes it.
+LIVE = r'''
+local Lighting = game:GetService("Lighting")
+local terrain = workspace.Terrain
+local out = {}
+local function put(key, value)
+	if typeof(value) == "Color3" then
+		value = "#" .. value:ToHex():upper()
+	end
+	table.insert(out, key .. "=" .. tostring(value))
+end
+put("light.clockTime", Lighting.ClockTime)
+put("light.geographicLatitude", Lighting.GeographicLatitude)
+put("light.sunColor", Lighting.ColorShift_Top)
+put("light.ambient", Lighting.Ambient)
+put("light.outdoorAmbient", Lighting.OutdoorAmbient)
+put("light.shadowColor", Lighting.ColorShift_Bottom)
+put("light.environmentDiffuseScale", Lighting.EnvironmentDiffuseScale)
+put("light.environmentSpecularScale", Lighting.EnvironmentSpecularScale)
+put("light.brightness", Lighting.Brightness)
+put("light.exposureCompensation", Lighting.ExposureCompensation)
+local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+if atmosphere then
+	put("sky.hazeDensity", atmosphere.Density)
+	put("sky.hazeOffset", atmosphere.Offset)
+	put("sky.haze", atmosphere.Haze)
+	put("sky.hazeGlare", atmosphere.Glare)
+	put("sky.hazeColor", atmosphere.Color)
+	put("sky.hazeDecay", atmosphere.Decay)
+end
+local clouds = terrain:FindFirstChildOfClass("Clouds")
+if clouds then
+	put("sky.cloudCover", clouds.Cover)
+	put("sky.cloudDensity", clouds.Density)
+	put("sky.cloudColor", clouds.Color)
+end
+local sky = Lighting:FindFirstChildOfClass("Sky")
+if sky then
+	put("sky.sunAngularSize", sky.SunAngularSize)
+end
+put("water.waterTransparency", terrain.WaterTransparency)
+put("water.waterReflectance", terrain.WaterReflectance)
+put("water.waterWaveSize", terrain.WaterWaveSize)
+put("water.waterWaveSpeed", terrain.WaterWaveSpeed)
+put("calibration.engineWater", terrain.WaterColor)
+put("calibration.engineSand", terrain:GetMaterialColor(Enum.Material.Sand))
+put("calibration.engineGrass", terrain:GetMaterialColor(Enum.Material.Grass))
+put("ground", terrain:GetMaterialColor(Enum.Material.Ground))
+local on = {}
+for _, effect in Lighting:GetChildren() do
+	if effect:IsA("PostEffect") and effect.Enabled then
+		table.insert(on, effect.ClassName)
+	end
+end
+put("effectsOn", if #on == 0 then "none" else table.concat(on, ","))
+return table.concat(out, "\n")
+'''
+
+
+def live_mismatches(s):
+    """What of the live look in Play differs from Style.luau."""
+    tables = style()
+    live = dict(line.split("=", 1) for line in s.client(LIVE).strip().splitlines() if "=" in line)
+    wrong = []
+    for name, got in live.items():
+        if name == "effectsOn":
+            if got != "none":
+                wrong.append(f"post effects on: {got}")
+            continue
+        if name == "ground":
+            name, want = "calibration.engineGrass (Ground)", tables["calibration"]["engineGrass"]
+        else:
+            section, key = name.split(".", 1)
+            want = tables.get(section, {}).get(key)
+        if want is None:
+            wrong.append(f"{name}: not in Style")
+        elif want.startswith("#"):
+            if got.upper() != want.upper():
+                wrong.append(f"{name} {got} (Style {want})")
+        elif abs(float(got) - float(want)) > 1e-3 * max(1, abs(float(want))):
+            wrong.append(f"{name} {got} (Style {want})")
+    return wrong
+
+
+def write_report(label, results):
+    """reports/look_palette.md: every run's table and Style's numbers."""
+    tables = style()
+    lines = [
+        "# The sheet's colours on the snapshot",
+        "",
+        f"`python3 tools/build/palette.py {label}` (stage 4 plan, L2; owner's answer 32): {len(results)} runs of the three cameras of tools/build/cameras.json in Play, the live look equal to Style.luau. Each lit colour within {round(TOLERANCE * 100)}% of the sheet in every channel, shadows colder than the sun.",
+        "",
+    ]
+    for tag, checks in results:
+        lines += [f"## {tag}", "", "| Check | Detail | OK |", "| --- | --- | --- |"] + checks.rows + [""]
+    lines += [
+        "Result: PASS",
+        "",
+        "## The numbers it passed with (Style.luau; tests/style.spec.luau checks them)",
+        "",
+    ]
+    for section in SECTIONS:
+        for key, value in tables.get(section, {}).items():
+            lines.append(f"- `{section}.{key}` = {value}")
+    with open(REPORT, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return REPORT
+
+
 def main():
     label = positional(1)
     assert label and not label.startswith("--"), __doc__
     settings = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--set"]
-    checks = Checks()
+    runs = 1 if settings else RUNS
+    results = []
     with Session(on_exit="leave") as s:
         s.wait_studio(30)
         try:
-            classes, models, paths = measure(s, label, settings)
+            if not settings:
+                s.ensure_play(settle=8)
+                wrong = live_mismatches(s)
+                if wrong:
+                    print("the live look is not Style.luau's (Rojo synced? the server restarted?): " + "; ".join(wrong))
+                    sys.exit(1)
+            for run in range(runs):
+                tag = label if runs == 1 else f"{label}-{run + 1}"
+                classes, models, paths = measure(s, tag, settings)
+                checks = Checks()
+                for path in paths:
+                    checks.info("capture", path)
+                check(classes, models, checks)
+                results.append((tag, checks))
         except WhiteFrame as error:
             print(error)
             sys.exit(2)
-    for path in paths:
-        checks.info("capture", path)
-    check(classes, models, checks)
-    checks.report()
+    for tag, checks in results:
+        print(f"### {tag}")
+        checks.report(exit_on_fail=False)
+    failed = sum(1 for _, checks in results if checks.failures)
+    if failed:
+        print(f"FAIL: {failed} of {len(results)} runs")
+        sys.exit(1)
+    if settings:
+        print("PASS (with --set: no report)")
+    else:
+        print(f"PASS, {len(results)} of {len(results)} runs: {write_report(label, results)}")
 
 
 if __name__ == "__main__":

@@ -51,6 +51,20 @@ if STEP == "light" then
 	put("shadowColor", hex(Lighting.ColorShift_Bottom))
 	put("ambient", hex(Lighting.Ambient))
 	put("outdoorAmbient", hex(Lighting.OutdoorAmbient))
+	put("environmentDiffuseScale", Lighting.EnvironmentDiffuseScale)
+	put("environmentSpecularScale", Lighting.EnvironmentSpecularScale)
+	put("exposureCompensation", Lighting.ExposureCompensation)
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	if sky ~= nil then
+		put("sunAngularSize", sky.SunAngularSize)
+	end
+	local effectsOn = {}
+	for _, effect in Lighting:GetChildren() do
+		if effect:IsA("PostEffect") and effect.Enabled then
+			table.insert(effectsOn, effect.ClassName)
+		end
+	end
+	put("effectsOn", if #effectsOn == 0 then "none" else table.concat(effectsOn, ","))
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere ~= nil then
 		put("hazeDensity", atmosphere.Density)

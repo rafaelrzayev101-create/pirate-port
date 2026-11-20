@@ -33,7 +33,7 @@ local function sheet(): { [string]: any }
 	return rows
 end
 
-local SECTIONS = { "light", "sky", "water", "palette", "accents" }
+local SECTIONS = { "light", "sky", "water", "palette", "accents", "calibration" }
 
 local function same(actual: any, expected: any): boolean
 	if type(actual) == "string" then
@@ -56,6 +56,48 @@ t:test("Style.luau: every key equals the sheet's row", function()
 			end
 		end
 	end
+end)
+
+-- The snapshot's guard (owner's answer 32: "so that the next change of
+-- the light doesn't throw the colours off silently"; stage 4 plan, L2):
+-- tools/build/palette.py, after three passing runs in Play with the live
+-- light equal to Style, writes reports/look_palette.md with every number
+-- of Style it passed with. A change of the light, the water or the
+-- calibration without a new run fails here.
+t:test("reports/look_palette.md: a PASS made with today's Style", function()
+	local ok, text = pcall(fs.readFile, "reports/look_palette.md")
+	Testkit.expectTrue(ok, "reports/look_palette.md is missing: run python3 tools/build/palette.py <label>")
+	if not ok then
+		return
+	end
+	Testkit.expectTrue(text:find("\nResult: PASS", 1, true) ~= nil, "the report's result is not PASS")
+	local reported: { [string]: string } = {}
+	for section, key, value in text:gmatch("\n%- `(%w+)%.(%w+)` = ([^\n]+)") do
+		reported[`{section}.{key}`] = value
+	end
+	local seen = 0
+	for _, section in SECTIONS do
+		for key, value in (Style :: any)[section] do
+			local name = `{section}.{key}`
+			local got = reported[name]
+			seen += 1
+			Testkit.expectTrue(got ~= nil, `{name} is not in reports/look_palette.md: run palette.py again`)
+			if got ~= nil then
+				local equal = if type(value) == "number"
+					then tonumber(got) ~= nil and math.abs((tonumber(got) :: number) - value) < 1e-9
+					else got:upper() == tostring(value):upper()
+				Testkit.expectTrue(
+					equal,
+					`{name}: Style has {value}, the snapshot passed with {got} -- run palette.py again`
+				)
+			end
+		end
+	end
+	local count = 0
+	for _ in reported do
+		count += 1
+	end
+	Testkit.expectEqual(count, seen, "the report's numbers are Style's, no more")
 end)
 
 -- Theme.luau's "<key> = Color3.fromHex("#..."), and Theme.<key> = <number>.

@@ -1,7 +1,8 @@
 -- The world's look in one place (docs/STYLE.md, the owner's style sheet of
 -- 2026-11-18, part 1: light and water; stage 4 plan, part 10, L1): the
 -- light, the sky, the water and its foam, and the palette the code-built
--- placeholders are painted in. Colours are "#RRGGBB" strings as the sheet
+-- placeholders are painted in, and the engine's colours that show the
+-- sheet's on the snapshot. Colours are "#RRGGBB" strings as the sheet
 -- writes them (Style.color makes a Color3); tests/style.spec.luau keeps
 -- every key here equal to the sheet's tables. No Roblox API at load, so
 -- Lune reads it too.
@@ -17,28 +18,38 @@ Style.light = {
 	clockTime = 8.2,
 	geographicLatitude = 0,
 	sunColor = "#FFF1D6",
-	ambient = "#3C4270",
-	outdoorAmbient = "#7A82B8",
-	shadowColor = "#6C74B8",
-	brightness = 2.5,
+	-- The cold diffuse light, weaker (owner's answer 30: the lever; stage 4
+	-- plan, L2): it greyed the sheet's warm colours on the snapshot.
+	ambient = "#16182A",
+	outdoorAmbient = "#2A2D44",
+	shadowColor = "#484D7A",
+	environmentDiffuseScale = 0.25,
+	environmentSpecularScale = 0.6,
+	brightness = 5,
+	exposureCompensation = 0.15,
 }
 
 Style.sky = {
-	hazeDensity = 0.28,
+	hazeDensity = 0.1,
 	hazeOffset = 0.25,
-	haze = 1.6,
+	haze = 0.8,
 	hazeGlare = 0.15,
-	hazeColor = "#CADCEB",
-	hazeDecay = "#9DB3CC",
+	hazeColor = "#E6E2D8",
+	hazeDecay = "#B8C2CC",
 	cloudCover = 0.55,
 	cloudDensity = 0.55,
 	cloudColor = "#FFFFFF",
+	-- The Sky's sun, as the place's template has it (L2: the code makes the
+	-- Sky if there is none -- Roblox's default sky).
+	sunAngularSize = 11,
 }
 
 Style.water = {
+	-- The sheet's colour on the snapshot; the engine gets
+	-- Style.calibration.engineWater (owner's answer 32).
 	waterColor = "#2FB5B0",
-	waterTransparency = 0.35,
-	waterReflectance = 0.35,
+	waterTransparency = 0,
+	waterReflectance = 0.05,
 	waterWaveSize = 0.12,
 	waterWaveSpeed = 8,
 	foamColor = "#FFFFFF",
@@ -73,6 +84,18 @@ Style.accents = {
 	stripeDark = "#282828",
 	signText = "#FFECBE",
 	gateText = "#FFDC5A",
+}
+
+-- What the engine gets so that the snapshot shows the sheet's colours
+-- (owner's answer 32 (а); stage 4 plan, L2): the sheet's water, sand and
+-- grass are the targets on the snapshot, and a texture -- the terrain's
+-- sand, or none on the water -- lights a colour differently, so these are
+-- fitted by tools/build/palette.py until each lit colour is within 10% of
+-- the sheet (reports/look_palette.md). Ground takes the grass's.
+Style.calibration = {
+	engineWater = "#1E676A",
+	engineSand = "#FFF5A8",
+	engineGrass = "#6FB95A",
 }
 
 -- "#RRGGBB" -> Color3 (Roblox only).
