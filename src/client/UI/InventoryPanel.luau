@@ -5,6 +5,7 @@
 -- press within 3 s for epic and up, gold and rainbow).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.logic.Items)
@@ -55,7 +56,7 @@ local function canSell(data, itemId: string): boolean
 	return canSellYet(data) and Items.sellable(itemId, config, items)
 end
 
-local function text(props: { [string]: any }): TextLabel
+local function text(props: { [string]: any }, children: { Instance }?): TextLabel
 	local base = {
 		BackgroundTransparency = 1,
 		Font = Theme.font,
@@ -66,7 +67,53 @@ local function text(props: { [string]: any }): TextLabel
 	for key, value in props do
 		base[key] = value
 	end
-	return make("TextLabel", base)
+	return make("TextLabel", base, children)
+end
+
+-- The copies of one item -- normal, gold, rainbow -- show their names in
+-- one size (stage 4 plan, V2; found in L2 at a wider window): TextScaled
+-- fits each title alone, and the copy with "  ×2" meets the width while
+-- the others meet the height. The smallest size an item's titles fit to
+-- caps them all. Again when the panel's width changes.
+local equalizeRound = 0
+local function equalizeTitles()
+	if panel == nil then
+		return
+	end
+	equalizeRound += 1
+	local round = equalizeRound
+	local groups: { [string]: { TextLabel } } = {}
+	for _, row in panel.content:GetChildren() do
+		local title = row:FindFirstChild("Title")
+		local cap = title and title:FindFirstChild("SameSize")
+		local itemId = title and title:GetAttribute("ItemId")
+		if title ~= nil and cap ~= nil and typeof(itemId) == "string" then
+			(cap :: UITextSizeConstraint).MaxTextSize = 100
+			groups[itemId] = groups[itemId] or {}
+			table.insert(groups[itemId], title :: TextLabel)
+		end
+	end
+	task.defer(function()
+		-- TextScaled fits on the next frame.
+		RunService.Heartbeat:Wait()
+		if round ~= equalizeRound then
+			return
+		end
+		for _, titles in groups do
+			if #titles > 1 then
+				local smallest = math.huge
+				for _, title in titles do
+					smallest = math.min(smallest, title.TextBounds.Y)
+				end
+				for _, title in titles do
+					local cap = title:FindFirstChild("SameSize") :: UITextSizeConstraint?
+					if cap ~= nil then
+						cap.MaxTextSize = math.max(1, math.floor(smallest))
+					end
+				end
+			end
+		end
+	end)
 end
 
 -- Lets the merge commit add a button to each hold row.
@@ -119,7 +166,7 @@ local function itemRow(
 			Size = UDim2.new(1, -250, 0, 28),
 			Text = ItemView.name(itemId)
 				.. (if count and count > 1 then "  " .. string.format(Strings.inventory.count, count) else ""),
-		}),
+		}, { make("UITextSizeConstraint", { Name = "SameSize", MaxTextSize = 100 }) }),
 		text({
 			Name = "Effect",
 			Position = UDim2.fromOffset(28, 36),
@@ -129,7 +176,9 @@ local function itemRow(
 			Text = effect,
 		}),
 	})
-	ItemView.paintVariant(row:FindFirstChild("Title") :: TextLabel, itemId, variant)
+	local title = row:FindFirstChild("Title") :: TextLabel
+	title:SetAttribute("ItemId", itemId)
+	ItemView.paintVariant(title, itemId, variant)
 	local buttonList: { TextButton } = buttons or {}
 	for index, button in buttonList do
 		button.AnchorPoint = Vector2.new(1, 0.5)
@@ -333,6 +382,7 @@ function InventoryPanel.refresh()
 			end
 		end
 	end
+	equalizeTitles()
 	if not any then
 		text({
 			LayoutOrder = nextOrder(),
@@ -353,6 +403,7 @@ end
 
 function InventoryPanel.init()
 	panel = Panel.create("Inventory", Strings.inventory.title, Strings.inventory.close)
+	panel.content:GetPropertyChangedSignal("AbsoluteSize"):Connect(equalizeTitles)
 	-- «Питомцы» from the first pet (commit G: the menu holds «Каталог»).
 	local pets = Panel.headerButton(panel, "Pets", Strings.pets.title, 130)
 	petsButton = pets
