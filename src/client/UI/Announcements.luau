@@ -57,6 +57,25 @@ function Announcements.show(kind: string, playerName: string, data: { [string]: 
 		)
 		return
 	end
+	if
+		kind == "market_event"
+		and type(data) == "table"
+		and type(data.resourceId) == "string"
+		and type(data.secondsLeft) == "number"
+	then
+		-- The market event (stage 4 plan, M2): a banner with the time left.
+		local secondsLeft = math.clamp(data.secondsLeft, 0, config.market.event.durationMinutes * 60)
+		Juice.toast(
+			string.format(
+				Strings.announce.marketBanner,
+				Strings.resources[data.resourceId] or data.resourceId,
+				config.market.event.multiplier,
+				NumberFormat.clock(secondsLeft)
+			),
+			BANNER_SECONDS
+		)
+		return
+	end
 	if kind == "catalog_master" and type(data) == "table" and type(data.seaId) == "number" then
 		local seaId = data.seaId
 		local name = tostring(playerName)

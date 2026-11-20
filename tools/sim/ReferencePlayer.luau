@@ -1284,7 +1284,7 @@ end)
 -- Without voyage events, and so without the storms that multiply them
 -- (and their goal's eggs).
 job("noEvents", 100, function()
-	return timedRun(options({ events = false, server = { storms = false } }))
+	return timedRun(options({ events = false, server = { storms = false, marketEvent = false } }))
 end)
 job("closestFit", 77, function()
 	local closestCfg = table.clone(config)
@@ -1335,7 +1335,9 @@ job("giftsFromQuiet", 29, function()
 	}))
 end)
 job("giftsNoEvents", 38, function()
-	return timedRun(options({ timeGifts = true, events = false, server = { storms = false }, lastSea = 7 }))
+	return timedRun(
+		options({ timeGifts = true, events = false, server = { storms = false, marketEvent = false }, lastSea = 7 })
+	)
 end)
 -- The item book's measure (a), and (a') with the forge (commit 5.5).
 for _, forge in { false, true } do
@@ -1729,14 +1731,17 @@ function ReferencePlayer.run(results: { [string]: any }?)
 		"the run SPEC_SYSTEMS §11's +/-20% criterion is checked against, seas",
 		"2-9, sea 1 being the first-minutes scenario's (§11 sim 9); (c)",
 		"comparison only -- the disproven flat cost (100 * 1.15^L) with one",
-		"level table for every class; (d) run (b) without voyage events.",
+		"level table for every class; (d) run (b) without voyage events and the server's.",
 		"Every run gets the seas' first-entry events (stage 3 plan, part 3,",
 		"decision 2): the gate marks one, it waits until 10:00 of play and",
 		"comes with a gate or a return, one per trigger (SeaEvents).",
 		"Every run but (d) gets the server's storms (owner's answer 24, stage 4",
 		"plan, S2b): config.storms' interval, length and multiplier, from 10:00",
 		"of play on the scenario's clock (10:00 plus the sea-1 lag behind the",
-		"scenario's gate 2), and a lone player's storm goal with its silver egg.",
+		"scenario's gate 2), and a lone player's storm goal with its silver egg;",
+		"and the market event (owner's answer 29, M2): config.market.event, once",
+		"an hour x2 to the base of a shared resource of a sea open to it, from",
+		"10:00 of play on the same clock.",
 		"The storm share: of a departure in a storm with an event, the storm's",
 		"(mult - 1) / mult of its chest's coins and of its mutation's extra",
 		"revenue, over the sea's income (the chest share counts coins the same",
@@ -1813,7 +1818,7 @@ function ReferencePlayer.run(results: { [string]: any }?)
 		{ renderRun("(c) Disproven flat cost, one level table (comparison only)", flatPersistent, false) },
 		{
 			renderRun(
-				"(d) Run (b) without voyage events and storms (the events' share of the spread)",
+				"(d) Run (b) without voyage events, storms and the market event (the events' share of the spread)",
 				noEvents,
 				false
 			),

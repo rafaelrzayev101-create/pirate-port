@@ -451,10 +451,10 @@ t:test(
 		local bySea = config.warehouse.capacityBySea
 		Testkit.expectEqual(#bySea, #config.seas)
 		Testkit.expectEqual(Ships.capacity(1, config), 200)
-		-- Re-derived with the storms in the reference (stage 4 plan, S2b).
+		-- Re-derived with the market event in the reference (stage 4 plan, M2).
 		Testkit.expectEqual(Ships.capacity(2, config), 480)
 		Testkit.expectEqual(Ships.capacity(3, config), 1500)
-		Testkit.expectEqual(Ships.capacity(7, config), 91000)
+		Testkit.expectEqual(Ships.capacity(7, config), 110000)
 		for seaId = 2, #bySea do
 			Testkit.expectTrue(
 				Ships.capacity(seaId, config) >= Ships.capacity(seaId - 1, config),

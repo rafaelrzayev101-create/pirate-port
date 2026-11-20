@@ -31,7 +31,17 @@ local function sell(player: Player, resourceId: string, amount: number | string,
 		then MarketService.supply(resourceId)
 		else 0
 	local ok, result, invalid = PlayerData.update(player, function(data)
-		return Warehouse.sellOnMarket(data, serverS, resourceId, amount, os.time(), config)
+		-- The market event's x to the base (M2); Warehouse leaves a seller
+		-- before 10:00 of play at x1.
+		return Warehouse.sellOnMarket(
+			data,
+			serverS,
+			resourceId,
+			amount,
+			os.time(),
+			config,
+			MarketService.eventMult(resourceId)
+		)
 	end)
 	if ok == nil then
 		return false, "not_loaded"

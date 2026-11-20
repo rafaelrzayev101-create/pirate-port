@@ -96,15 +96,19 @@ function Warehouse.saleMultiplier(data, seaId: number, now: number, cfg): number
 end
 
 -- Sells `amount` units (or "all") of `resourceId`. `S` is that resource's
--- recent supply, decayed to `now` by the caller. Returns
--- (true, { coins, units, revenue, newS }) or (false, reason, invalid).
+-- recent supply, decayed to `now` by the caller; `baseMult` -- the market
+-- event's x to the base (M2; 1 by default, and 1 for a seller before
+-- 10:00 of play: nothing of the server reaches them then). The units go
+-- into S as they are, not doubled. Returns (true, { coins, units,
+-- revenue, newS }) or (false, reason, invalid).
 function Warehouse.sell(
 	data,
 	S: number,
 	resourceId: string,
 	amount: number | string,
 	now: number,
-	cfg
+	cfg,
+	baseMult: number?
 ): (boolean, any, boolean?)
 	local seaId = Warehouse.seaOf(resourceId, cfg)
 	if seaId == nil then
@@ -123,7 +127,8 @@ function Warehouse.sell(
 	end
 
 	local entry = data.warehouse[resourceId]
-	local base = cfg.seas[seaId].baseValue
+	local quietOver = data.stats.playSeconds >= cfg.ftue.quietEvents.untilSeconds
+	local base = cfg.seas[seaId].baseValue * (if quietOver then baseMult or 1 else 1)
 	local K = cfg.market.K
 	local revenue = 0
 	local left = toSell
@@ -163,11 +168,12 @@ function Warehouse.sellOnMarket(
 	resourceId: string,
 	amount: number | string,
 	now: number,
-	cfg
+	cfg,
+	baseMult: number?
 ): (boolean, any, boolean?)
 	local scope = Warehouse.marketScope(resourceId, cfg)
 	local S = if scope == "player" then Warehouse.ownSupply(data, resourceId, now, cfg) else serverS
-	local ok, result, invalid = Warehouse.sell(data, S, resourceId, amount, now, cfg)
+	local ok, result, invalid = Warehouse.sell(data, S, resourceId, amount, now, cfg, baseMult)
 	if not ok then
 		return ok, result, invalid
 	end

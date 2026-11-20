@@ -125,4 +125,113 @@ function Market.sellForCoins(
 	return coins, newRemainder, newS
 end
 
+-- The market event (SPEC_SYSTEMS §7; stage 4 plan, M2, reading 5): once
+-- an hour by the server's clock, the first uniform(0, every) after the
+-- server's start, one shared resource gets x multiplier to its base for
+-- durationMinutes. MarketService keeps the state; the reference model
+-- runs the same rules.
+
+export type EventState = {
+	nextAt: number,
+	resourceId: string?,
+	startedAt: number,
+	endsAt: number,
+}
+
+type RNGLike = { NextNumber: (self: any) -> number }
+
+function Market.newEventState(rng: RNGLike, now: number, cfg): EventState
+	return {
+		nextAt = now + rng:NextNumber() * cfg.market.event.everyMinutes * 60,
+		resourceId = nil,
+		startedAt = -math.huge,
+		endsAt = -math.huge,
+	}
+end
+
+-- The resources an event may fall on: those with the server's market
+-- (no fish: a player's own market) whose sea a player with 10:00 of play
+-- has open -- else the x2 would land where nobody sells. In sea order.
+-- `players`: { playSeconds, seaUnlocked } each.
+function Market.eventCandidates(players: { { playSeconds: number, seaUnlocked: number } }, cfg): { string }
+	local furthest = 0
+	for _, player in players do
+		if player.playSeconds >= cfg.ftue.quietEvents.untilSeconds then
+			furthest = math.max(furthest, player.seaUnlocked)
+		end
+	end
+	local list = {}
+	for seaId = 1, math.min(furthest, #cfg.seas) do
+		local sea = cfg.seas[seaId]
+		if sea.marketScope == "server" then
+			table.insert(list, sea.resourceId)
+		end
+	end
+	return list
+end
+
+-- One candidate, evenly, or nil when there is none.
+function Market.pickEventResource(rng: RNGLike, candidates: { string }): string?
+	if #candidates == 0 then
+		return nil
+	end
+	return candidates[math.min(#candidates, math.floor(rng:NextNumber() * #candidates) + 1)]
+end
+
+-- The clock up to `now`: each hour due picks a resource from `candidates`
+-- (none -- that hour waits for the next). Returns true when an event that
+-- is still on started in this call.
+function Market.advanceEvent(state: EventState, rng: RNGLike, now: number, candidates: { string }, cfg): boolean
+	local event = cfg.market.event
+	local started = false
+	while state.nextAt <= now do
+		local at = state.nextAt
+		state.nextAt = at + event.everyMinutes * 60
+		local resourceId = Market.pickEventResource(rng, candidates)
+		if resourceId ~= nil then
+			state.resourceId = resourceId
+			state.startedAt = at
+			state.endsAt = at + event.durationMinutes * 60
+			started = state.endsAt > now
+		end
+	end
+	return started
+end
+
+-- The event's x to `resourceId`'s base now (1 when it isn't on for it).
+function Market.eventMult(state: EventState, resourceId: string, now: number, cfg): number
+	if state.resourceId == resourceId and now >= state.startedAt and now < state.endsAt then
+		return cfg.market.event.multiplier
+	end
+	return 1
+end
+
+-- The warehouse's price of `resourceId` (now and a minute ago, both
+-- without the event, as the server publishes them) for a player: x the
+-- event's multiplier when the event is on this resource and the player is
+-- past 10:00 of play -- both prices, so the event's own jump draws no
+-- arrow; a player before 10:00 sees the market as it is for them.
+function Market.shownPrice(
+	now: number?,
+	before: number?,
+	eventResourceId: string?,
+	resourceId: string,
+	quietOver: boolean,
+	cfg
+): (number?, number?)
+	if eventResourceId ~= resourceId or not quietOver then
+		return now, before
+	end
+	local mult = cfg.market.event.multiplier
+	return if now ~= nil then now * mult else nil, if before ~= nil then before * mult else nil
+end
+
+-- The resource of the event on now, and its seconds left; or nil.
+function Market.eventNow(state: EventState, now: number): (string?, number)
+	if state.resourceId ~= nil and now >= state.startedAt and now < state.endsAt then
+		return state.resourceId, state.endsAt - now
+	end
+	return nil, 0
+end
+
 return Market

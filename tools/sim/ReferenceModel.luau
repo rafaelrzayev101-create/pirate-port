@@ -122,6 +122,14 @@ function ReferenceModel.stormOptions(cfg): StormOptions
 	}
 end
 
+-- The market event's numbers as the model takes them (config.market.event;
+-- stage 4 plan, M2): in the reference by default since the owner's answer
+-- 29 (it comes by itself), `server.marketEvent = false` turns it off.
+function ReferenceModel.marketOptions(cfg): { every: number, duration: number, mult: number }
+	local event = cfg.market.event
+	return { every = event.everyMinutes, duration = event.durationMinutes, mult = event.multiplier }
+end
+
 export type Options = {
 	costFn: CostFn,
 	-- true: levels belong to the class and start at 0 on a new class (the
@@ -186,7 +194,8 @@ export type ServerOptions = {
 	storms: (StormOptions | false)?,
 	-- Barrels (S3): config.barrels' table (Barrels.nextDelay, Barrels.roll).
 	barrels: { [string]: any }?,
-	marketEvent: { every: number, duration: number, mult: number }?,
+	-- The market event (M2): by default the reference's; false -- off.
+	marketEvent: ({ every: number, duration: number, mult: number } | false)?,
 	friendsMult: number?,
 	crowd: number?,
 }
@@ -707,6 +716,13 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		stormWaits = 0,
 		stormWaitSeconds = 0,
 		stormWindows = {},
+		-- Every storm's start the play went past (the server's schedule,
+		-- whether or not the player met it; S3's test of the barrels'
+		-- and the market event's own generators).
+		stormStarts = {},
+		-- Each market event that came: when, on what, the player's
+		-- furthest sea then (M2's tests).
+		marketEventStarts = {},
 		serverQuietUntil = math.huge,
 	}
 
@@ -749,6 +765,7 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			stormStart = nextStorm
 			nextStorm = stormStart + uniform(storms.everyMin, storms.everyMax) * 60
 			stormWindow = nil
+			table.insert(result.stormStarts, stormStart)
 		end
 		local on = t < stormStart + storms.duration * 60 and t >= quietUntil()
 		if on and windowStart ~= stormStart then
@@ -767,27 +784,49 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 		return on
 	end
 	-- The market event: every `every` minutes a shared resource of an open
-	-- sea x `mult` for `duration` minutes (SPEC_SYSTEMS §7).
-	local market = server.marketEvent
-	local eventStart, nextEvent = -math.huge, if market then uniform(0, market.every) * 60 else math.huge
-	local eventSea: number? = nil
+	-- sea x `mult` for `duration` minutes (SPEC_SYSTEMS §7). In the
+	-- reference by default (M2, owner's answer 29); its own generator, so
+	-- turning it off leaves the storms' schedule as it is.
+	local market = if server.marketEvent == false
+		then nil
+		elseif server.marketEvent ~= nil then server.marketEvent
+		else ReferenceModel.marketOptions(cfg)
+	-- The run's config with this variant's market event numbers.
+	local marketCfg = cfg
+	if market then
+		marketCfg = table.clone(cfg)
+		marketCfg.market = table.clone(cfg.market)
+		marketCfg.market.event =
+			{ everyMinutes = market.every, durationMinutes = market.duration, multiplier = market.mult }
+	end
+	local marketRng = ReferenceModel.makeLcg(trialSeed * 104729 + 17)
+	-- The server's own rule (Market: the clock, the candidates, the pick);
+	-- the server's phase against the player's join is the first draw. Hour
+	-- by hour: the 10:00 check by the hour's own moment (none before 10:00
+	-- on the scenario's clock), the seas open to this player as at the next
+	-- sale (a gate bought between the hour and that sale widens the list).
+	local eventState = if market then Market.newEventState(marketRng, 0, marketCfg) else nil
 	local function marketEventMult(seaId: number): number
-		if market == nil then
+		if market == nil or eventState == nil then
 			return 1
 		end
-		while nextEvent <= t do
-			eventStart = nextEvent
-			nextEvent += market.every * 60
-			local candidates = {}
-			for n = 1, data.seaUnlocked do
-				if cfg.seas[n].marketScope == "server" then
-					table.insert(candidates, n)
-				end
+		while eventState.nextAt <= t do
+			local at = eventState.nextAt
+			local candidates = if at >= quietUntil()
+				then Market.eventCandidates({ { playSeconds = math.huge, seaUnlocked = data.seaUnlocked } }, marketCfg)
+				else {}
+			if Market.advanceEvent(eventState, marketRng, at, candidates, marketCfg) then
+				table.insert(result.marketEventStarts, {
+					at = at,
+					resourceId = eventState.resourceId,
+					seaUnlocked = data.seaUnlocked,
+				})
 			end
-			eventSea = if #candidates > 0 then candidates[math.floor(serverRng:NextNumber() * #candidates) + 1] else nil
 		end
-		local on = eventSea == seaId and t < eventStart + market.duration * 60 and t >= quietUntil()
-		return if on then market.mult else 1
+		if t < quietUntil() then
+			return 1
+		end
+		return Market.eventMult(eventState, cfg.seas[seaId].resourceId, t, marketCfg)
 	end
 	local crowd = server.crowd or 1
 	local barrels = server.barrels
@@ -2095,6 +2134,8 @@ function ReferenceModel.run(opts: Options): {
 			marketEventValue = result.marketEventValue,
 			stormDepartures = result.stormDepartures,
 			stormWindows = result.stormWindows,
+			stormStarts = result.stormStarts,
+			marketEventStarts = result.marketEventStarts,
 			stormValue = result.stormValue,
 			stormGoalEggs = result.stormGoalEggs,
 			-- When the server's events began reaching this trajectory (its

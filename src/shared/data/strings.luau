@@ -308,6 +308,10 @@ strings.announce = {
 	masterBanner = "%s — мастер коллекции: %s!",
 	-- A server storm (stage 4 plan, S1): the multiplier and the time left.
 	stormBanner = "Шторм! Сундуки и мутации в рейсах ×%d — ещё %s",
+	-- The market event (stage 4 plan, M2): the resource, x and time left;
+	-- in the warehouse after its price, only the x.
+	marketBanner = "Ярмарка: %s ×%d к цене — ещё %s",
+	marketTag = "×%d",
 }
 
 -- The tavern (stage 3 plan, commit 5.4).
@@ -482,6 +486,8 @@ strings.boosts = {
 	aurora = "Сияние ×%d · рейсов: %d",
 	-- A server storm and its shared goal, one line (stage 4 plan, S1-S2).
 	storm = "Шторм ×%d · %s · цель %d%%",
+	-- The market event (stage 4 plan, M2): resource, x, time left.
+	market = "Ярмарка: %s ×%d · %s",
 }
 
 strings.gates = {

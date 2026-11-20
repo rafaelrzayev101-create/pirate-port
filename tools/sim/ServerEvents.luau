@@ -68,14 +68,16 @@ STORM_HOLD.holdSales = true
 -- Barrels from config.barrels (S3); they need clicks, so they stay out of
 -- the reference (owner's answer 29) and are shown against it.
 local BARRELS = config.barrels
-local MARKET = { every = 60, duration = 20, mult = 2 }
+-- The market event from config.market.event (M2): the reference has it by
+-- default (owner's answer 29), `noMarket` turns it off.
+local MARKET = ReferenceModel.marketOptions(config)
 
 ServerEvents.LAST_SEA = 7
 ServerEvents.VARIANTS = {
 	"base",
 	"noStorms",
 	"barrels",
-	"market",
+	"noMarket",
 	"f105",
 	"f125",
 	"solo",
@@ -95,7 +97,7 @@ local OPTIONS: { [string]: ReferenceModel.ServerOptions } = {
 	base = {},
 	noStorms = { storms = false },
 	barrels = { barrels = BARRELS },
-	market = { marketEvent = MARKET },
+	noMarket = { marketEvent = false },
 	f105 = { friendsMult = 1.05 },
 	f125 = { friendsMult = 1.25 },
 	solo = { barrels = BARRELS, marketEvent = MARKET },
@@ -218,7 +220,7 @@ end
 -- as ReferencePlayer's jobs give theirs): the crowds (M1) and one player
 -- with the server's events, for information (S1 on; question 24).
 ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
-ServerEvents.EVENT_VARIANTS = { "noStorms", "stormWait", "stormHold", "barrels" }
+ServerEvents.EVENT_VARIANTS = { "noStorms", "noMarket", "stormWait", "stormHold", "barrels" }
 
 function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
 	local list = {}
@@ -271,9 +273,10 @@ end
 function ServerEvents.eventsSection(results: { [string]: any }, reference: any, trials: number, seed: number)
 	local labels = {
 		noStorms = "without storms",
+		noMarket = "without the market event",
 		stormWait = "storms, the departure waits",
 		stormHold = "storms, goods held for them",
-		barrels = "storms and barrels",
+		barrels = "storms, the market event and barrels",
 	}
 	local storms = config.storms
 	local barrels = config.barrels

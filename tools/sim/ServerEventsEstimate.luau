@@ -66,7 +66,8 @@ for _, name in ServerEvents.VARIANTS do
 	end
 	print(string.format("%-11s %s", name, table.concat(cells, " ")))
 end
-for _, name in { "barrels", "market", "solo" } do
+-- "base" has the market event since M2 (the reference's), "barrels" too.
+for _, name in { "base", "barrels", "solo" } do
 	local r = result(name)
 	local cells = {}
 	for sea = 2, LAST do

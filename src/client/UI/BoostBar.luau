@@ -2,13 +2,18 @@
 -- warehouse panel. During a server storm (stage 4 plan, S1-S2), for a
 -- player with 10:00 of play, also one line: the storm, its time left and
 -- its shared goal in percent, from the server's attributes on
--- ReplicatedStorage.Storm (checked, for show only). One line, not two:
--- on a 667 x 375 phone the left column would reach the goal bar.
+-- ReplicatedStorage.Storm (checked, for show only) -- one line, not two;
+-- during the market event (M2) for a player with 10:00 of play and its
+-- sea open, one more: its resource, x and time left (ReplicatedStorage.
+-- Market). A storm, the event and boosts at once make the column longer:
+-- the phone's check that it stays clear of the goal bar is the owner's
+-- batch (stage 4 plan, «Проверки в Play», п. 2).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Ships = require(Shared.logic.Ships)
+local Warehouse = require(Shared.logic.Warehouse)
 local Strings = require(Shared.data.strings)
 local config = require(Shared.data.config)
 local State = require(script.Parent.Parent.State)
@@ -61,6 +66,32 @@ local function refresh()
 					string.format(Strings.boosts.storm, config.storms.eventMult, clock(math.floor(left)), percent)
 				table.insert(lines, text)
 			end
+		end
+		-- The market event (stage 4 plan, M2): its resource, x and the time
+		-- left -- the warehouse's price line only carries "x2" (a longer tag
+		-- would shrink its font).
+		local market = ReplicatedStorage:FindFirstChild("Market")
+		local resourceId = market and market:GetAttribute("Event")
+		local eventLeft = market and market:GetAttribute("EventSecondsLeft")
+		-- As the banner: only with the resource's sea open.
+		local seaId = if typeof(resourceId) == "string" then Warehouse.seaOf(resourceId, config) else nil
+		if
+			quietOver
+			and seaId ~= nil
+			and (data.seaUnlocked or 0) >= seaId
+			and typeof(eventLeft) == "number"
+			and eventLeft > 0
+			and eventLeft < math.huge
+		then
+			table.insert(
+				lines,
+				string.format(
+					Strings.boosts.market,
+					Strings.resources[resourceId] or resourceId,
+					config.market.event.multiplier,
+					clock(math.floor(eventLeft))
+				)
+			)
 		end
 	end
 	label.Visible = #lines > 0

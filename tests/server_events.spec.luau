@@ -148,31 +148,61 @@ t:test("barrels: none before 10:00 of play", function()
 	end
 end)
 
--- S3: barrels draw from a generator of their own, so a trajectory with
--- barrels meets the same storms as run (b)'s on its seed -- the paired
--- differences then show the barrels, not the storms' luck.
-t:test("barrels: the same storms as run (b) in every trajectory", function()
-	local base, barrels = run("base", STORM_LAST_SEA), run("barrels", STORM_LAST_SEA)
-	local compared = 0
-	for index, trajectory in base.trajectories do
-		local starts = {}
-		for _, window in trajectory.stormWindows do
-			starts[window.start] = true
-		end
-		local other = barrels.trajectories[index]
-		-- Each storm both met (the shorter of the two plays) starts alike.
-		local lastBase = trajectory.stormWindows[#trajectory.stormWindows]
-		for _, window in other.stormWindows do
-			if lastBase ~= nil and window.start <= lastBase.start then
-				Testkit.expectTrue(
-					starts[window.start] == true,
-					`trajectory {index}: a storm at {window.start} not in run (b)`
-				)
+-- S3 and M2: barrels and the market event draw from generators of their
+-- own, so a trajectory with barrels or without the market event goes past
+-- the same storms as run (b)'s on its seed -- the paired differences then
+-- show the variant, not the storms' luck.
+t:test("barrels and no market event: the same storms as run (b) in every trajectory", function()
+	local base = run("base", STORM_LAST_SEA)
+	for _, name in { "barrels", "noMarket" } do
+		local other = run(name, STORM_LAST_SEA)
+		local compared = 0
+		for index, trajectory in base.trajectories do
+			local mine, theirs = trajectory.stormStarts, other.trajectories[index].stormStarts
+			-- The storms both plays went past (the shorter one's), start for start.
+			for k = 1, math.min(#mine, #theirs) do
+				Testkit.expectEqual(theirs[k], mine[k], `{name}, trajectory {index}, storm {k}`)
 				compared += 1
 			end
 		end
+		Testkit.expectTrue(compared > 0, `{name}: no storm compared`)
 	end
-	Testkit.expectTrue(compared > 0, "no storm compared")
+end)
+
+-- M2: the market event is the reference's by default (owner's answer 29),
+-- from 10:00 on the scenario's clock, on a shared market of a sea open to
+-- the player; `marketEvent = false` turns it off.
+t:test("the market event: by default, from 10:00 on the scenario's clock, on an open shared market", function()
+	local result = run("base", STORM_LAST_SEA)
+	local starts = 0
+	for index, trajectory in result.trajectories do
+		for _, start in trajectory.marketEventStarts do
+			starts += 1
+			Testkit.expectTrue(
+				start.at >= scenarioQuiet(trajectory) - 1e-6,
+				`trajectory {index}: an event at {start.at}`
+			)
+			local seaId = nil
+			for n, sea in config.seas do
+				if sea.resourceId == start.resourceId then
+					seaId = n
+				end
+			end
+			Testkit.expectTrue(
+				seaId ~= nil and config.seas[seaId].marketScope == "server",
+				`{start.resourceId}: a shared market`
+			)
+			Testkit.expectTrue((seaId :: number) <= start.seaUnlocked, `{start.resourceId}: an open sea`)
+		end
+	end
+	Testkit.expectTrue(starts > 0, "no market event")
+	local off = run("noMarket", STORM_LAST_SEA)
+	for index, trajectory in off.trajectories do
+		Testkit.expectEqual(#trajectory.marketEventStarts, 0, `trajectory {index}: an event with marketEvent = false`)
+		for sea, value in trajectory.marketEventValue do
+			Testkit.expectEqual(value, 0, `trajectory {index}, sea {sea}: market event coins`)
+		end
+	end
 end)
 
 t:test("a crowd of 1: the same trajectories as no option", function()

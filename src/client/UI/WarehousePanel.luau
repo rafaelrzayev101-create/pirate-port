@@ -56,6 +56,21 @@ local function ownPrice(data, sea): number
 	return Market.price(S, sea.baseValue, config.market.K)
 end
 
+-- The market event on `resourceId` for this player (M2): its seconds left,
+-- or nil -- none, or the player is before 10:00 of play (it doesn't reach
+-- them: the price is shown without it and there's no tag).
+local function eventLeft(data, resourceId: string): number?
+	local market = ReplicatedStorage:FindFirstChild("Market")
+	if market == nil or market:GetAttribute("Event") ~= resourceId then
+		return nil
+	end
+	local left = market:GetAttribute("EventSecondsLeft")
+	if typeof(left) ~= "number" or left <= 0 then
+		return nil
+	end
+	return if data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds then left else nil
+end
+
 -- (price now, price a minute ago) of a sea's resource, or nil.
 local function prices(data, sea): (number?, number?)
 	if sea.marketScope == "player" then
@@ -65,8 +80,16 @@ local function prices(data, sea): (number?, number?)
 	if market == nil then
 		return nil, nil
 	end
-	return finitePositive(market:GetAttribute(sea.resourceId)),
-		finitePositive(market:GetAttribute(`{sea.resourceId}_before`))
+	-- Without the event from the server; with it for a player past 10:00.
+	local event = market:GetAttribute("Event")
+	return Market.shownPrice(
+		finitePositive(market:GetAttribute(sea.resourceId)),
+		finitePositive(market:GetAttribute(`{sea.resourceId}_before`)),
+		if typeof(event) == "string" then event else nil,
+		sea.resourceId,
+		data.stats.playSeconds >= config.ftue.quietEvents.untilSeconds,
+		config
+	)
 end
 
 local function refreshPrices()
@@ -83,9 +106,19 @@ local function refreshPrices()
 			else
 				local trend = if old ~= nil then Market.trend(now, old, config.market.trendDeadZone) else "flat"
 				local arrow = if trend == "up" then " ▲" elseif trend == "down" then " ▼" else ""
+				local left = eventLeft(data, sea.resourceId)
 				label.Text = NumberFormat.price(now) .. arrow
-				label.TextColor3 = if trend == "up"
-					then Theme.priceUp
+				-- The market event's "x2": a pill of its own just outside the
+				-- panel's right edge, by the price -- inside, a long price
+				-- (156K from sea 5) leaves it no room but over the stock's
+				-- text, and in the same text it would shrink the price's font.
+				local pill = label:FindFirstChild("EventTag") :: TextLabel?
+				if pill ~= nil then
+					pill.Visible = left ~= nil
+				end
+				label.TextColor3 = if left ~= nil
+					then Theme.gold
+					elseif trend == "up" then Theme.priceUp
 					elseif trend == "down" then Theme.priceDown
 					else Theme.textDim
 			end
@@ -155,6 +188,18 @@ local function refresh(data: { [string]: any })
 				TextColor3 = Theme.textDim,
 				Text = "",
 			})
+			make("TextLabel", {
+				Name = "EventTag",
+				Size = UDim2.new(0, 30, 0.7, 0),
+				Position = UDim2.new(1, 6, 0.15, 0),
+				BackgroundColor3 = Theme.gold,
+				Font = Theme.font,
+				TextScaled = true,
+				TextColor3 = Theme.panel,
+				Text = string.format(Strings.announce.marketTag, config.market.event.multiplier),
+				Visible = false,
+				Parent = price,
+			}, { make("UICorner", { CornerRadius = UDim.new(0.3, 0) }) })
 			priceLabels[sea.resourceId] = price
 			make("Frame", {
 				Name = sea.resourceId,

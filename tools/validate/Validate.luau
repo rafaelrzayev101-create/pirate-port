@@ -813,6 +813,25 @@ function Validate.run(): { string }
 	-- two at once), a multiplier of at least 1 -- and the worst product of
 	-- the multipliers (a storm over the aurora) leaves "nothing" a chance
 	-- (VoyageEvents.chances asserts the same at every roll).
+	-- The market event (stage 4 plan, M2): a positive interval, a length
+	-- shorter than it (one event's state at a time), a whole multiplier of
+	-- at least 1 (the banner and the pill print it with %d); 0 minutes
+	-- would spin Market.advanceEvent for ever.
+	local marketEvent = config.market and config.market.event
+	if type(marketEvent) ~= "table" then
+		problem("config.market.event is missing")
+	else
+		local every, length, mult = marketEvent.everyMinutes, marketEvent.durationMinutes, marketEvent.multiplier
+		if type(every) ~= "number" or not (every > 0 and every < math.huge) then
+			problem("market.event.everyMinutes must be a positive number")
+		elseif type(length) ~= "number" or not (length > 0 and length < every) then
+			problem("market.event.durationMinutes must be positive and shorter than everyMinutes")
+		end
+		if type(mult) ~= "number" or mult < 1 or mult % 1 ~= 0 then
+			problem("market.event.multiplier must be a whole number of at least 1")
+		end
+	end
+
 	local storms = config.storms
 	if type(storms) ~= "table" then
 		problem("config.storms is missing")

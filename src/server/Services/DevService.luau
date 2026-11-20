@@ -113,16 +113,45 @@ function DevService.init()
 	end)
 
 	-- A server event now (stage 4 plan, S1): "storm" starts a storm; "barrel"
-	-- (S3) puts a barrel before the caller's dock, whatever the clock says.
-	remote(folder, "Dev_ForceServerEvent", function(player, kind)
+	-- (S3) puts a barrel before the caller's dock, whatever the clock says;
+	-- "market" (M2) the market event on `resourceId` now.
+	remote(folder, "Dev_ForceServerEvent", function(player, kind, resourceId)
 		if kind == "storm" then
 			StormService.forceStorm()
+		elseif kind == "market" then
+			local ok = typeof(resourceId) == "string" and MarketService.forceEvent(resourceId)
+			print(`[Dev] market event on {tostring(resourceId)}: {if ok then "on" else "not a shared resource"}`)
 		elseif kind == "barrel" then
 			local id = BarrelService.forceFor(player)
 			print(
 				`[Dev] barrel {id or "none (3 already)"} for {player.Name}; eligible now: {#BarrelService.eligible()}`
 			)
 		end
+	end)
+
+	-- Units of a resource into the warehouse (stage 4 plan, M2): a Play
+	-- check sells them with and without the market event. Whole 1..10^6.
+	remote(folder, "Dev_GrantStock", function(player, resourceId, units)
+		if typeof(resourceId) ~= "string" or config.seas[1] == nil then
+			return
+		end
+		local known = false
+		for _, sea in config.seas do
+			known = known or sea.resourceId == resourceId
+		end
+		if not known or typeof(units) ~= "number" or units ~= units or units < 1 or units > 1e6 or units % 1 ~= 0 then
+			return
+		end
+		PlayerData.update(player, function(data)
+			local entry = data.warehouse[resourceId]
+			if entry == nil then
+				entry = { units = 0, goldUnits = 0, rainbowUnits = 0 }
+				data.warehouse[resourceId] = entry
+			end
+			entry.units = (entry.units or 0) + units
+			return true
+		end)
+		print(`[Dev] {player.Name} got {units} {resourceId} in the warehouse`)
 	end)
 
 	-- A click on barrel `id` as the server gets it, past the ClickDetector's
