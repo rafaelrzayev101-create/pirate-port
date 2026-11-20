@@ -72,6 +72,12 @@ Style.palette = {
 	-- Mine: Terrain's Ground (grass without blades under the plots and in
 	-- the 4-stud grid's gaps round them) in the grass's green.
 	ground = "#7DB855",
+	-- Mine: Terrain's Rock of the backdrop -- the cape, the hills' outcrops,
+	-- the mountains in haze (stage 4 plan, K1): a warm grey stone.
+	rock = "#B3AA9C",
+	-- Mine: Terrain's Limestone, only the far mountains (K1): a muted
+	-- blue-grey -- in the sun it lights to the haze's colour on stone.
+	mountain = "#8C96A3",
 }
 
 Style.accents = {

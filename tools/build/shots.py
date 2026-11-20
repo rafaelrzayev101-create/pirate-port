@@ -15,19 +15,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "play"))
 from mcp_session import Session, WhiteFrame, arg, positional, shots_dir  # noqa: E402
 
 
-def cameras():
-    """cameras.json: (method, {name: (position, look_at)}), --cameras and
-    --method narrowing or overriding it."""
+def cameras(kind="cameras"):
+    """cameras.json: (method, {name: (position, look_at)}) of the set `kind`
+    ("cameras": the owner's three shots; "palette": what palette.py
+    measures on), --cameras and --method narrowing or overriding it."""
     with open(os.path.join(HERE, "cameras.json"), encoding="utf-8") as f:
         data = json.load(f)
+    views = data[kind]
     chosen = arg("--cameras")
-    names = chosen.split(",") if chosen else list(data["cameras"])
-    return arg("--method", data["method"]), {name: (data["cameras"][name]["position"], data["cameras"][name]["look_at"]) for name in names}
+    names = chosen.split(",") if chosen else list(views)
+    return arg("--method", data["method"]), {name: (views[name]["position"], views[name]["look_at"]) for name in names}
 
 
-def take(s, label):
-    """Captures every camera; returns {name: (path, camera)}."""
-    method, views = cameras()
+def take(s, label, kind="cameras"):
+    """Captures every camera of the set `kind`; returns {name: (path, camera)}."""
+    method, views = cameras(kind)
     s.ensure_play(settle=8)
     s.world_view()
     taken = {}

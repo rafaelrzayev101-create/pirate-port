@@ -164,7 +164,9 @@ def measure(s, label, settings=()):
     # --set goes to the server, which is there in Play only.
     s.ensure_play(settle=8)
     apply_settings(s, settings)
-    taken = shots.take(s, label)
+    # The palette's own cameras (cameras.json, "palette"): L2's set, on which
+    # the calibration was fitted.
+    taken = shots.take(s, label, "palette")
     classes, models = {}, {}
     for _name, (path, camera) in taken.items():
         step, names, rows = classify(s, camera, sheet_parts)
@@ -311,7 +313,7 @@ def write_report(label, results):
     lines = [
         "# The sheet's colours on the snapshot",
         "",
-        f"`python3 tools/build/palette.py {label}` (stage 4 plan, L2; owner's answer 32): {len(results)} runs of the three cameras of tools/build/cameras.json in Play, the live look equal to Style.luau. Each lit colour within {round(TOLERANCE * 100)}% of the sheet in every channel, shadows colder than the sun.",
+        f"`python3 tools/build/palette.py {label}` (stage 4 plan, L2; owner's answer 32): {len(results)} runs of the palette's three cameras (tools/build/cameras.json, \"palette\") in Play, the live look equal to Style.luau. Each lit colour within {round(TOLERANCE * 100)}% of the sheet in every channel, shadows colder than the sun.",
         "",
     ]
     for tag, checks in results:

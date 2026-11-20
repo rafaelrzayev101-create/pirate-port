@@ -156,7 +156,8 @@ if STEP == "ground" then
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = exclude
-	local TERRAIN = { Sand = true, Grass = true, Ground = true, Water = true }
+	-- Rock and Slate: the backdrop's (K1) -- beyond this grid, allowed all the same.
+	local TERRAIN = { Sand = true, Grass = true, Ground = true, Water = true, Rock = true, Slate = true }
 	local counts, issues = {}, {}
 	local function issue(text: string)
 		if #issues < 30 then

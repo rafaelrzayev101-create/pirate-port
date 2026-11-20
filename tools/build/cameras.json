@@ -1,9 +1,80 @@
 {
-  "_comment": "The builder's three fixed cameras (stage 4 plan, part 12, B1; owner 2026-11-20): harbour -- the harbour's wide view, plot -- one plot (plot 4, x = -42.5), water -- from the water. position and look_at in studs; method -- how shots.py holds the camera (capture: screen_capture's own camera; follow: the camera module).",
+  "_comment": "The builder's three fixed cameras (stage 4 plan, part 12, B1; owner 2026-11-20): harbour -- the harbour's wide view (K1: from the land behind the town over the bay to the horizon -- the cape, the islands, the closed gate), plot -- one plot (plot 4, x = -42.5), water -- from the water. position and look_at in studs; method -- how shots.py holds the camera (capture: screen_capture's own camera; follow: the camera module). palette -- the cameras tools/build/palette.py measures on (L2's calibration set, kept when the owner's harbour shot moved to the bay in K1).",
   "method": "capture",
   "cameras": {
-    "harbour": { "position": [-150, 55, 170], "look_at": [0, 4, -40] },
-    "plot": { "position": [-5, 32, 48], "look_at": [-42.5, 2, -14] },
-    "water": { "position": [40, 7, 95], "look_at": [-30, 6, -20] }
+    "harbour": {
+      "position": [
+        250,
+        110,
+        -180
+      ],
+      "look_at": [
+        -200,
+        0,
+        380
+      ]
+    },
+    "plot": {
+      "position": [
+        -5,
+        32,
+        48
+      ],
+      "look_at": [
+        -42.5,
+        2,
+        -14
+      ]
+    },
+    "water": {
+      "position": [
+        40,
+        7,
+        95
+      ],
+      "look_at": [
+        -30,
+        6,
+        -20
+      ]
+    }
+  },
+  "palette": {
+    "harbour": {
+      "position": [
+        -150,
+        55,
+        170
+      ],
+      "look_at": [
+        0,
+        4,
+        -40
+      ]
+    },
+    "plot": {
+      "position": [
+        -5,
+        32,
+        48
+      ],
+      "look_at": [
+        -42.5,
+        2,
+        -14
+      ]
+    },
+    "water": {
+      "position": [
+        40,
+        7,
+        95
+      ],
+      "look_at": [
+        -30,
+        6,
+        -20
+      ]
+    }
   }
 }

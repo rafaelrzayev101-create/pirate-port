@@ -22,6 +22,7 @@ local Strings = require(Shared.data.strings)
 local Parts = require(Shared.util.Parts)
 local Assets = require(script.Parent.Assets)
 local Style = require(script.Parent.Style)
+local Backdrop = require(script.Parent.Backdrop)
 local Tags = require(Shared.util.Tags)
 
 local PortBuilder = {}
@@ -160,10 +161,13 @@ local LAND_FILL_TOP = -2
 local function buildTerrain()
 	local terrain = workspace.Terrain
 	local width = PLOT_SPACING * PortBuilder.PLOT_COUNT + 200
-	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 14, 240), Vector3.new(width + 600, 28, 480), Enum.Material.Water)
-	terrain:FillBlock(CFrame.new(0, WATER_LEVEL - 34, 240), Vector3.new(width + 600, 12, 480), Enum.Material.Sand)
+	-- The sea to the horizon first (stage 4 plan, K1: the backdrop), then
+	-- the shore and the land over it.
+	Backdrop.sea(terrain, WATER_LEVEL)
 	terrain:FillBlock(CFrame.new(0, LAND_FILL_TOP - 5, 3), Vector3.new(width, 10, 6), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, LAND_FILL_TOP - 6, -55), Vector3.new(width, 12, 110), Enum.Material.Grass)
+	Backdrop.land(terrain, LAND_FILL_TOP, width / 2)
+	Backdrop.paint(terrain)
 end
 
 -- The shore's foam (docs/STYLE.md, water): Terrain water has no foam of
@@ -490,12 +494,14 @@ end
 
 -- The gate into the sea after the launch's last one (owner's answer 5,
 -- stage 3 plan): shut, with the sea's name and "в обновлении", no price.
--- It stands on the horizon in the middle of the port, past where ships
--- wait during a voyage (every plot's SeaExit at z = 260, VoyageView), so
--- no ship sails through it; tools/play/gate_clearance.lua checks that
--- against the longest hull. Everyone on the server sees it. The sign is on
--- the gate's face, not a BillboardGui: the first minutes show one goal.
-local CLOSED_GATE_Z = 320
+-- It stands on the horizon in the middle of the port, at the bay's mouth
+-- past the cape (stage 4 plan, K1; it stood at z = 320 before the
+-- backdrop), far past where ships wait during a voyage (every plot's
+-- SeaExit at z = 260, VoyageView), so no ship sails through it;
+-- tools/play/gate_clearance.lua checks that against the longest hull.
+-- Everyone on the server sees it. The sign is on the gate's face, not a
+-- BillboardGui: the first minutes show one goal.
+local CLOSED_GATE_Z = 700
 local function buildClosedGate(port: Instance)
 	local seaName = Strings.seaNames[config.launchLastSea + 1]
 	if seaName == nil then

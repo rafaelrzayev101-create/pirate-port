@@ -1,56 +1,56 @@
 # The sheet's colours on the snapshot
 
-`python3 tools/build/palette.py l2` (stage 4 plan, L2; owner's answer 32): 3 runs of the three cameras of tools/build/cameras.json in Play, the live look equal to Style.luau. Each lit colour within 10% of the sheet in every channel, shadows colder than the sun.
+`python3 tools/build/palette.py k1` (stage 4 plan, L2; owner's answer 32): 3 runs of the palette's three cameras (tools/build/cameras.json, "palette") in Play, the live look equal to Style.luau. Each lit colour within 10% of the sheet in every channel, shadows colder than the sun.
 
-## l2-1
-
-| Check | Detail | OK |
-| --- | --- | --- |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-1-harbour.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-1-plot.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-1-water.jpg | info |
-| sand in sun | #D8CE9C against #F0D9A0 (-10/-5/-2%; -24/-11/-4 of 255), 1481 nodes | PASS |
-| grass in sun | #80B558 against #7DB855 (+2/-2/+4%; +3/-3/+3 of 255), 1107 nodes | PASS |
-| plank in sun | #D4AA67 against #D9A066 (-2/+6/+1%; -5/+10/+1 of 255), 3241 nodes | PASS |
-| roof in sun | #C5673C against #C8643C (-2/+3/+0%; -3/+3/+0 of 255), 337 nodes | PASS |
-| water in sun | #2CB7AD against #2FB5B0 (-6/+1/-2%; -3/+2/-3 of 255), 37513 nodes | PASS |
-| ground in sun | #79A357 against #7DB855 (-3/-11/+2%; -4/-21/+2 of 255), 83 nodes | info |
-| sand: shadow | too few nodes (1481 in sun, 8 in shadow) | info |
-| grass: shadow | too few nodes (1107 in sun, 1 in shadow) | info |
-| plank: the shadow is colder | shadow #232022, sun #D4AA67: blue/red 2.00 times the sun's (need 1.15) | PASS |
-
-## l2-2
+## k1-1
 
 | Check | Detail | OK |
 | --- | --- | --- |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-2-harbour.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-2-plot.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-2-water.jpg | info |
-| sand in sun | #D8CF9D against #F0D9A0 (-10/-5/-2%; -24/-10/-3 of 255), 1481 nodes | PASS |
-| grass in sun | #82B75A against #7DB855 (+4/-1/+6%; +5/-1/+5 of 255), 1107 nodes | PASS |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-1-harbour.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-1-plot.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-1-water.jpg | info |
+| sand in sun | #E0D8A7 against #F0D9A0 (-7/+0/+4%; -16/-1/+7 of 255), 1481 nodes | PASS |
+| grass in sun | #81B65A against #7DB855 (+3/-1/+6%; +4/-2/+5 of 255), 1624 nodes | PASS |
 | plank in sun | #D4AA69 against #D9A066 (-2/+6/+3%; -5/+10/+3 of 255), 3241 nodes | PASS |
-| roof in sun | #C66A3E against #C8643C (-1/+6/+3%; -2/+6/+2 of 255), 337 nodes | PASS |
-| water in sun | #2DB8AD against #2FB5B0 (-4/+2/-2%; -2/+3/-3 of 255), 37513 nodes | PASS |
+| roof in sun | #C76A3E against #C8643C (+0/+6/+3%; -1/+6/+2 of 255), 337 nodes | PASS |
+| water in sun | #2DB7AD against #2FB5B0 (-4/+1/-2%; -2/+2/-3 of 255), 37513 nodes | PASS |
 | ground in sun | #7EA55C against #7DB855 (+1/-10/+8%; +1/-19/+7 of 255), 83 nodes | info |
 | sand: shadow | too few nodes (1481 in sun, 8 in shadow) | info |
-| grass: shadow | too few nodes (1107 in sun, 1 in shadow) | info |
+| grass: shadow | too few nodes (1624 in sun, 1 in shadow) | info |
 | plank: the shadow is colder | shadow #232023, sun #D4AA69: blue/red 2.02 times the sun's (need 1.15) | PASS |
 
-## l2-3
+## k1-2
 
 | Check | Detail | OK |
 | --- | --- | --- |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-3-harbour.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-3-plot.jpg | info |
-| capture | /home/gustav-may1943/pirate-port/play-shots/build-l2-3-water.jpg | info |
-| sand in sun | #D8CF9D against #F0D9A0 (-10/-5/-2%; -24/-10/-3 of 255), 1481 nodes | PASS |
-| grass in sun | #82B75B against #7DB855 (+4/-1/+7%; +5/-1/+6 of 255), 1107 nodes | PASS |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-2-harbour.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-2-plot.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-2-water.jpg | info |
+| sand in sun | #E0D8A7 against #F0D9A0 (-7/+0/+4%; -16/-1/+7 of 255), 1481 nodes | PASS |
+| grass in sun | #81B65A against #7DB855 (+3/-1/+6%; +4/-2/+5 of 255), 1624 nodes | PASS |
 | plank in sun | #D4AA69 against #D9A066 (-2/+6/+3%; -5/+10/+3 of 255), 3241 nodes | PASS |
-| roof in sun | #C66A3E against #C8643C (-1/+6/+3%; -2/+6/+2 of 255), 337 nodes | PASS |
+| roof in sun | #C7693E against #C8643C (+0/+5/+3%; -1/+5/+2 of 255), 337 nodes | PASS |
 | water in sun | #2DB8AD against #2FB5B0 (-4/+2/-2%; -2/+3/-3 of 255), 37513 nodes | PASS |
 | ground in sun | #7EA55C against #7DB855 (+1/-10/+8%; +1/-19/+7 of 255), 83 nodes | info |
 | sand: shadow | too few nodes (1481 in sun, 8 in shadow) | info |
-| grass: shadow | too few nodes (1107 in sun, 1 in shadow) | info |
+| grass: shadow | too few nodes (1624 in sun, 1 in shadow) | info |
+| plank: the shadow is colder | shadow #232023, sun #D4AA69: blue/red 2.02 times the sun's (need 1.15) | PASS |
+
+## k1-3
+
+| Check | Detail | OK |
+| --- | --- | --- |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-3-harbour.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-3-plot.jpg | info |
+| capture | /home/gustav-may1943/pirate-port/play-shots/build-k1-3-water.jpg | info |
+| sand in sun | #DED6A6 against #F0D9A0 (-8/-1/+4%; -18/-3/+6 of 255), 1481 nodes | PASS |
+| grass in sun | #86BD5A against #7DB855 (+7/+3/+6%; +9/+5/+5 of 255), 1624 nodes | PASS |
+| plank in sun | #D4AA69 against #D9A066 (-2/+6/+3%; -5/+10/+3 of 255), 3241 nodes | PASS |
+| roof in sun | #C66A3F against #C8643C (-1/+6/+5%; -2/+6/+3 of 255), 337 nodes | PASS |
+| water in sun | #2CB7AD against #2FB5B0 (-6/+1/-2%; -3/+2/-3 of 255), 37513 nodes | PASS |
+| ground in sun | #7CA35B against #7DB855 (-1/-11/+7%; -1/-21/+6 of 255), 83 nodes | info |
+| sand: shadow | too few nodes (1481 in sun, 8 in shadow) | info |
+| grass: shadow | too few nodes (1624 in sun, 1 in shadow) | info |
 | plank: the shadow is colder | shadow #232023, sun #D4AA69: blue/red 2.02 times the sun's (need 1.15) | PASS |
 
 Result: PASS
@@ -96,6 +96,8 @@ Result: PASS
 - `palette.sand` = #F0D9A0
 - `palette.grass` = #7DB855
 - `palette.ground` = #7DB855
+- `palette.rock` = #B3AA9C
+- `palette.mountain` = #8C96A3
 - `accents.iron` = #3A3A40
 - `accents.belt` = #2D2D32
 - `accents.roller` = #6E6E73
