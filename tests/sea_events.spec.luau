@@ -261,6 +261,43 @@ t:test("a forced departure doesn't spend the aurora; a second aurora adds its de
 	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 4)
 end)
 
+-- One aurora rule (stage 4 plan, `refactor(ships): one aurora rule`): the
+-- Studio check's table and the roll read the same Ships.auroraMult, and
+-- only a departure that rolls spends it.
+local function sameChances(actual, expected, message: string)
+	for outcome, chance in expected do
+		Testkit.expectClose(actual[outcome], chance, 1e-12, `{message}: {outcome}`)
+	end
+	for outcome in actual do
+		Testkit.expectTrue(expected[outcome] ~= nil, `{message}: extra {outcome}`)
+	end
+end
+
+t:test("one aurora rule: chancesNow shows what the next send rolls, and only the send spends it", function()
+	local data = ProfileSchema.template()
+	data.stats.playSeconds = QUIET_UNTIL
+	data.boosts.aurora = { mult = 2, departuresLeft = 1 }
+	Testkit.expectEqual(Ships.auroraMult(data), 2)
+	local _, storm = Departures.chancesNow(data, config, 4)
+	sameChances(storm, VoyageEvents.chances(config, 2, 4), "the aurora's x2 under a storm's x4")
+	-- The plan's numbers (S2b): nothing 0.508, golden 0.152, rainbow 0.032.
+	Testkit.expectClose((storm :: any).nothing, 0.508, 1e-9)
+	Testkit.expectClose((storm :: any).golden_mutation, 0.152, 1e-9)
+	Testkit.expectClose((storm :: any).rainbow_mutation, 0.032, 1e-9)
+	local _, calm = Departures.chancesNow(data, config, 1)
+	sameChances(calm, VoyageEvents.chances(config, 2, 1), "the aurora's x2, calm")
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 1, "chancesNow only reads")
+	-- 0.993 is rainbow in the calm table at x2 and golden at x1.
+	Ships.send(data, "ship_1", T0, fixedRng(0.993), config, items)
+	Testkit.expectEqual(data.ships.ship_1.voyage.event, "rainbow_mutation", "the send rolled the table shown")
+	Testkit.expectEqual(data.boosts.aurora.departuresLeft, 0)
+	Testkit.expectEqual(Ships.auroraMult(data), 1, "spent: back to 1, though mult stays 2")
+	local _, after = Departures.chancesNow(data, config, 1)
+	sameChances(after, VoyageEvents.chances(config, 1, 1), "after the aurora")
+	data.boosts.aurora = nil
+	Testkit.expectEqual(Ships.auroraMult(data), 1, "a profile without the boost")
+end)
+
 t:test("the golden galleon: a chest of 10 M of sea 6 in coins, 10 415 625", function()
 	local data = ProfileSchema.template()
 	data.stats.playSeconds = QUIET_UNTIL

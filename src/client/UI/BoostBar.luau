@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Ships = require(Shared.logic.Ships)
 local Strings = require(Shared.data.strings)
 local config = require(Shared.data.config)
 local State = require(script.Parent.Parent.State)
@@ -38,8 +39,8 @@ local function refresh()
 				table.insert(lines, string.format(Strings.boosts[name], boost.mult, clock(left)))
 			end
 		end
-		local aurora = data.boosts.aurora
-		if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then
+		local aurora = Ships.activeAurora(data)
+		if aurora ~= nil then
 			table.insert(lines, string.format(Strings.boosts.aurora, aurora.mult, aurora.departuresLeft))
 		end
 		local storm = ReplicatedStorage:FindFirstChild("Storm")

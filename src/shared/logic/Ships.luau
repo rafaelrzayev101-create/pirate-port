@@ -229,6 +229,22 @@ function Ships.fleetIncomePerMinute(
 	return total
 end
 
+-- The aurora (sea 7's first-entry event) while it covers the fleet's
+-- next departures that roll an event, or nil. The boosts bar shows it by
+-- the same rule.
+function Ships.activeAurora(data)
+	local aurora = data.boosts and data.boosts.aurora
+	return if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then aurora else nil
+end
+
+-- The aurora's x on mutation chances for a departure now: its mult while
+-- it lasts, else 1. The one rule for Ships.send (which also spends a
+-- departure of it) and Departures.chancesNow (which only reads it).
+function Ships.auroraMult(data): number
+	local aurora = Ships.activeAurora(data)
+	return if aurora ~= nil then aurora.mult else 1
+end
+
 -- Departs `shipId` to its route sea (Ships.routeSea). `forcedEvent`
 -- (Studio test tool only) replaces the rolled outcome without touching
 -- chest pity. `eventMult` -- a storm's (Storms.eventMult; default 1)
@@ -255,12 +271,11 @@ function Ships.send(
 	if forcedEvent ~= nil then
 		event = forcedEvent
 	else
-		-- The aurora (sea 7's first-entry event) covers the fleet's next
-		-- departures that roll an event, the send on leave too.
-		local aurora = data.boosts and data.boosts.aurora
-		local mutationMult = 1
-		if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then
-			mutationMult = aurora.mult
+		-- A departure that rolls spends one of the aurora's, the send on
+		-- leave too.
+		local mutationMult = Ships.auroraMult(data)
+		local aurora = Ships.activeAurora(data)
+		if aurora ~= nil then
 			aurora.departuresLeft -= 1
 		end
 		local rolled = VoyageEvents.roll(rng, data.chestPity, cfg, mutationMult, eventMult)

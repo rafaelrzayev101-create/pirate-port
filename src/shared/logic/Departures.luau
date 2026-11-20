@@ -34,9 +34,7 @@ function Departures.chancesNow(data, cfg, eventMult: number?, devForced: string?
 	if forced ~= nil then
 		return forced, nil
 	end
-	local aurora = data.boosts and data.boosts.aurora
-	local mutationMult = if aurora ~= nil and (aurora.departuresLeft or 0) > 0 then aurora.mult else 1
-	return nil, VoyageEvents.chances(cfg, mutationMult, eventMult)
+	return nil, VoyageEvents.chances(cfg, Ships.auroraMult(data), eventMult)
 end
 
 -- Ships.send with the departure rules. Returns what Ships.send returns.
