@@ -451,10 +451,10 @@ t:test(
 		local bySea = config.warehouse.capacityBySea
 		Testkit.expectEqual(#bySea, #config.seas)
 		Testkit.expectEqual(Ships.capacity(1, config), 200)
-		-- Re-derived with the market event in the reference (stage 4 plan, M2).
-		Testkit.expectEqual(Ships.capacity(2, config), 480)
-		Testkit.expectEqual(Ships.capacity(3, config), 1500)
-		Testkit.expectEqual(Ships.capacity(7, config), 110000)
+		-- Derived once by the owner's rule (б) from the k of stage 4 plan, M2b.
+		Testkit.expectEqual(Ships.capacity(2, config), 460)
+		Testkit.expectEqual(Ships.capacity(3, config), 1300)
+		Testkit.expectEqual(Ships.capacity(7, config), 82000)
 		for seaId = 2, #bySea do
 			Testkit.expectTrue(
 				Ships.capacity(seaId, config) >= Ships.capacity(seaId - 1, config),

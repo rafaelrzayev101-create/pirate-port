@@ -27,32 +27,52 @@ local function runOf(bySea: { { number } })
 	return { trajectories = trajectories }
 end
 
-t:test("the table: two of the largest, never under 200 nor under the sea before, sea 10 as sea 9", function()
-	local run = runOf({
-		{ 20, 28 }, -- sea 1: 56 -> the base 200
-		{ 150, 270 }, -- sea 2: 540
-		{ 700, 784 }, -- sea 3: 1 568 -> 1 600
-		{ 2000, 2488 }, -- 5 000
-		{ 7032, 4000 }, -- 15 000
-		{ 27587, 9000 }, -- 56 000
-		{ 46693, 15000 }, -- 94 000
-		{ 35063, 15000 }, -- 71 000 < 94 000: held at 94 000
-		{ 31550, 10000 }, -- 64 000: 94 000
-	})
-	local capacities = WarehouseCapacity.tableOf(run, config)
-	Testkit.expectEqual(#capacities, #config.seas)
-	local expected = { 200, 540, 1600, 5000, 15000, 56000, 94000, 94000, 94000, 94000 }
-	for seaIndex, capacity in expected do
-		Testkit.expectEqual(capacities[seaIndex], capacity, `sea {seaIndex}`)
+t:test(
+	"the table: two of the second largest or the largest, never under 200 nor under the sea before, sea 10 as sea 9",
+	function()
+		local run = runOf({
+			{ 20, 28 }, -- sea 1: 40 -> the base 200
+			{ 150, 270 }, -- sea 2: two of 150 = 300
+			{ 700, 784 }, -- sea 3: 1 400
+			{ 2000, 2488 }, -- 4 000
+			{ 7032, 4000 }, -- two of 4 000 = 8 000 over 7 032
+			{ 27587, 9000 }, -- the largest 27 587 over two of 9 000 -> 28 000
+			{ 46693, 15000 }, -- 46 693 -> 47 000
+			{ 35063, 15000 }, -- 36 000 < 47 000: held at 47 000
+			{ 31550, 10000 }, -- 32 000: 47 000
+		})
+		local capacities = WarehouseCapacity.tableOf(run, config)
+		Testkit.expectEqual(#capacities, #config.seas)
+		local expected = { 200, 300, 1400, 4000, 8000, 28000, 47000, 47000, 47000, 47000 }
+		for seaIndex, capacity in expected do
+			Testkit.expectEqual(capacities[seaIndex], capacity, `sea {seaIndex}`)
+		end
+		Testkit.expectEqual(WarehouseCapacity.percentile({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0.9), 9)
+		Testkit.expectEqual(WarehouseCapacity.percentile({}, 0.5), 0)
 	end
-	Testkit.expectEqual(WarehouseCapacity.percentile({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0.9), 9)
-	Testkit.expectEqual(WarehouseCapacity.percentile({}, 0.5), 0)
+)
+
+-- The owner's rule (2026-11-20, stage 4 plan, M2b; question 33 (б)): no
+-- single trajectory sets the capacity. Sea 5 of M2b's derivation: the
+-- largest 7 581, the next 4 969 -- two of the largest would be 16 000.
+t:test("one lucky trajectory: two of the second largest, the largest still fits once", function()
+	Testkit.expectEqual(WarehouseCapacity.need({ 3000, 4658, 4969, 7581 }), 9938)
+	Testkit.expectEqual(WarehouseCapacity.roundUp2(WarehouseCapacity.need({ 3000, 4658, 4969, 7581 })), 10000)
+	-- An outlier over two of the next: the largest itself.
+	Testkit.expectEqual(WarehouseCapacity.need({ 1000, 1200, 5000 }), 5000)
+	-- One trajectory in the sea: no second, the largest alone; none: nothing.
+	Testkit.expectEqual(WarehouseCapacity.need({ 700 }), 700)
+	Testkit.expectEqual(WarehouseCapacity.need({}), 0)
+	-- The largest always fits once.
+	for _, values in { { 10, 20, 30 }, { 5, 5, 100 }, { 1, 2 } } do
+		Testkit.expectTrue(WarehouseCapacity.need(values) >= values[#values], "the largest fits")
+	end
 end)
 
 -- The owner's storm return (2026-11-19; stage 4 plan, W1) on a real short
 -- run: the departures in a storm are a part of all departures, so a
 -- trajectory's largest return in a storm is never above its largest, and
--- the table -- two of the largest -- holds two of the storm's.
+-- the table -- never under the largest -- holds one of the storm's.
 t:test("a real run: the largest return in a storm never above the largest, and storms do come", function()
 	local CostCurve = require("../src/shared/logic/CostCurve")
 	local ReferenceModel = require("../tools/sim/ReferenceModel")

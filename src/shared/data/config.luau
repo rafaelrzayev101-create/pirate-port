@@ -665,11 +665,13 @@ config.ftue = {
 -- seas 3-9 again with the book's normal rows and the cap, commit I;
 -- seas 3-9 again with the server's storms in the reference, stage 4 S2b
 -- (owner's answer 24); seas 3-9 again with the market event in the
--- reference, stage 4 M2 (owner's answer 29): seas in order, the median
--- time to the next gate on T(n), seeds 444,
+-- reference, stage 4 M2 (owner's answer 29); seas 3-9 again on 200
+-- trajectories, stage 4 M2b (owner, 2026-11-20: on 50 the bisection's
+-- noise moved the ship of the line to 0.74, on 200 it is 0.85): seas in
+-- order, the median time to the next gate on T(n), seeds 444,
 -- 50 trajectories (the owner's rule of 2026-11-16: fitting on 50 seeds,
--- 200 for the final report only; 200 before it); the class of sea 10
--- takes sea 9's k). `future` classes (seas 9-10) come
+-- 200 for the final report only; 200 before it; M2b on 200 by the
+-- owner's word); the class of sea 10 takes sea 9's k). `future` classes (seas 9-10) come
 -- with updates: no name, never sold, there so the simulations count all
 -- ten seas. Slot counts per item kind (GAME_DESIGN §4: one hull, masts
 -- 1-4, a sail per mast, cannons 2-8, crew 2-12); slot ids are
@@ -686,31 +688,31 @@ config.shipClasses = {
 	sloop = {
 		seaId = 3,
 		price = 2e3,
-		cargoFactor = 0.96,
+		cargoFactor = 0.91,
 		slots = { plank = 1, mast = 1, sail = 1, cannon = 2, crew = 3 },
 	},
 	brig = {
 		seaId = 4,
 		price = 2e4,
-		cargoFactor = 1.03,
+		cargoFactor = 0.99,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 4, captain = 1 },
 	},
 	frigate = {
 		seaId = 5,
 		price = 2e5,
-		cargoFactor = 1.07,
+		cargoFactor = 1.00,
 		slots = { plank = 1, mast = 2, sail = 2, cannon = 4, crew = 6, captain = 1 },
 	},
 	galleon = {
 		seaId = 6,
 		price = 2e6,
-		cargoFactor = 0.96,
+		cargoFactor = 0.88,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 6, crew = 8, captain = 1 },
 	},
 	ship_of_the_line = {
 		seaId = 7,
 		price = 2e7,
-		cargoFactor = 0.74,
+		cargoFactor = 0.85,
 		slots = { plank = 1, mast = 3, sail = 3, cannon = 8, crew = 10, engine = 1, captain = 1 },
 	},
 	flagship = {
@@ -722,14 +724,14 @@ config.shipClasses = {
 	future_9 = {
 		seaId = 9,
 		price = 2e9,
-		cargoFactor = 0.42,
+		cargoFactor = 0.43,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
 	future_10 = {
 		seaId = 10,
 		price = 2e10,
-		cargoFactor = 0.42,
+		cargoFactor = 0.43,
 		future = true,
 		slots = { plank = 1, mast = 4, sail = 4, cannon = 8, crew = 12, engine = 1, captain = 1 },
 	},
@@ -813,18 +815,22 @@ config.shipyard = {
 -- variants together). Cargo that doesn't fit waits on the ship. The
 -- capacity grows with the gates, no purchase (owner's answer 8; stage 3
 -- plan, commit F): capacityBySea[n] while sea n is the furthest open, for
--- every resource -- at least two full fleet returns in sea n by the
--- reference player (tools/sim/WarehouseTable.luau: the largest return of
--- one resource over 200 trajectories and the whole sea, seeds 444, x2,
--- rounded up to two significant digits), never under capacityPerResource
--- (sea 1) nor under an earlier sea's; sea 10 takes sea 9's. The pass
+-- every resource -- full fleet returns in sea n by the reference player
+-- (tools/sim/WarehouseTable.luau, the owner's rule of 2026-11-20, stage 4
+-- M2b: over 200 trajectories and the whole sea, seeds 444, the larger of
+-- two of the second largest return and the largest, rounded up to two
+-- significant digits -- no single trajectory sets the capacity, and the
+-- largest return still fits one «Продать всё»), never under
+-- capacityPerResource (sea 1) nor under an earlier sea's; sea 10 takes
+-- sea 9's. The pass
 -- «Расширение склада» (+50%) comes with stage 5 (SPEC_ENGAGEMENT §5.2).
 config.warehouse = {
 	capacityPerResource = 200,
-	-- Re-derived with the market event in the reference and its k (stage 4,
-	-- M2; with the storms, S2b: 200 / 480 / 1500 / 4200 / 9600 / 40000 /
-	-- 91000 / 91000 / 92000 / 92000).
-	capacityBySea = { 200, 480, 1500, 6200, 17000, 41000, 110000, 110000, 110000, 110000 },
+	-- Derived once by the rule above from the k of M2b (stage 4; M2's,
+	-- two of the largest: 200 / 480 / 1500 / 6200 / 17000 / 41000 / 110000
+	-- / 110000 / 110000 / 110000; S2b's: 200 / 480 / 1500 / 4200 / 9600 /
+	-- 40000 / 91000 / 91000 / 92000 / 92000).
+	capacityBySea = { 200, 460, 1300, 3500, 10000, 37000, 82000, 82000, 82000, 82000 },
 }
 
 -- SPEC_ENGAGEMENT §3.4: back after this long, the "Корабли вернулись"

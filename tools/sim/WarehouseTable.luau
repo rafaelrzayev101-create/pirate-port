@@ -16,7 +16,9 @@ local run = WarehouseCapacity.run(config, TRIALS, SEED)
 local capacities = WarehouseCapacity.tableOf(run, config)
 
 print(`{TRIALS} trajectories, seeds {SEED}`)
-print("| Sea | Largest return: p10 / median / p90 / p99 / max | Two of the max | Capacity | One fits | Two fit |")
+print(
+	"| Sea | Largest return: p10 / median / p90 / p99 / second / max | Need: max(2 x second, max) | Capacity | One fits | Two fit |"
+)
 print("| --- | --- | --- | --- | --- | --- |")
 for seaIndex = 1, WarehouseCapacity.LAST_SEA do
 	local values = WarehouseCapacity.largest(run, seaIndex)
@@ -28,14 +30,15 @@ for seaIndex = 1, WarehouseCapacity.LAST_SEA do
 	end
 	print(
 		string.format(
-			"| %d | %d / %d / %d / %d / %d | %d | %d | %d of %d | %d of %d |",
+			"| %d | %d / %d / %d / %d / %d / %d | %d | %d | %d of %d | %d of %d |",
 			seaIndex,
 			WarehouseCapacity.percentile(values, 0.1),
 			WarehouseCapacity.percentile(values, 0.5),
 			WarehouseCapacity.percentile(values, 0.9),
 			WarehouseCapacity.percentile(values, 0.99),
+			values[#values - 1] or 0,
 			values[#values] or 0,
-			2 * (values[#values] or 0),
+			WarehouseCapacity.need(values),
 			capacity,
 			one,
 			#values,

@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-20 08:46:39 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-20 14:08:23 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,
@@ -44,7 +44,7 @@ No departure events before 10:00 of play; the scripted silver_chest (2.50 V coin
 | No catalog reward by 15:00 in any run of the scenario (commit I: the gates' windows hold, the owner's rule; sea 1's rows at 10:00, median, of 21; its first threshold, 30%, at 7 rows) | 0 in every simulate of the scenario's design in this run, the tuning's candidates and the pool's jobs included (24 in the comparison designs -- in random every departure rolls its event, and the chests' eggs bring sea 1's section to 30% before 10:00; info); 0 before 10:00 and 0 by 15:00 in the 300 players; 6 rows | 0 (else: rerun without the rewards, plan, commit I) | PASS |
 | The whole book at 15:00, median (p10 .. p90) | 2.63% (2.63 .. 3.01), 300 players | -- | info |
 | The sea-2 boss by 15:00: opened at 11:00.0 / beaten (players), the win's minute; effective power at 15:00 vs its requirement, median (p10 .. p90) | 300 / 0 of 300, none; 5 (5 .. 10) vs 80 | -- | info |
-| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.31% vs 5.6%; sea 3 1.98% vs 3.4% (on the sloop, 83% of the fleet's coins) | below | PASS |
+| Whatever the luck: an egg's share of a ship's income (every find in an empty slot) vs the §1 threshold | sea 2 2.31% vs 5.6%; sea 3 1.98% vs 3.4% (on the sloop, 82% of the fleet's coins) | below | PASS |
 | Crab requirement vs the least fleet power at the first try | 3 vs 5 (300 of 300 players got there) | requirement <= least power, every player | PASS |
 | Gate 2, median (p10 .. p90) | 3:01.0 (3:01.0 .. 3:01.0) | 3:00 +/- 20s | PASS |
 | Gate 3, median (p10 .. p90) | 8:59.0 (8:59.0 .. 8:59.0) | 9:00 +/- 30s | PASS |
