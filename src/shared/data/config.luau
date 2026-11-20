@@ -41,6 +41,39 @@ config.storms = {
 	eggGapSlackSeconds = 60,
 }
 
+-- Barrels and wreckage in the harbour (SPEC_SYSTEMS §8; stage 4 plan, S3,
+-- reading 7): one every uniform(everyMinSeconds, everyMaxSeconds) while a
+-- player with 10:00 of play has a ship at sea, on the water before that
+-- player's dock; at most maxAlive at once, each for lifeSeconds. The first
+-- to click it gets coins uniform(coinsMinM, coinsMaxM) x M of their
+-- furthest sea (M = the reference income a minute, §1), or in eggChance a
+-- basic egg of that sea. Not in the reference (owner's answer 29: they
+-- need clicks). Mine (plan, S3): maxDistance -- the plots' step of 85
+-- studs and room for the dock; historySeconds -- the barrel's life and a
+-- second; speedSlack and pathSlackStuds -- over any stretch of the
+-- character's path across the ground, walking's speed x speedSlack plus
+-- pathSlackStuds (a bunch of positions after a network stall; S3: 1.25,
+-- the plan's 1.5 was for jumps, which the ground path leaves out);
+-- spawnAhead and spawnSpread -- where on the water
+-- before the dock (from the plot's point: z from spawnAhead[1] to
+-- spawnAhead[2], x within +-spawnSpread), past the moored boats and short
+-- of a risen boss's body (BossSpot at z 60).
+config.barrels = {
+	everyMinSeconds = 20,
+	everyMaxSeconds = 30,
+	maxAlive = 3,
+	lifeSeconds = 12,
+	coinsMinM = 0.03,
+	coinsMaxM = 0.1,
+	eggChance = 0.03,
+	maxDistance = 120,
+	historySeconds = 13,
+	speedSlack = 1.25,
+	pathSlackStuds = 10,
+	spawnAhead = { 40, 50 },
+	spawnSpread = 18,
+}
+
 -- SPEC_SYSTEMS §1: income(n) = referenceIncomePerMinuteAtSea1 * 5^(n-1);
 -- eggPrice(n, basic) = income(n) * (simpleEggEffortSeconds / 60) -- a
 -- simple egg costs 20 seconds of reference income. Used by Economy.luau.

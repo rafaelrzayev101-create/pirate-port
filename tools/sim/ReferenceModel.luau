@@ -57,6 +57,7 @@ local Ships = require("../../src/shared/logic/Ships")
 local Voyage = require("../../src/shared/logic/Voyage")
 local VoyageEvents = require("../../src/shared/logic/VoyageEvents")
 local Chests = require("../../src/shared/logic/Chests")
+local Barrels = require("../../src/shared/logic/Barrels")
 local Economy = require("../../src/shared/logic/Economy")
 local ProfileSchema = require("../../src/shared/logic/ProfileSchema")
 local SeaEvents = require("../../src/shared/logic/SeaEvents")
@@ -183,7 +184,8 @@ export type ServerOptions = {
 	-- "holds the goods for the storm", for the shared goal; the warehouse's
 	-- capacity is not modelled -- an upper bound of the goal's share).
 	storms: (StormOptions | false)?,
-	barrels: { everyMin: number, everyMax: number, coinsMinM: number, coinsMaxM: number, eggChance: number }?,
+	-- Barrels (S3): config.barrels' table (Barrels.nextDelay, Barrels.roll).
+	barrels: { [string]: any }?,
 	marketEvent: { every: number, duration: number, mult: number }?,
 	friendsMult: number?,
 	crowd: number?,
@@ -789,7 +791,17 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 	end
 	local crowd = server.crowd or 1
 	local barrels = server.barrels
-	local nextBarrel = if barrels then uniform(barrels.everyMin, barrels.everyMax) else math.huge
+	-- The run's config with this variant's barrels (they may differ from config's).
+	local barrelCfg = nil
+	if barrels then
+		barrelCfg = table.clone(cfg)
+		barrelCfg.barrels = barrels
+	end
+	-- Barrels draw from a generator of their own (S3): from serverRng they
+	-- would shift the storms' schedule, and the variant's paired differences
+	-- against run (b) would mix the storms' luck with the barrels.
+	local barrelRng = ReferenceModel.makeLcg(trialSeed * 104729 + 13)
+	local nextBarrel = if barrelCfg then Barrels.nextDelay(barrelRng, barrelCfg) else math.huge
 
 	local function supplyNow(seaId: number): number
 		local at = lastSaleAt[seaId]
@@ -1886,16 +1898,17 @@ local function runTrajectory(opts: Options, rng, trialSeed: number)
 			-- A barrel (SPEC_SYSTEMS §8): this player alone takes every one.
 			t = nextBarrel
 			data.stats.playSeconds = t
-			nextBarrel = t + uniform((barrels :: any).everyMin, (barrels :: any).everyMax)
+			nextBarrel = t + Barrels.nextDelay(barrelRng, barrelCfg)
 			if t >= quietUntil() then
-				local b = barrels :: any
 				local m = data.seaUnlocked
 				result.firstBarrelAt = result.firstBarrelAt or t
-				if serverRng:NextNumber() < b.eggChance then
+				-- The same roll as BarrelService's (M of the furthest sea).
+				local reward = Barrels.roll(barrelRng, m, barrelCfg)
+				if reward.kind == "egg" then
 					result.barrelEggs += 1
 					openEggs(Rewards.eggIdFor(m, "basic", eggDefs), 1)
 				else
-					local value = uniform(b.coinsMinM, b.coinsMaxM) * Economy.incomePerMinute(m, cfg)
+					local value = reward.amount
 					coins += value
 					result.barrelValue[m] = (result.barrelValue[m] or 0) + value
 					result.income[m] = (result.income[m] or 0) + value

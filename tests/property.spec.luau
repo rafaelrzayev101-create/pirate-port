@@ -45,6 +45,11 @@
 --      at once, one with cargo left waits, one without an engine stays at
 --      its dock; every departure is counted, every unit carried is unloaded
 --      or still on board, coins stay whole and non-negative;
+--  11. barrels (stage 4 plan, S3, own test): each barrel pays at most once,
+--      only to a player with 10:00 of play; a click after a teleport past
+--      the slack, a dash of a second or more, or a jump to the barrel and a
+--      click in one frame never pays, however long the wait (Barrels:
+--      the ground path over any stretch of the server's record);
 -- plus: inventory counts are whole and non-negative, warehouse stock stays
 -- within capacity (Ships.capacity).
 
@@ -73,6 +78,7 @@ local Pets = require("../src/shared/logic/Pets")
 local Tavern = require("../src/shared/logic/Tavern")
 local Catalog = require("../src/shared/logic/Catalog")
 local CatalogRewards = require("../src/shared/logic/CatalogRewards")
+local Barrels = require("../src/shared/logic/Barrels")
 local config = require("../src/shared/data/config")
 -- The game's items plus three speed items (no item in the data has a speed
 -- effect yet, stage 3 part 2 commit 2a): sequences equip and merge them
@@ -2004,6 +2010,153 @@ t:test(
 		end
 		Testkit.expectTrue(ups > 0 and kinds > 0, `forge actions: {ups} rarity, {kinds} kind`)
 		Testkit.expectTrue(strikes > 0 and short > 0, `refusals: {strikes} strikes, {short} short of coins`)
+	end
+)
+
+-- Stage 4 plan, S3 (invariant 11): three players by the barrels -- honest
+-- walkers, a teleport and a wait, a dash over frames, a jump and a click in
+-- one frame, our respawns on the plot, a player who reaches 10:00 of play
+-- midway -- the server's record of each every DT seconds, clicks at random.
+t:test(
+	"random barrel play: each pays once, only past 10:00, never after a teleport, a dash or a jump-and-click",
+	function()
+		math.randomseed(23)
+		local DT, WALK, DASH = 0.1, 16, 4.3
+		local paidHonest, refusedCheats = 0, 0
+		for _ = 1, 30 do
+			local state = Barrels.newState()
+			local now = 5000
+			local players = {}
+			for index = 1, 3 do
+				local home = { x = (index - 2) * 85, y = 3, z = 30 }
+				table.insert(players, {
+					id = index,
+					home = home,
+					pos = home,
+					ring = Barrels.newRing(now, home),
+					quietUntil = if index == 3 then now + math.random(0, 60) else now - 1,
+					mode = "walk",
+					target = home,
+					teleports = {},
+				})
+			end
+			local paid = {}
+			local nextSpawn = now + math.random() * 3
+			for _ = 1, 600 do
+				now += DT
+				if now >= nextSpawn then
+					local owner = players[math.random(1, 3)]
+					Barrels.spawn(
+						state,
+						now,
+						{
+							x = owner.home.x + math.random(-18, 18),
+							y = 3,
+							z = 40 + math.random() * 16,
+						},
+						owner.id,
+						{
+							NextNumber = function()
+								return math.random()
+							end,
+						},
+						config
+					)
+					nextSpawn = now + 2 + math.random() * 3
+				end
+				local alive = Barrels.alive(state, now, config)
+				for _, player in players do
+					local roll = math.random()
+					if roll < 0.01 then
+						-- Our code puts the character back on its plot.
+						player.pos = player.home
+						Barrels.reset(player.ring, now, player.pos)
+						player.mode = "walk"
+					elseif roll < 0.02 and #alive > 0 then
+						-- A teleport next to a barrel, then a wait.
+						local barrel = alive[math.random(1, #alive)]
+						local before = player.pos
+						player.pos = { x = barrel.point.x + 1, y = 3, z = barrel.point.z - 1 }
+						-- A hop within the slack (already by the barrel) is no cheat.
+						if Barrels.distance(before, player.pos) > config.barrels.pathSlackStuds + 2 then
+							table.insert(player.teleports, { from = now, to = now })
+						end
+						player.mode = "wait"
+					elseif roll < 0.025 and #alive > 0 and player.mode ~= "dash" then
+						-- A dash to a barrel over several frames, DASH studs each.
+						local barrel = alive[math.random(1, #alive)]
+						player.mode = "dash"
+						player.target = { x = barrel.point.x + 1, y = 3, z = barrel.point.z - 1 }
+						player.dashFrom = now
+					elseif roll < 0.06 then
+						player.mode = "walk"
+						local barrel = if #alive > 0 then alive[math.random(1, #alive)] else nil
+						player.target = if barrel then barrel.point else player.home
+					end
+					if player.mode == "dash" then
+						local dx, dz = player.target.x - player.pos.x, player.target.z - player.pos.z
+						local left = math.sqrt(dx * dx + dz * dz)
+						local step = math.min(left, DASH)
+						if left > 0 then
+							player.pos =
+								{ x = player.pos.x + dx / left * step, y = 3, z = player.pos.z + dz / left * step }
+						end
+						if left <= DASH then
+							-- Over a second of dashing is past any slack; shorter ones aren't counted.
+							if now - player.dashFrom >= 1 then
+								table.insert(player.teleports, { from = player.dashFrom, to = now })
+							end
+							player.mode = "wait"
+						end
+					elseif player.mode == "walk" then
+						local dx, dz = player.target.x - player.pos.x, player.target.z - player.pos.z
+						local left = math.sqrt(dx * dx + dz * dz)
+						local step = math.min(left, WALK * math.random() * DT)
+						if left > 0 then
+							player.pos =
+								{ x = player.pos.x + dx / left * step, y = 3, z = player.pos.z + dz / left * step }
+						end
+					end
+					Barrels.record(player.ring, now, player.pos, config)
+					if #alive > 0 and math.random() < 0.08 then
+						local barrel = alive[math.random(1, #alive)]
+						local jump = math.random() < 0.3
+						local point = if jump then { x = barrel.point.x, y = 3, z = barrel.point.z - 1 } else player.pos
+						local from = math.max(barrel.at, player.ring.since)
+						local teleported = false
+						-- Strictly after the path's start: a move recorded at that very
+						-- instant is where the character is when the path begins.
+						for _, span in player.teleports do
+							teleported = teleported or (span.from > from and span.to <= now)
+						end
+						local farJump = jump and Barrels.distance(player.pos, point) > config.barrels.pathSlackStuds + 1
+						local quietOver = now >= player.quietUntil
+						local ok = Barrels.claim(
+							state,
+							barrel.id,
+							now,
+							{ quietOver = quietOver, point = point, ring = player.ring, walkSpeed = WALK },
+							config
+						)
+						if ok then
+							Testkit.expectEqual(paid[barrel.id], nil, `barrel {barrel.id} paid twice`)
+							paid[barrel.id] = player.id
+							Testkit.expectTrue(quietOver, "a barrel paid before 10:00 of play")
+							Testkit.expectTrue(not teleported, `paid after a teleport (barrel {barrel.id})`)
+							Testkit.expectTrue(not farJump, "paid a jump to the barrel and a click in one frame")
+							paidHonest += 1
+						elseif teleported or farJump then
+							refusedCheats += 1
+						end
+					end
+				end
+				Barrels.expire(state, now, config)
+			end
+		end
+		Testkit.expectTrue(
+			paidHonest > 0 and refusedCheats > 0,
+			`{paidHonest} honest takes, {refusedCheats} cheats refused`
+		)
 	end
 )
 

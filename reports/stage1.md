@@ -1,6 +1,6 @@
 # Stage 1 balance report
 
-Generated 2026-11-20 04:03:27 by `lune run tools/sim/RunAll.luau`.
+Generated 2026-11-20 06:22:35 by `lune run tools/sim/RunAll.luau`.
 
 Verifies the SPEC_SYSTEMS §11 invariants: egg rarity shares and the pity
 guarantee hit rate (OpenEggs), merge combinatorics (MergeChains), gate
@@ -601,18 +601,31 @@ Sea 1's own market: the same minutes as run (b) in every trajectory (1.00x) -- P
 
 ## Server events, one player (information; SPEC_SYSTEMS §8)
 
-Run (b) gets the server's storms (owner's answer 24, stage 4 plan, S2b; config.storms: every 15-20 min start to start, 4 min, events x4) from 10:00 of play on the scenario's clock: 10:00 plus the reference's sea-1 lag behind the scenario's gate 2, as the sea-2 boss's floor. Against it on its seeds (200 trajectories from 222): "without storms" -- their pace; "the departure waits": a ship leaving outside a storm waits for the next if it starts within 0.67 of its voyage (the break-even of x4), knowing when -- a ceiling for this waiting rule; "goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).
+Run (b) gets the server's storms (owner's answer 24, stage 4 plan, S2b; config.storms: every 15-20 min start to start, 4 min, events x4) from 10:00 of play on the scenario's clock: 10:00 plus the reference's sea-1 lag behind the scenario's gate 2, as the sea-2 boss's floor. Against it on its seeds (200 trajectories from 222): "without storms" -- their pace; "the departure waits": a ship leaving outside a storm waits for the next if it starts within 0.67 of its voyage (the break-even of x4), knowing when -- a ceiling for this waiting rule; "goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share); "barrels" (S3; config.barrels: one every 20-30 s, coins 0.03-0.1 M of the furthest sea, a basic egg in 3%): this player takes every one -- a ceiling; they need clicks, so they stay out of the reference (owner's answer 29). Median minutes (p10-p90; against T(n) / against run (b)).
 
-| Sea | T(n) | Run (b) | without storms | storms, the departure waits | storms, goods held for them |
-| --- | --- | --- | --- | --- | --- |
-| 2 | 6.0 | 6.21 (4.7-7.2; +3.5%) | 6.21 (4.7-7.2; +3.5% / +0.0%) | 6.21 (4.7-7.2; +3.5% / +0.0%) | 6.21 (4.7-7.9; +3.5% / +0.0%) |
-| 3 | 12.0 | 10.35 (5.9-12.5; -13.7%) | 11.30 (7.5-12.9; -5.9% / +9.1%) | 10.25 (5.6-12.6; -14.6% / -1.0%) | 12.52 (7.1-15.8; +4.3% / +20.9%) |
-| 4 | 24.0 | 19.89 (12.5-25.2; -17.1%) | 22.62 (14.3-25.8; -5.7% / +13.7%) | 20.04 (10.7-25.4; -16.5% / +0.7%) | 25.63 (15.8-33.5; +6.8% / +28.8%) |
-| 5 | 48.0 | 43.40 (26.3-53.4; -9.6%) | 48.73 (33.4-56.3; +1.5% / +12.3%) | 44.93 (25.3-54.0; -6.4% / +3.5%) | 50.27 (33.0-67.0; +4.7% / +15.8%) |
-| 6 | 96.0 | 91.69 (59.0-115.0; -4.5%) | 96.82 (71.6-120.6; +0.9% / +5.6%) | 89.19 (47.1-119.4; -7.1% / -2.7%) | 92.27 (57.5-123.8; -3.9% / +0.6%) |
-| 7 | 192.0 | 179.18 (107.4-233.9; -6.7%) | 195.75 (137.2-247.5; +2.0% / +9.2%) | 158.22 (94.2-221.7; -17.6% / -11.7%) | 191.51 (116.6-239.6; -0.3% / +6.9%) |
+| Sea | T(n) | Run (b) | without storms | storms, the departure waits | storms, goods held for them | storms and barrels |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 6.0 | 6.21 (4.7-7.2; +3.5%) | 6.21 (4.7-7.2; +3.5% / +0.0%) | 6.21 (4.7-7.2; +3.5% / +0.0%) | 6.21 (4.7-7.9; +3.5% / +0.0%) | 6.21 (4.7-7.2; +3.5% / +0.0%) |
+| 3 | 12.0 | 10.35 (5.9-12.5; -13.7%) | 11.30 (7.5-12.9; -5.9% / +9.1%) | 10.25 (5.6-12.6; -14.6% / -1.0%) | 12.52 (7.1-15.8; +4.3% / +20.9%) | 9.48 (6.1-11.7; -21.0% / -8.5%) |
+| 4 | 24.0 | 19.89 (12.5-25.2; -17.1%) | 22.62 (14.3-25.8; -5.7% / +13.7%) | 20.04 (10.7-25.4; -16.5% / +0.7%) | 25.63 (15.8-33.5; +6.8% / +28.8%) | 18.71 (11.2-23.0; -22.0% / -5.9%) |
+| 5 | 48.0 | 43.40 (26.3-53.4; -9.6%) | 48.73 (33.4-56.3; +1.5% / +12.3%) | 44.93 (25.3-54.0; -6.4% / +3.5%) | 50.27 (33.0-67.0; +4.7% / +15.8%) | 40.56 (25.4-48.9; -15.5% / -6.5%) |
+| 6 | 96.0 | 91.69 (59.0-115.0; -4.5%) | 96.82 (71.6-120.6; +0.9% / +5.6%) | 89.19 (47.1-119.4; -7.1% / -2.7%) | 92.27 (57.5-123.8; -3.9% / +0.6%) | 83.45 (55.2-99.2; -13.1% / -9.0%) |
+| 7 | 192.0 | 179.18 (107.4-233.9; -6.7%) | 195.75 (137.2-247.5; +2.0% / +9.2%) | 158.22 (94.2-221.7; -17.6% / -11.7%) | 191.51 (116.6-239.6; -0.3% / +6.9%) | 164.16 (100.2-210.6; -14.5% / -8.4%) |
 
-Minutes to sea 7, median (p10-p90): run (b) 176.6 (138-209); 4091 departures in a storm; without storms 193.4 (156-221); 0 departures in a storm; storms, the departure waits 177.5 (133-214); 7569 departures in a storm; 4529 waits, 270 s each on average; storms, goods held for them 194.2 (158-230); 5174 departures in a storm.
+Minutes to sea 7, median (p10-p90): run (b) 176.6 (138-209); 4091 departures in a storm; without storms 193.4 (156-221); 0 departures in a storm; storms, the departure waits 177.5 (133-214); 7569 departures in a storm; 4529 waits, 270 s each on average; storms, goods held for them 194.2 (158-230); 5174 departures in a storm; storms and barrels 164.3 (130-189); 3753 departures in a storm.
+
+Barrels' coins against the income of each sea (all trajectories): 2: 0.1%, 3: 6.5%, 4: 7.2%, 5: 7.9%, 6: 7.6%, 7: 7.4%; 4426 basic eggs from barrels in 200 trajectories.
+
+Paired differences against run (b): each trajectory's minutes in a sea against the same trajectory's in run (b), median (p10..p90) of the change; trajectories that didn't reach the sea are left out.
+
+| Sea | without storms | storms, the departure waits | storms, goods held for them | storms and barrels |
+| --- | --- | --- | --- | --- |
+| 2 | +0.0% (+0.0..+0.0) | +0.0% (+0.0..+0.0) | +0.0% (+0.0..+5.0) | +0.0% (+0.0..+0.0) |
+| 3 | +0.0% (+0.0..+43.8) | +0.0% (-5.7..+4.0) | +19.5% (-3.9..+79.3) | -8.2% (-17.2..+8.3) |
+| 4 | +5.9% (-20.0..+59.7) | +0.0% (-27.0..+26.7) | +25.9% (-20.0..+100.1) | -7.3% (-38.2..+33.0) |
+| 5 | +6.5% (-16.6..+75.1) | +1.9% (-34.4..+56.8) | +17.0% (-28.0..+89.0) | -5.5% (-44.2..+48.7) |
+| 6 | +9.3% (-22.8..+67.2) | -2.4% (-42.4..+62.2) | +2.9% (-35.1..+80.4) | -11.4% (-38.3..+41.7) |
+| 7 | +11.4% (-25.0..+84.7) | -9.0% (-52.6..+53.0) | +4.2% (-37.3..+69.7) | -7.8% (-42.8..+55.8) |
 
 The storm's shared goal (10 minutes of the present players' reference income; the plan's threshold for a question: under 5% or over 95% for a lone player):
 

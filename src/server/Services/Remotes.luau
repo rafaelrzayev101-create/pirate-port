@@ -134,6 +134,21 @@ function Remotes.init()
 	end)
 end
 
+-- An input that isn't a Remote -- a ClickDetector's MouseClick (stage 4
+-- plan, S3: "Barrel_Click") -- through the same bucket and block as the
+-- Remotes, under its own name: true when the call may go on. It has no
+-- arguments to check, so it never strikes; a refusal by the game is no
+-- strike either (reading 7).
+function Remotes.input(name: string, player: Player): boolean
+	return RemoteGuard.check(guardStateFor(player), name, os.clock(), {}, { n = 0 }, config.remotes) == "ok"
+end
+
+-- A refused input of a player that the log should see (BarrelService: a
+-- path walking can't make), through the same window as rejected Remotes.
+function Remotes.reject(player: Player, name: string, reason: string)
+	logRejected(player, name, reason, os.clock(), false)
+end
+
 function Remotes.handle(name: string, handler: Handler)
 	assert(Remotes.SCHEMAS[name] ~= nil, `unknown Remote {name}`)
 	assert(handlers[name] == nil, `Remote {name} already has a handler`)

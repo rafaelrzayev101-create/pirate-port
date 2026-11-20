@@ -17,6 +17,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local VoyageService = require(script.Parent.VoyageService)
 local MarketService = require(script.Parent.MarketService)
 local StormService = require(script.Parent.StormService)
+local BarrelService = require(script.Parent.BarrelService)
 
 local DevService = {}
 
@@ -111,11 +112,28 @@ function DevService.init()
 		print(`[Dev] market sale: {units} {resourceId}`)
 	end)
 
-	-- A server event now (stage 4 plan, S1): "storm" starts a storm.
-	remote(folder, "Dev_ForceServerEvent", function(_player, kind)
+	-- A server event now (stage 4 plan, S1): "storm" starts a storm; "barrel"
+	-- (S3) puts a barrel before the caller's dock, whatever the clock says.
+	remote(folder, "Dev_ForceServerEvent", function(player, kind)
 		if kind == "storm" then
 			StormService.forceStorm()
+		elseif kind == "barrel" then
+			local id = BarrelService.forceFor(player)
+			print(
+				`[Dev] barrel {id or "none (3 already)"} for {player.Name}; eligible now: {#BarrelService.eligible()}`
+			)
 		end
+	end)
+
+	-- A click on barrel `id` as the server gets it, past the ClickDetector's
+	-- distance (stage 4 plan, S3): the Play check of the server's refusals
+	-- (too far, before 10:00) that a real click can't reach.
+	remote(folder, "Dev_BarrelClick", function(player, id)
+		if typeof(id) ~= "number" or id ~= id then
+			return
+		end
+		local ok, reason = BarrelService.click(player, id)
+		print(`[Dev] barrel click {id} by {player.Name}: {if ok then "taken" else "refused"} ({reason})`)
 	end)
 
 	-- The profile's last storm egg forgotten (stage 4 plan, S2): a Play

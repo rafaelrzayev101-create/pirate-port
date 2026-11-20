@@ -148,6 +148,33 @@ t:test("barrels: none before 10:00 of play", function()
 	end
 end)
 
+-- S3: barrels draw from a generator of their own, so a trajectory with
+-- barrels meets the same storms as run (b)'s on its seed -- the paired
+-- differences then show the barrels, not the storms' luck.
+t:test("barrels: the same storms as run (b) in every trajectory", function()
+	local base, barrels = run("base", STORM_LAST_SEA), run("barrels", STORM_LAST_SEA)
+	local compared = 0
+	for index, trajectory in base.trajectories do
+		local starts = {}
+		for _, window in trajectory.stormWindows do
+			starts[window.start] = true
+		end
+		local other = barrels.trajectories[index]
+		-- Each storm both met (the shorter of the two plays) starts alike.
+		local lastBase = trajectory.stormWindows[#trajectory.stormWindows]
+		for _, window in other.stormWindows do
+			if lastBase ~= nil and window.start <= lastBase.start then
+				Testkit.expectTrue(
+					starts[window.start] == true,
+					`trajectory {index}: a storm at {window.start} not in run (b)`
+				)
+				compared += 1
+			end
+		end
+	end
+	Testkit.expectTrue(compared > 0, "no storm compared")
+end)
+
 t:test("a crowd of 1: the same trajectories as no option", function()
 	local off = ReferenceModel.run(ServerEvents.options(nil :: any, TRIALS, SEED, LAST_SEA))
 	local one = ReferenceModel.run(ServerEvents.options({ crowd = 1 }, TRIALS, SEED, LAST_SEA))

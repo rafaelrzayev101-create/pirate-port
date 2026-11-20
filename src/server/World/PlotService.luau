@@ -18,6 +18,13 @@ local PlotService = {}
 local plots: { PortBuilder.Plot } = {}
 local owners: { [Player]: PortBuilder.Plot } = {}
 local characterConnections: { [Player]: RBXScriptConnection } = {}
+-- Who hears that our code put a character on its plot (BarrelService: the
+-- record of its path starts again there; stage 4 plan, S3).
+local placedListeners: { (player: Player, character: Model) -> () } = {}
+
+function PlotService.onCharacterPlaced(listener: (player: Player, character: Model) -> ())
+	table.insert(placedListeners, listener)
+end
 
 -- Ship ids in dock order: ship_1 -> dock 1, ship_2 -> dock 2, ...
 function PlotService.shipOrder(ships: { [string]: any }): { string }
@@ -119,6 +126,9 @@ local function placeCharacter(player: Player, character: Model)
 	if root ~= nil and character.Parent ~= nil then
 		task.defer(function()
 			character:PivotTo(plot.anchors.Spawn.CFrame)
+			for _, listener in placedListeners do
+				task.spawn(listener, player, character)
+			end
 		end)
 	end
 end

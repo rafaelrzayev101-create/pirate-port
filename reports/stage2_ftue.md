@@ -1,6 +1,6 @@
 # Stage 2 first-minutes scenario
 
-Generated 2026-11-20 04:07:30 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
+Generated 2026-11-20 06:26:42 by `lune run tools/sim/Ftue.luau` (SPEC_SYSTEMS §11 sim 9).
 
 The scripted player of `tools/sim/FtuePolicy.luau` plays the first minutes
 on the game's own logic modules (Ships, Warehouse, Shipyard, EggShop,

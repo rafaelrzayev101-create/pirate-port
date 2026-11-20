@@ -29,6 +29,8 @@ local PortBuilder = {}
 PortBuilder.PLOT_COUNT = 8
 local PLOT_SPACING = 85
 local WATER_LEVEL = -2
+-- The water's top, for what floats on it (BarrelService).
+PortBuilder.WATER_LEVEL = WATER_LEVEL
 local WATERLINE = WATER_LEVEL + 0.4
 
 -- The placeholders' colours: docs/STYLE.md's palette (Style.luau; stage 4

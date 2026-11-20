@@ -24,7 +24,8 @@ local config = require("../../src/shared/data/config")
 local ServerEvents = {}
 
 -- The numbers of SPEC_SYSTEMS §7-§8 and SPEC_ENGAGEMENT §4; the storms'
--- from config.storms (stage 4 plan, S1), the rest until their commits.
+-- from config.storms (stage 4 plan, S1), the barrels' from config.barrels
+-- (S3), the rest until their commits.
 -- The storms are the reference's since the owner's answer 24 (S2b): every
 -- variant gets them but "noStorms".
 local STORMS = ReferenceModel.stormOptions(config)
@@ -64,7 +65,9 @@ STORM_WAIT.waitShare = WAIT_SHARE
 -- waits for the next storm -- the most a player can put into the goal.
 local STORM_HOLD = table.clone(STORMS)
 STORM_HOLD.holdSales = true
-local BARRELS = { everyMin = 20, everyMax = 30, coinsMinM = 0.03, coinsMaxM = 0.1, eggChance = 0.03 }
+-- Barrels from config.barrels (S3); they need clicks, so they stay out of
+-- the reference (owner's answer 29) and are shown against it.
+local BARRELS = config.barrels
 local MARKET = { every = 60, duration = 20, mult = 2 }
 
 ServerEvents.LAST_SEA = 7
@@ -215,7 +218,7 @@ end
 -- as ReferencePlayer's jobs give theirs): the crowds (M1) and one player
 -- with the server's events, for information (S1 on; question 24).
 ServerEvents.REPORT_VARIANTS = { "crowd3", "crowd8" }
-ServerEvents.EVENT_VARIANTS = { "noStorms", "stormWait", "stormHold" }
+ServerEvents.EVENT_VARIANTS = { "noStorms", "stormWait", "stormHold", "barrels" }
 
 function ServerEvents.jobs(trials: number, seed: number): { { module: string, key: string, cost: number } }
 	local list = {}
@@ -270,15 +273,20 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 		noStorms = "without storms",
 		stormWait = "storms, the departure waits",
 		stormHold = "storms, goods held for them",
+		barrels = "storms and barrels",
 	}
 	local storms = config.storms
+	local barrels = config.barrels
 	local lines = {
 		"## Server events, one player (information; SPEC_SYSTEMS §8)",
 		"",
 		`Run (b) gets the server's storms (owner's answer 24, stage 4 plan, S2b; config.storms: every {storms.everyMinMinutes}-{storms.everyMaxMinutes} min start to start, {storms.durationMinutes} min, events x{storms.eventMult}) from 10:00 of play on the scenario's clock: 10:00 plus the reference's sea-1 lag behind the scenario's gate 2, as the sea-2 boss's floor. Against it on its seeds ({trials} trajectories from {seed}): "without storms" -- their pace; "the departure waits": a ship leaving outside a storm waits for the next if it starts within {string.format(
 			"%.2f",
 			WAIT_SHARE
-		)} of its voyage (the break-even of x{storms.eventMult}), knowing when -- a ceiling for this waiting rule; "goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share). Median minutes (p10-p90; against T(n) / against run (b)).`,
+		)} of its voyage (the break-even of x{storms.eventMult}), knowing when -- a ceiling for this waiting rule; "goods held": from 10:00 every sale waits for the next storm (the warehouse's capacity not modelled -- a ceiling of the shared goal's share); "barrels" (S3; config.barrels: one every {barrels.everyMinSeconds}-{barrels.everyMaxSeconds} s, coins {barrels.coinsMinM}-{barrels.coinsMaxM} M of the furthest sea, a basic egg in {string.format(
+			"%g",
+			100 * barrels.eggChance
+		)}%): this player takes every one -- a ceiling; they need clicks, so they stay out of the reference (owner's answer 29). Median minutes (p10-p90; against T(n) / against run (b)).`,
 		"",
 	}
 	local header = { "| Sea | T(n) | Run (b)" }
@@ -365,6 +373,59 @@ function ServerEvents.eventsSection(results: { [string]: any }, reference: any, 
 		)
 	end
 	table.insert(lines, table.concat(toSea7, "; ") .. ".")
+	local barrelRun = results[`barrels|{trials}|{seed}`]
+	local shares = {}
+	for sea = 2, ServerEvents.LAST_SEA do
+		table.insert(
+			shares,
+			string.format("%d: %.1f%%", sea, 100 * (barrelRun.barrel[sea] or 0) / barrelRun.income[sea])
+		)
+	end
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"Barrels' coins against the income of each sea (all trajectories): %s; %d basic eggs from barrels in %d trajectories.",
+			table.concat(shares, ", "),
+			barrelRun.barrelEggs,
+			trials
+		)
+	)
+	-- Paired differences (S3; the S1 review's tail): each trajectory of a
+	-- variant against the same trajectory of run (b) (same seed and the
+	-- same storms). Once the two paths part (a barrel's egg, a purchase at
+	-- another time) the voyage events are rolled anew, so the spread holds
+	-- that reroll too, not the variant alone.
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		"Paired differences against run (b): each trajectory's minutes in a sea against the same trajectory's in run (b), median (p10..p90) of the change; trajectories that didn't reach the sea are left out."
+	)
+	table.insert(lines, "")
+	local pairedHeader = { "| Sea" }
+	local pairedRule = { "| ---" }
+	for _, name in ServerEvents.EVENT_VARIANTS do
+		table.insert(pairedHeader, labels[name] or name)
+		table.insert(pairedRule, "---")
+	end
+	table.insert(lines, table.concat(pairedHeader, " | ") .. " |")
+	table.insert(lines, table.concat(pairedRule, " | ") .. " |")
+	for sea = 2, ServerEvents.LAST_SEA do
+		local cells = { `| {sea}` }
+		for _, name in ServerEvents.EVENT_VARIANTS do
+			local changes = {}
+			for index, minutes in results[`{name}|{trials}|{seed}`].seaMinutes do
+				local base = reference.trajectories[index] and reference.trajectories[index].seaMinutes[sea]
+				local value = minutes[sea]
+				if base ~= nil and value ~= nil and base > 0 then
+					table.insert(changes, 100 * (value / base - 1))
+				end
+			end
+			local spread = ReferenceModel.spreadOf(changes)
+			table.insert(cells, string.format("%+.1f%% (%+.1f..%+.1f)", spread.median, spread.p10, spread.p90))
+		end
+		table.insert(lines, table.concat(cells, " | ") .. " |")
+	end
 	-- The storm's shared goal (S2): goalMinutes x the present players'
 	-- reference income, filled by their sales in the storm; windows of one
 	-- player alone, and of 1 / 3 / 8 players at random points of their play
