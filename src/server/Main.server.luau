@@ -24,6 +24,7 @@ local PetService = require(Services.PetService)
 local TavernService = require(Services.TavernService)
 local CatalogService = require(Services.CatalogService)
 local ForgeService = require(Services.ForgeService)
+local DevMultiClient = require(Services.DevMultiClient)
 
 Remotes.init()
 PlayerData.init()
@@ -50,5 +51,7 @@ TavernService.init()
 CatalogService.init()
 ForgeService.init()
 DevService.init()
+-- Studio only, after DevService's DevRemotes (stage 4 plan, P5).
+DevMultiClient.init()
 
 print("[PiratePort] server ready")

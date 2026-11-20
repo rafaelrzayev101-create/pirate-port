@@ -150,6 +150,16 @@ function StormService.devFill(coins: number)
 	end
 end
 
+-- Studio-only (DevMultiClient, stage 4 plan, P5): the goal now -- its coins,
+-- how much is filled, reached -- and the storm's scheduled start, or nil.
+function StormService.devGoal(): { goal: number, filled: number, reached: boolean, startedAt: number }?
+	if goal == nil or not StormService.active() then
+		return nil
+	end
+	updatePresent()
+	return { goal = goal.goal, filled = goal.filled, reached = goal.reached, startedAt = goalStartedAt }
+end
+
 -- Tells every player with 10:00 of play about the storm going on, once.
 local function tell()
 	if not StormService.active() then

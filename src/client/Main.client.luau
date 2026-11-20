@@ -30,6 +30,7 @@ local RainbowCosmetics = require(UI.RainbowCosmetics)
 local ShoreFoam = require(UI.ShoreFoam)
 local BarrelView = require(UI.BarrelView)
 local Announcements = require(UI.Announcements)
+local DevMultiClient = require(Client.DevMultiClient)
 
 State.init()
 Hud.init()
@@ -58,3 +59,5 @@ ShoreFoam.init()
 BarrelView.init()
 Announcements.init()
 DevPanel.init()
+-- Studio only: the two- and three-client check's tasks (stage 4 plan, P5).
+task.spawn(DevMultiClient.init)

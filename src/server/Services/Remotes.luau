@@ -149,6 +149,13 @@ function Remotes.reject(player: Player, name: string, reason: string)
 	logRejected(player, name, reason, os.clock(), false)
 end
 
+-- Studio-only (DevMultiClient, stage 4 plan, P5): how many strikes this
+-- player has on `name` within the strike window, and whether it is blocked.
+function Remotes.devStrikes(player: Player, name: string): (number, boolean)
+	local state = guardStateFor(player)
+	return #(state.strikes[name] or {}), RemoteGuard.isBlocked(state, name, os.clock())
+end
+
 function Remotes.handle(name: string, handler: Handler)
 	assert(Remotes.SCHEMAS[name] ~= nil, `unknown Remote {name}`)
 	assert(handlers[name] == nil, `Remote {name} already has a handler`)
