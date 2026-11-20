@@ -342,4 +342,137 @@ class Session:
             return self.step(source, name, **{**defaults, **subs})
         return run
 
+    # The world without the interface, from a fixed camera (stage 4 plan,
+    # part 12, B1: tools/build, the builder's loop).
 
+    def world_view(self):
+        """Hides the interface and the character until restore_view (also at
+        exit): ScreenGuis and BillboardGuis off, the character drawn fully
+        transparent every frame. The world's own SurfaceGuis stay."""
+        print(self.client(WORLD_VIEW_HIDE))
+        self.at_exit(self.restore_view)
+
+    def restore_view(self):
+        return self.client(WORLD_VIEW_SHOW)
+
+    def capture_at(self, directory, label, position, look_at, method="capture"):
+        """A capture from `position` looking at `look_at` (lists of three
+        numbers). method "capture": screen_capture's own camera_position and
+        look_at_position; "follow": the camera module's CFrame and zoom with
+        the character parked at `look_at`. Returns (path, camera) where
+        camera is (position, look_at) as drawn; raises WhiteFrame on a white
+        capture (Studio draws no 3D while its window is minimised)."""
+        os.makedirs(directory, exist_ok=True)
+        if method == "capture":
+            result = self.call("screen_capture", {"capture_id": label, "camera_position": list(position), "look_at_position": list(look_at)}, raw=True)
+            camera = (list(position), list(look_at))
+        else:
+            assert method == "follow", "method: capture or follow"
+            code = FOLLOW_CAMERA
+            for key, value in {"%POS%": position, "%AT%": look_at}.items():
+                code = code.replace(key, ", ".join(str(v) for v in value))
+            self.client(code)
+            time.sleep(2)
+            drawn = json.loads(self.client(CAMERA_NOW))
+            result = self.call("screen_capture", {"capture_id": label}, raw=True)
+            camera = (drawn["pos"], drawn["at"])
+        images = [c for c in result.get("content", []) if c.get("type") == "image"]
+        assert images, "screen_capture returned no image"
+        path = os.path.join(directory, f"{label}.jpg")
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(images[0].get("data", "")))
+        if white_frame(path):
+            raise WhiteFrame(path)
+        return path, camera
+
+
+class WhiteFrame(RuntimeError):
+    """A white capture: Studio's window is minimised and draws no 3D."""
+
+    def __init__(self, path):
+        super().__init__(f"{path}: a white frame -- Studio's window is minimised (it draws no 3D then); open it and run again")
+
+
+def white_frame(path):
+    """Whether a capture is a blank white viewport: the middle of the frame
+    (Roblox's own buttons and player list sit in the corners and stay
+    drawn) is over 245 with almost no spread."""
+    from PIL import Image, ImageStat
+    image = Image.open(path).convert("L")
+    width, height = image.size
+    stat = ImageStat.Stat(image.crop((width // 5, height // 4, width * 4 // 5, height * 9 // 10)))
+    return stat.mean[0] > 245 and stat.stddev[0] < 6
+
+
+WORLD_VIEW_HIDE = """
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+if _G.__worldView then return "hidden already" end
+local off = {}
+for _, gui in player.PlayerGui:GetDescendants() do
+	if (gui:IsA("ScreenGui") or gui:IsA("BillboardGui")) and gui.Enabled then gui.Enabled = false; table.insert(off, gui) end
+end
+for _, gui in workspace:GetDescendants() do
+	if gui:IsA("BillboardGui") and gui.Enabled then gui.Enabled = false; table.insert(off, gui) end
+end
+local function hideCharacter()
+	local character = player.Character
+	if character == nil then return end
+	for _, d in character:GetDescendants() do
+		if d:IsA("BasePart") or d:IsA("Decal") then d.LocalTransparencyModifier = 1 end
+	end
+end
+local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+_G.__worldView = {
+	off = off,
+	conn = RunService.RenderStepped:Connect(hideCharacter),
+	zoom = { player.CameraMinZoomDistance, player.CameraMaxZoomDistance },
+	root = root and { cf = root.CFrame, anchored = root.Anchored },
+}
+return "hidden " .. #off
+"""
+
+WORLD_VIEW_SHOW = """
+local player = game:GetService("Players").LocalPlayer
+local view = _G.__worldView
+if view == nil then return "nothing hidden" end
+view.conn:Disconnect()
+for _, gui in view.off do if gui.Parent then gui.Enabled = true end end
+player.CameraMinZoomDistance, player.CameraMaxZoomDistance = view.zoom[1], view.zoom[2]
+local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if root and view.root then root.CFrame = view.root.cf; root.Anchored = view.root.anchored end
+if player.Character then
+	for _, d in player.Character:GetDescendants() do
+		if d:IsA("BasePart") or d:IsA("Decal") then d.LocalTransparencyModifier = 0 end
+	end
+end
+_G.__worldView = nil
+return "restored"
+"""
+
+# The camera module keeps the look vector the camera has: park the
+# character (its head is the camera's subject) at the point to look at, pin
+# the zoom to the distance and turn the camera once.
+FOLLOW_CAMERA = """
+local player = game:GetService("Players").LocalPlayer
+local camera = workspace.CurrentCamera
+local root = player.Character:FindFirstChild("HumanoidRootPart")
+local position, at = Vector3.new(%POS%), Vector3.new(%AT%)
+local head = player.Character:FindFirstChild("Head")
+local lift = if head then head.Position.Y - root.Position.Y else 1.5
+root.Anchored = true
+root.CFrame = CFrame.new(at - Vector3.new(0, lift, 0))
+local distance = (position - at).Magnitude
+player.CameraMaxZoomDistance = distance
+player.CameraMinZoomDistance = distance
+camera.CameraType = Enum.CameraType.Custom
+camera.CFrame = CFrame.lookAt(position, at)
+return "ok"
+"""
+
+CAMERA_NOW = """
+local camera = workspace.CurrentCamera
+local p, at = camera.CFrame.Position, camera.CFrame.Position + camera.CFrame.LookVector * 10
+return string.format('{"pos": [%.3f, %.3f, %.3f], "at": [%.3f, %.3f, %.3f]}', p.X, p.Y, p.Z, at.X, at.Y, at.Z)
+"""

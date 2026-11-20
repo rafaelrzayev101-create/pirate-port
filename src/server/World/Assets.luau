@@ -25,6 +25,9 @@ function Assets.clone(name: string): Model?
 		return nil
 	end
 	local model = source:Clone()
+	-- Which slot an asset model fills: tools/build/palette.lua tells asset
+	-- models from placeholders by it (stage 4 plan, part 12, B1).
+	model:SetAttribute("AssetSlot", name)
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("LuaSourceContainer") then
 			descendant:Destroy()

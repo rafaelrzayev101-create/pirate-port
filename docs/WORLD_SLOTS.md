@@ -12,6 +12,8 @@
 4. `lune run tools/validate/run.luau`: проверит имена и уберёт скрипты из файла. Скрипты в моделях запрещены (CLAUDE.md), а модели из Creator Store со скриптами не вставляются вообще.
 5. Play: модель стоит на всех восьми участках.
 
+Без рук это делает субагент `builder` (`.claude/agents/builder.md`; план этапа 4, часть 12): модель из Creator Store без скриптов вставляется в `ServerStorage.BuilderBench` места, подгоняется кодом в Studio и сохраняется `python3 tools/build/save_asset.py ServerStorage.BuilderBench.<Слот> <Слот>` — Studio отдаёт модель в формате rbxm (`SerializationService`), скрипт пишет `assets/<Слот>.rbxm` и запускает validate. Модель со скриптом он не сохраняет. Сверка — снимки трёх камер (`tools/build/shots.py`) и палитра (`tools/build/palette.py`), лист — `docs/STYLE.md`, раздел «Композиция».
+
 Код ставит модель участка так: `model:PivotTo(plot.origin * model:GetPivot())`. Положение модели относительно начала координат сохраняется, а точка опоры после группировки (центр габарита) не важна. Участки только сдвигаются по X, не поворачиваются.
 
 ```
